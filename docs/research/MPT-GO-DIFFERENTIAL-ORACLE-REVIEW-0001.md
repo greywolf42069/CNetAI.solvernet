@@ -5,8 +5,8 @@
 - Primary implementation: go-ethereum v1.17.11 in Go
 - Independent test oracle: @ethereumjs/mpt v10.1.3
 - Package license: MPL-2.0
-- CI run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579825674
-- Source commit: 2a031b9cf9364cb88f14b9394920044b84cac7b7
+- CI run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47580028729
+- Source commit: 4dcb7f58134f2c73f8719d5b2606834fcc0cfebb
 - Node/npm: 26.14.0 / 11.21.3
 - Lockfile: test/reference/mpt-oracle/package-lock.json
 - Package source: https://github.com/ethereumjs/ethereumjs-monorepo/tree/%40ethereumjs%2Fmpt%4010.1.3/packages/mpt
@@ -50,7 +50,7 @@ The oracle's verification routine checks the expected root when it reconstructs 
 - EthereumJS is only an independent test oracle.
 - No production package imports JavaScript, Node, npm, or EthereumJS.
 - The oracle does not replace SolverNet's exact-consumption, duplicate-node, resource-bound, typed-error, or empty-root adapter policy. Those are checked by the Go adapter.
-- The current differential corpus is the two committed synthetic fixtures, a shared non-empty exclusion vector, and negative controls. Both fixture scripts pass, and npm audit reports zero vulnerabilities for the locked test dependency tree. The empty-root case is a documented adapter exception, not a successful call through EthereumJS's proof helper. Expand the corpus with non-empty exclusion and real-chain proofs plus additional branch/extension/non-canonical cases.
+- The current differential corpus is the two committed synthetic fixtures, a shared non-empty exclusion vector, and negative controls. The Go implementation independently tests valid hashed-branch and embedded-extension node shapes; those node-shape cases are not yet shared with the JS oracle. Both fixture scripts and the shared non-empty exclusion vector pass, and npm audit reports zero vulnerabilities for the locked test dependency tree. The empty-root case is a documented adapter exception, not a successful call through EthereumJS's proof helper. Expand the corpus with non-empty exclusion and real-chain proofs plus additional branch/extension/non-canonical cases.
 - npm lockfile is generated and committed by CI; npm ci installs the exact resolved tree; npm audit runs at high severity.
 - Review the oracle's own dependency graph and license inventory as test tooling; remove it if it creates unacceptable supply-chain or maintenance risk.
 
