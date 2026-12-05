@@ -1,0 +1,163 @@
+/*
+ * SolverNet CapabilityDigest — candidate Huff implementation.
+ *
+ * Responsibility:
+ *   Return an EIP-712 digest for the fixed Capability schema in ADR-0006.
+ *
+ * Non-responsibilities:
+ *   No signature verification, nonce consumption, authorization decision,
+ *   revocation, delegation, evaluator enforcement, or disclosure control.
+ *
+ * ABI:
+ *   hashCapability(
+ *     address issuer,
+ *     address subject,
+ *     bytes32 operationHash,
+ *     bytes32 dataCommitment,
+ *     bytes32 policyCommitment,
+ *     uint48 validAfter,
+ *     uint48 expiry,
+ *     uint256 nonce
+ *   ) view returns (bytes32)
+ *
+ * Stack discipline:
+ *   MAIN and HASH_CAPABILITY take no stack inputs and return no stack values.
+ *   Every successful path terminates in RETURN; every invalid path REVERTs.
+ *
+ * Memory:
+ *   0x00..0xff  Eight ABI argument words copied from calldata.
+ *   0x100..0x21f EIP-712 struct preimage (9 words).
+ *   0x100..0x11f Struct hash after preimage hashing.
+ *   0x000..0x09f EIP-712 domain preimage (5 words).
+ *   0x120..0x13f Domain separator after hashing.
+ *   0x000..0x041 Final EIP-712 digest preimage (66 bytes).
+ *
+ * The scratch-memory reuse is intentional. No free-memory pointer is read or
+ * written because this contract does not allocate Solidity-managed objects.
+ */
+
+#define function hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256) view returns (bytes32)
+
+#define constant DOMAIN_TYPEHASH = 0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f
+#define constant NAME_HASH = 0xbe8e4237e24ddf8face505f3d7bcdc7b6ffa49b74b3953091bff12c3457fdcd0
+#define constant VERSION_HASH = 0xc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc6
+#define constant CAPABILITY_TYPEHASH = 0xb06b6a7cc5283c0415b6ecabaa10485d7dd0e4e231ff07a20cb690014789aa25
+
+#define macro REVERT_EMPTY() = takes (0) returns (0) {
+    0x00 0x00 revert
+}
+
+#define macro HASH_CAPABILITY() = takes (0) returns (0) {
+    /*
+     * Exact ABI shape: selector (4 bytes) + eight 32-byte words.
+     * Reject trailing bytes as well as truncated calls. This avoids multiple
+     * byte encodings for what this entry point treats as one statement.
+     */
+    0x104 calldatasize eq calldata_size_ok jumpi
+    REVERT_EMPTY()
+    calldata_size_ok:
+
+    /* Reject all selectors except the one declared above. */
+    0x00 calldataload 0xe0 shr
+    __FUNC_SIG(hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256)) eq selector_ok jumpi
+    REVERT_EMPTY()
+    selector_ok:
+
+    /*
+     * Copy the eight ABI words to scratch memory. Offsets are relative to the
+     * argument block, not the beginning of calldata.
+     */
+    0x100 0x04 0x00 calldatacopy
+
+    /*
+     * ABI canonicality checks:
+     * - address words must have their upper 96 bits clear;
+     * - uint48 words must have their upper 208 bits clear.
+     *
+     * These checks are explicit rather than relying on a particular decoder's
+     * permissiveness. Each failure is a fail-closed revert.
+     */
+    0x00 mload 0xa0 shr iszero issuer_canonical jumpi
+    REVERT_EMPTY()
+    issuer_canonical:
+
+    0x20 mload 0xa0 shr iszero subject_canonical jumpi
+    REVERT_EMPTY()
+    subject_canonical:
+
+    0xa0 mload 0x30 shr iszero valid_after_canonical jumpi
+    REVERT_EMPTY()
+    valid_after_canonical:
+
+    0xc0 mload 0x30 shr iszero expiry_canonical jumpi
+    REVERT_EMPTY()
+    expiry_canonical:
+
+    /* A validity interval with its start after its end is malformed. */
+    0xc0 mload 0xa0 mload gt iszero interval_ordered jumpi
+    REVERT_EMPTY()
+    interval_ordered:
+
+    /*
+     * EIP-712 struct preimage:
+     *   typeHash | issuer | subject | operationHash | dataCommitment
+     *            | policyCommitment | validAfter | expiry | nonce
+     *
+     * Nine contiguous 32-byte words; all fields are ABI-word encoded.
+     */
+    [CAPABILITY_TYPEHASH] 0x100 mstore
+    0x00 mload 0x120 mstore
+    0x20 mload 0x140 mstore
+    0x40 mload 0x160 mstore
+    0x60 mload 0x180 mstore
+    0x80 mload 0x1a0 mstore
+    0xa0 mload 0x1c0 mstore
+    0xc0 mload 0x1e0 mstore
+    0xe0 mload 0x200 mstore
+
+    /* keccak256(memory[0x100 : 0x220]) */
+    0x120 0x100 keccak256
+    0x100 mstore
+
+    /*
+     * EIP-712 domain:
+     *   typeHash | nameHash | versionHash | chainId | address(this)
+     *
+     * chainid and address are evaluated at call time, not embedded at build
+     * time. The verifying-contract binding therefore follows deployment.
+     */
+    [DOMAIN_TYPEHASH] 0x00 mstore
+    [NAME_HASH] 0x20 mstore
+    [VERSION_HASH] 0x40 mstore
+    chainid 0x60 mstore
+    address 0x80 mstore
+
+    /* keccak256(memory[0x00 : 0xa0]); retain domain separator at 0x120. */
+    0xa0 0x00 keccak256
+    0x120 mstore
+
+    /*
+     * EIP-191 version 0x01 prefix followed by domain and struct hashes:
+     *   0x19 0x01 || domainSeparator || structHash
+     *
+     * Unaligned mstore offsets are deliberate: the exact hashed range is
+     * 66 bytes, with no ABI padding between the two 32-byte hashes.
+     */
+    0x1901 0xf0 shl 0x00 mstore
+    0x120 mload 0x02 mstore
+    0x100 mload 0x22 mstore
+
+    /* Return the 32-byte digest. */
+    0x42 0x00 keccak256
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#define macro MAIN() = takes (0) returns (0) {
+    0x00 calldataload 0xe0 shr
+    __FUNC_SIG(hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256)) eq hash_capability jumpi
+    REVERT_EMPTY()
+
+    hash_capability:
+        HASH_CAPABILITY()
+}
