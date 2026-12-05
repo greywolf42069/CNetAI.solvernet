@@ -33,7 +33,7 @@ go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=30s .
 go build ./cmd/mpt-smoke
 ~~~
 
-CI pins Go 1.25.0 and Geth v1.17.11, runs the race suite and a short fuzz smoke, validates fixture JSON Schema, and records dependency/build evidence.
+CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod retains a 1.25.0 minimum for Geth compatibility, runs the race suite and a short fuzz smoke, validates fixture JSON Schema, and records dependency/build evidence.
 
 ## Explicit non-claims
 
