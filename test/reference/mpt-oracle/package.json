@@ -6,6 +6,7 @@
     "test": "node verify-fixtures.mjs"
   },
   "devDependencies": {
-    "@ethereumjs/mpt": "10.1.3"
+    "@ethereumjs/mpt": "10.1.3",
+    "@noble/hashes": "2.4.0"
   }
 }
