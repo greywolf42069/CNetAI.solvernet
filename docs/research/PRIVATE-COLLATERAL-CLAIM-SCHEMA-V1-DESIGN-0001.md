@@ -157,9 +157,13 @@ The proof relation must establish all of the following, not merely compare two p
 3. The payload hash is computed over the exact canonical 192 bytes.
 4. The data commitment recomputes to the public commitment using the secret factor.
 5. The predicate `balance >= minimumBalance` holds.
-6. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
+6. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain (or an explicitly defined cross-chain authorization context). It is not enough to prove an arbitrary chain ID as a private witness.
+7. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
+8. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
 
 Whether `minimumBalance` should be public is a deliberate v1 choice: make it public initially. Hiding the threshold as well would add another private input and could leak through repeated adaptive queries. A future output policy must rate-limit or otherwise account for repeated threshold queries; a proof system alone does not prevent inference from many accepted queries.
+
+**Authorization caveat:** the policy payload schema and its commitment-opening/proof relation are not yet defined. Until they are, this is only a predicate proof with an externally supplied threshold, not proof that the capability authorized that threshold. The isolated predicate prototype must label the threshold as an explicit public test parameter. It must not be presented as end-to-end capability enforcement.
 
 This section defines a target relation, not a selected circuit or proof system. No proof-generation or verification implementation is claimed.
 
