@@ -13,7 +13,6 @@ import (
 var (
 	ErrAccountProof = errors.New("account proof verification failed")
 	ErrAccountRLP   = errors.New("authenticated account value is invalid")
-	ErrCodeHash     = errors.New("authenticated token code hash mismatch")
 	ErrStorageValue = errors.New("authenticated storage value mismatch")
 	ErrClaimMode    = errors.New("unsupported claim mode")
 )
@@ -34,8 +33,8 @@ type ClaimResult struct {
 
 // DeriveSecureTrieKeys derives the Ethereum secure account key and the secure
 // storage key for Solidity mapping(address => uint256) at mappingSlot.
-// The first Keccak hashes abi.encode(account, mappingSlot); the second hashes
-// the resulting 32-byte storage slot for the secure storage trie.
+// The account key hashes the raw 20-byte address. The mapping slot hashes
+// abi.encode(account, mappingSlot), and the storage key hashes that 32-byte slot.
 func DeriveSecureTrieKeys(account common.Address, mappingSlot common.Hash) (common.Hash, common.Hash) {
 	var accountWord [32]byte
 	copy(accountWord[12:], account[:])
