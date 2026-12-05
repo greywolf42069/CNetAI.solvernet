@@ -55,6 +55,13 @@ jobs:
           test -s artifacts/contracts/huff/CapabilityDigest.huff.json
           sha256sum artifacts/contracts/huff/CapabilityDigest.huff.json | tee toolchain-evidence/capability-digest-artifact.sha256
 
+      - name: Run native CapabilityDigest adversarial tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p toolchain-evidence
+          hnc --evm-version cancun test/CapabilityDigest.t.huff test 2>&1 | tee toolchain-evidence/capability-digest-tests.log
+
       - name: Preserve compiler and build evidence
         if: always()
         uses: actions/upload-artifact@v4
