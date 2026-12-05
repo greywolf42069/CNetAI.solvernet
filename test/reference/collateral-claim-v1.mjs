@@ -61,7 +61,7 @@ const manualBytes = [
   addressWord(claim.asset),
   addressWord(claim.account),
   uintWord(claim.balance, 256)
-].join("");
+].map(word => word.slice(2)).join("");
 
 assert.equal(abiBytes, manualBytes, "independent ABI encoders disagree");
 assert.equal(getBytes(abiBytes).length, 224, "payload must be exactly 224 bytes");
