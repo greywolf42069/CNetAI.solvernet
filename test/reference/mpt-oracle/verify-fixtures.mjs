@@ -36,7 +36,25 @@ async function verifyFixture(fileName) {
   const storageRoot = decodeHex(fixture.derived.storageRoot, 'storageRoot')
   const storageKey = decodeHex(fixture.derived.storageTrieKey, 'storageTrieKey')
   const storageProof = fixture.storageProof.map((node, i) => decodeHex(node, 'storageProof[' + i + ']'))
-  const storageValue = await verifyMPTWithMerkleProof(trie, storageRoot, storageKey, storageProof)
+  let storageValue
+  const storageRootHex = fixture.derived.storageRoot
+  const canonicalEmptyRoot = '0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421'
+  if (fixture.claimMode === 'state-exclusion-only' && storageRootHex === canonicalEmptyRoot && storageProof.length === 0) {
+    // EthereumJS v10.1.3's proof helper treats this exact empty-root/empty-proof
+    // case as a missing-node error. Pin that behavior and test the canonical
+    // empty trie directly; SolverNet's Go adapter has its own narrow spec case.
+    await assert.rejects(
+      verifyMPTWithMerkleProof(trie, storageRoot, storageKey, storageProof),
+      /Invalid proof provided/,
+      'EthereumJS empty-root proof-helper limitation changed; review this adapter',
+    )
+    const emptyTrie = new MerklePatriciaTrie({ root: storageRoot, useKeyHashing: false })
+    storageValue = await emptyTrie.get(storageKey, false)
+    assert.equal(storageValue, null, 'canonical empty trie must prove absence')
+    console.log('ethereumjs_empty_root_compat=PASS')
+  } else {
+    storageValue = await verifyMPTWithMerkleProof(trie, storageRoot, storageKey, storageProof)
+  }
 
   if (fixture.claimMode === 'balance-inclusion') {
     sameBytes(
