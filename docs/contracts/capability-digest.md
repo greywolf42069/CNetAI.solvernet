@@ -38,7 +38,7 @@ No storage is touched. The contract is stateless and has no external calls.
 
 ### Compiled bytecode review
 
-Huff Neo 1.7.1 compiled the candidate for an explicit Cancun test/build baseline. The generated runtime is 372 bytes. A manual opcode disassembly confirmed the intended dispatcher and validation branches, eight argument-word loads, three Keccak operations (struct, domain, final EIP-712 envelope), and a 32-byte return. No storage opcodes or external-call opcodes appear in the runtime. The final hash covers exactly 66 bytes: the two-byte `0x1901` prefix followed by the domain and struct hashes.
+Huff Neo 1.7.1 compiled the candidate for an explicit Cancun test/build baseline. The generated runtime is 372 bytes. A manual opcode disassembly confirmed the intended dispatcher and validation branches, eight argument-word loads, three Keccak operations (struct, domain, final EIP-712 envelope), and a 32-byte return. No storage opcodes or external-call opcodes appear in the runtime. The final hash covers exactly 66 bytes: the two-byte `0x1901` prefix followed by the domain and struct hashes. A second native test file runs at an alternate test-contract address and confirms that changing `ADDRESS` changes the digest.
 
 This is a manual review, not an independent bytecode audit or formal verification. Cancun is a reproducible compiler/test baseline, not a deployment-chain decision.
 
@@ -148,6 +148,7 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 | `VALID_AFTER_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
 | `EXPIRY_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
 | `NONCE_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `VERIFYING_CONTRACT_IS_BOUND` | Passed | `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf` | Separate test file, alternate `--target-address`; run 47551423349 |
 | Manual runtime disassembly | Completed | Same | 372-byte runtime; no storage or external-call opcodes observed |
 | Independent maintained-library cross-check | Pending | — | Hardcoded vectors currently originate from a separate Python Keccak implementation; external-library/wallet cross-check still required |
 | Independent security review | Not started | — | No production security claim |
@@ -174,7 +175,7 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 - Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
 - Native test command: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`.
 - Source commit tested: `24246d85b0ecc61e52345d4054b532620ea72c62`.
-- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — completed successfully; 19 passed, 0 failed.
+- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) also passed the isolated verifying-contract test (1/1).
 - Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28`.
 - Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
 - Runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
