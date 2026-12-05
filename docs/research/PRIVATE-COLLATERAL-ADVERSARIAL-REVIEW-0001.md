@@ -148,6 +148,12 @@ A first prototype may use a clearly labeled trusted-header fixture to test the s
 
 The ERC-20 interface defines externally observable token behavior; it does not prescribe a universal storage slot or mapping representation for `balanceOf`. A generic formula such as `keccak256(abi.encode(account, slot))` is valid only after a particular implementation's storage layout has been established.
 
+For a verified Solidity declaration `mapping(address => uint256) balances` whose declared mapping slot is `p`, the mapping entry slot is:
+
+`balanceSlot = keccak256(abi.encode(account, uint256(p)))`
+
+This is the Solidity mapping layout calculation; it is **not yet** the storage-trie path. The execution storage trie then authenticates the value under the key derived from `keccak256(bytes32(balanceSlot))` according to the Ethereum trie rules. The proof implementation must keep these two hashes distinct and test the exact byte order/word padding. The compiler's storage layout, inheritance order, custom layout base, and deployed code identity must establish `p`; the ERC-20 ABI cannot supply it.
+
 **Required scope reduction for the first provenance profile:**
 - non-proxy token contracts only;
 - fixed runtime code hash at the proven block;
@@ -284,6 +290,7 @@ Before accepting the schema/provenance design, build test fixtures for:
 - Ethereum Execution APIs, `eth_getProof`: https://ethereum.github.io/execution-apis/api/methods/eth_getProof/
 - EIP-1186 (Stagnant), account and storage proof interface: https://eips.ethereum.org/EIPS/eip-1186
 - Ethereum.org, Merkle Patricia Trie and state/storage trie structure: https://ethereum.org/developers/docs/data-structures-and-encoding/patricia-merkle-trie/
+- Solidity documentation, storage layout for mappings and dynamic arrays: https://docs.solidity.org/en/latest/internals/layout_in_storage.html
 - ERC-1967, proxy implementation/beacon/admin slots: https://eips.ethereum.org/EIPS/eip-1967
 - ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20
 - EIP-2124, fork identifier for chain compatibility (including same-genesis ETH/ETC and its stated multiway-fork limitation): https://eips.ethereum.org/EIPS/eip-2124
