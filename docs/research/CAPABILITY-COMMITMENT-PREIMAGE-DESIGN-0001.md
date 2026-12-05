@@ -73,16 +73,17 @@ Open issue: decide whether environment (production, staging, test) belongs in `a
 
 Candidate type string:
 
-`Operation(bytes32 operationId,bytes32 inputSchemaHash,bytes32 outputSchemaHash,bytes32 executionProfileHash)`
+`Operation(bytes32 applicationDomain,bytes32 operationId,bytes32 inputSchemaHash,bytes32 outputSchemaHash,bytes32 executionProfileHash)`
 
 Candidate derivation:
 
-`operationHash = keccak256(abi.encode(OPERATION_TYPEHASH, operationId, inputSchemaHash, outputSchemaHash, executionProfileHash))`
+`operationHash = keccak256(abi.encode(OPERATION_TYPEHASH, applicationDomain, operationId, inputSchemaHash, outputSchemaHash, executionProfileHash))`
 
+- `applicationDomain` scopes the operation to the chain-bound application namespace. This is deliberately repeated even though the outer capability also contains it, so operationHash is self-contained in registries, proof statements, and audit records.
 - `operationId` is a stable opaque registry identifier. A Solidity selector alone is insufficient: selectors collide and do not capture semantics, schema, or execution constraints.
 - `inputSchemaHash` and `outputSchemaHash` commit to versioned schema descriptors.
 - `executionProfileHash` commits to the declared execution semantics/constraints, not proof that the evaluator followed them.
-- The application namespace is already bound by the enclosing capability. A future registry may additionally require the operation to be registered under that namespace.
+- A future registry must additionally require the operation to be registered under the same application namespace.
 
 The schema serialization and registry lifecycle remain open. Do not use a mutable URL as the identity.
 
