@@ -57,12 +57,6 @@
     REVERT_EMPTY()
     calldata_size_ok:
 
-    /* Reject all selectors except the one declared above. */
-    0x00 calldataload 0xe0 shr
-    __FUNC_SIG(hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256)) eq selector_ok jumpi
-    REVERT_EMPTY()
-    selector_ok:
-
     /*
      * Copy the eight ABI words to scratch memory. Offsets are relative to the
      * argument block, not the beginning of calldata.
@@ -155,7 +149,7 @@
 
 #define macro MAIN() = takes (0) returns (0) {
     0x00 calldataload 0xe0 shr
-    __FUNC_SIG(hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256)) eq hash_capability jumpi
+    __FUNC_SIG(hashCapability) eq hash_capability jumpi
     REVERT_EMPTY()
 
     hash_capability:
