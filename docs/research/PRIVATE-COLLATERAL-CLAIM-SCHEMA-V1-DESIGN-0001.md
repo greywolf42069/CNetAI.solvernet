@@ -120,7 +120,7 @@ For this schema:
 
 Requirements:
 
-- `canonicalPayloadBytes` MUST be exactly the 192-byte encoding defined in §3.
+- `canonicalPayloadBytes` MUST be exactly the 224-byte encoding defined in §3.
 - `dataBlindingFactor` MUST be a fresh, uniformly random 32-byte value from a cryptographically secure random generator.
 - A new factor is generated for every commitment, even when the payload repeats.
 - The factor MUST NOT be emitted in events, public calldata, logs, telemetry, crash reports, or ordinary application traces.
@@ -145,7 +145,9 @@ The public statement should bind at least:
 - the `dataCommitment`;
 - the `applicationDomain`;
 - the `operationHash`;
-- the public chain ID, genesis hash, block number, and block hash;\n- the public asset and account;\n- the public `minimumBalance` threshold;
+- the public chain ID, genesis hash, block number, and block hash;
+- the public asset and account;
+- the public `minimumBalance` threshold;
 - the relevant capability digest or an unambiguous capability identifier;
 - the proof-system/profile identifier once one is selected.
 
@@ -158,7 +160,8 @@ The proof relation must establish all of the following, not merely compare two p
 3. The payload hash is computed over the exact canonical 224 bytes.
 4. The data commitment recomputes to the public commitment using the secret factor.
 5. The predicate `balance >= minimumBalance` holds.
-6. The claim's `blockNumber` and `blockHash` equal the authenticated header context; its `asset` and `account` equal the public request context.\n7. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses.
+6. The claim's `blockNumber` and `blockHash` equal the authenticated header context; its `asset` and `account` equal the public request context.
+7. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses.
 8. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
 9. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
 
@@ -191,21 +194,20 @@ A block hash or genesis hash supplied inside the private claim is just another c
 
 The phrase “ERC-20 balance” is an interface-level description, not a universal storage-layout guarantee. The standard does not prescribe one storage slot or one implementation strategy for `balanceOf`. A generic verifier cannot safely infer a token's balance mapping slot from the ERC-20 ABI.
 
-Therefore, the first authenticated-provenance implementation MUST be limited to explicitly supported token implementations whose balance storage layout has been independently established. The support record must bind at least:
+Therefore, the first authenticated-provenance implementation MUST be limited to explicitly supported, non-proxy token implementations whose balance storage layout has been independently established. Proxy, beacon, rebasing, reflection, and externally accounted balance models are unsupported in this first profile. The support record must bind at least:
 
 - chain ID and token contract address;
 - token runtime code hash at the proven block;
 - the balance mapping slot and exact key-derivation rule;
-- proxy type and implementation-resolution rule, if the token is proxied;
 - a fixed reviewed code/layout profile and the block range over which the assertion is valid;
 
 For a conventional Solidity mapping, the storage location is derived from the account key and the mapping's declared slot using the Solidity storage-layout rules. That formula MUST NOT be assumed for every token merely because it exposes `balanceOf(address)`.
 
-For a proxy, proving the proxy's storage value is not enough if the verifier has not established which implementation semantics govern that storage at the selected block. An upgrade can change implementation behavior or storage interpretation. The provenance layer must authenticate the implementation identity and layout at the same block, or reject the token.
+Proxy and beacon support is deferred. If introduced in a later profile, implementation identity and layout must be authenticated at the same block, and unsupported proxy patterns must fail closed.
 
 A token allowlist is not a substitute for proof: it is a bounded support policy that tells the verifier which independently reviewed layout profiles it knows how to verify. Unsupported or ambiguous layouts fail closed. Rebasing, reflection, nonstandard balance semantics, and tokens whose reported `balanceOf` is not represented by the supported storage relation remain unsupported until separately modeled and reviewed.
 
-This restriction belongs to the provenance profile, not to the six-field claim encoding. The claim schema can represent an address without asserting that SolverNet knows how to authenticate its balance.
+This restriction belongs to the provenance profile, not to the seven-field claim encoding. The claim schema can represent an address without asserting that SolverNet knows how to authenticate its balance.
 
 The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
 
