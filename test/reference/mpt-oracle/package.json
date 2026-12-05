@@ -1,0 +1,11 @@
+{
+  "name": "solvernet-mpt-differential-oracle",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node verify-fixtures.mjs"
+  },
+  "devDependencies": {
+    "@ethereumjs/mpt": "10.1.3"
+  }
+}
