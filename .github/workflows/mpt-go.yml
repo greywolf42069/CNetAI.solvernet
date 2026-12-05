@@ -84,7 +84,7 @@ jobs:
       - name: Scan reachable Go vulnerabilities
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          "$(go env GOPATH)/bin/govulncheck" ./...
+          "$(go env GOPATH)/bin/govulncheck" -show verbose ./... | tee govulncheck-report.txt
       - name: Fuzz proof adapter
         run: go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=5s .
       - name: Build and measure
@@ -103,4 +103,5 @@ jobs:
             prototypes/mpt-go/dependency-graph.json
             prototypes/mpt-go/go.sum
             prototypes/mpt-go/license-report.csv
+            prototypes/mpt-go/govulncheck-report.txt
           if-no-files-found: error
