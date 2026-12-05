@@ -1,12 +1,22 @@
 # MPT implementation selection review 0001
 
-- Status: Historical comparison; original Rust-first decision superseded on 2026-12-05 by Go-first prototype selection
+- Status: Historical comparison; Rust-first and Geth-as-oracle decisions superseded on 2026-12-05
 - Date: 2026-12-05
 - Scope: Historical Rust-vs-Go candidate comparison; current Go-first decision is documented in `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`
-- Reviewed candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.11 documentation/current source
+- Historical candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.11
 - Non-goal: This is not a security audit or a claim that either project is vulnerability-free
 
-## 1. Decision
+## Current decision (supersedes the historical decision below)
+
+- Primary implementation: Go adapter over go-ethereum v1.17.11 `trie.VerifyProof`.
+- Independent test-only oracle: EthereumJS MPT v10.1.3, with a committed npm lockfile and CI differential vectors.
+- No Rust runtime dependency is required for the MPT prototype.
+- Alloy 0.9.9 remains optional research/third-oracle material, not the active implementation or required CI dependency.
+- The Go adapter owns SolverNet policy, resource bounds, exact proof-node consumption, typed outcomes, account-first orchestration, code-hash comparison, and empty-root compatibility. Geth owns the established Ethereum trie/RLP machinery.
+- Current implementation and evidence: `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`.
+- Current independent oracle and limitations: `docs/research/MPT-GO-DIFFERENTIAL-ORACLE-REVIEW-0001.md`.
+
+## 1. Historical decision (superseded)
 
 Select **alloy-trie 0.9.9** as the provisional Rust implementation candidate for the ordinary MPT verifier prototype.
 
