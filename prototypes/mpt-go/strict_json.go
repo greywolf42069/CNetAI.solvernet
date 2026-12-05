@@ -6,16 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 const MaxFixtureJSONBytes = 4 << 20
+const MaxJSONDepth = 64
 
 var (
 	ErrDuplicateJSONKey = errors.New("duplicate JSON object key")
 	ErrTrailingJSON     = errors.New("trailing data after JSON value")
 )
 
-func scanJSONValue(dec *json.Decoder) error {
+func scanJSONValue(dec *json.Decoder, depth int) error {
 	token, err := dec.Token()
 	if err != nil {
 		return err
@@ -23,6 +25,9 @@ func scanJSONValue(dec *json.Decoder) error {
 	delim, ok := token.(json.Delim)
 	if !ok {
 		return nil
+	}
+	if depth >= MaxJSONDepth {
+		return fmt.Errorf("%w: JSON nesting exceeds %d", ErrBounds, MaxJSONDepth)
 	}
 	switch delim {
 	case '{':
@@ -40,7 +45,7 @@ func scanJSONValue(dec *json.Decoder) error {
 				return fmt.Errorf("%w: %q", ErrDuplicateJSONKey, key)
 			}
 			seen[key] = struct{}{}
-			if err := scanJSONValue(dec); err != nil {
+			if err := scanJSONValue(dec, depth+1); err != nil {
 				return err
 			}
 		}
@@ -77,12 +82,15 @@ func DecodeStrictJSON(data []byte, dst any) error {
 	if len(data) > MaxFixtureJSONBytes {
 		return fmt.Errorf("%w: JSON input exceeds %d bytes", ErrBounds, MaxFixtureJSONBytes)
 	}
+	if !utf8.Valid(data) {
+		return fmt.Errorf("%w: JSON input is not valid UTF-8", ErrInvalidEncoding)
+	}
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return fmt.Errorf("%w: root must be a JSON object", ErrInvalidEncoding)
 	}
 	scanner := json.NewDecoder(bytes.NewReader(data))
-	if err := scanJSONValue(scanner); err != nil {
+	if err := scanJSONValue(scanner, 0); err != nil {
 		return err
 	}
 	if _, err := scanner.Token(); err != io.EOF {
