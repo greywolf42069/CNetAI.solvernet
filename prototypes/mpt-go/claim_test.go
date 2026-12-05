@@ -156,7 +156,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 	result, err := VerifyMappingBalance(
 		fixtureHash(t, f.ExecutionHeader.StateRoot),
 		fixtureAddress(t, f.Account),
-		common.BigToHash(new(big.Int).SetUint64(slot)),
+		common.BigToHash(slot),
 		decodeNodes(t, f.AccountProof),
 		decodeNodes(t, f.StorageProof),
 		nil,
