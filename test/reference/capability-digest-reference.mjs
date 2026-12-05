@@ -130,7 +130,7 @@ const maximumBoundary = {
   expiry: (1n << 48n) - 1n,
   nonce: (1n << 256n) - 1n
 };
-process.stdout.write(`MAXIMUM UINT48/UINT256 BOUNDARY DIGEST: ${hash(maximumBoundary)}\\n`);
+check("maximum canonical field widths digest", hash(maximumBoundary), "0xcdd0f3d4ac4c4e86315323ec862ab1e2dd04c48ab9f58290d1f8a2076de7a150");
 
 // Each struct member is changed independently from the same baseline.
 const mutations = [
