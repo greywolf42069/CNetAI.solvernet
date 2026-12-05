@@ -19,7 +19,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | Workstream | State | Exit condition |
 |---|---|---|
 | Product and threat model | In progress | Assets, adversaries, trust assumptions, leakage, and non-goals reviewed |
-| Privacy-preserving networking | Architecture proposed; implementation not started | I2P/Tor transport integration, Dandelion propagation, explicit downgrade state machine, and packet-level leak tests reviewed |
+| Privacy-preserving networking | Architecture/research baseline committed; implementation not started | Per-traffic-class identities, overlay isolation, host-level egress enforcement, Dandelion adversary evaluation, and packet-level leak tests reviewed |
 | Cryptographic standards review | Not started | Candidate algorithms mapped to current standards and deployment constraints |
 | FHE backend evaluation | Not started | Reproducible benchmark and security/maturity assessment |
 | Functional/capability enforcement research | Not started | Demonstrated enforcement model; signed policy alone is insufficient |
@@ -34,16 +34,17 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
+- `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
 
 These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
 ## Immediate next actions
 
-1. Expand the threat model to include network observers, malicious peers, Sybil behavior, traffic correlation, endpoint compromise, and local daemon substitution.
-2. Define and test the networking state machine, including proof that no direct packet is emitted before explicit user authorization.
-3. Build a standards/library comparison for PQ signatures, KEMs, symmetric encryption, FHE, ZK, and threshold components.
-4. Select one narrow end-to-end proof-of-concept path only after the enforcement model is credible.
-5. Establish reproducible benchmarks and a plaintext reference oracle.
+1. Review the networking research note and select supported operating systems and packaging constraints.
+2. Specify per-traffic-class identities, overlay isolation, and host-level egress enforcement before coding.
+3. Build a packet-capture test harness and model Dandelion origin inference under Sybil/collusion budgets.
+4. Build a standards/library comparison for PQ signatures, KEMs, symmetric encryption, FHE, ZK, and threshold components.
+5. Select one narrow end-to-end cryptographic proof-of-concept path only after the enforcement model is credible.
 6. Review CNetAI.heavy separately before selecting any code for migration.
 
 ## Evidence policy
