@@ -14,7 +14,7 @@
   "executionHeader": {
     "blockNumber": "1",
     "blockHash": "0x2222222222222222222222222222222222222222222222222222222222222222",
-    "stateRoot": "0xd8103d65d4507e012734d8509dd50cfa2a7d13f6af8a984b18966e0a589e7069",
+    "stateRoot": "0xd2e94d322f216f5753c379757fe8dc1aa09513ceb0236168f780cc525fd8a968",
     "headerValidation": "fixture-only; blockHash is a placeholder and is not recomputed from a complete execution header"
   },
   "token": {
@@ -30,7 +30,7 @@
   "account": "0x2000000000000000000000000000000000000002",
   "expectedBalance": null,
   "derived": {
-    "accountTrieKey": "0x3ed02be1e351ddbcc2bf3ffafc25fb42a533df024b33c85f9805e17b60f7230c",
+    "accountTrieKey": "0x25baa1f53460dfe937af66419cef1b8dd5251c7daa1faf4061b53f21a5cd51e0",
     "mappingSlot": "0x9ffaa5f20f00c3a8bc82ecee5745b7637527a09c317629665a988a820a5575ea",
     "storageTrieKey": "0xc4122fe0103dbf4286bb9a88e0edb7c162617063857a708d8daa49c461600881",
     "accountRlp": "0xf8448080a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421a05aaf5101179745a7d8637939f39c90dc74be2307bdffe8b1ea3e0ed9dd3fc7fa",
@@ -38,7 +38,7 @@
     "storageRoot": "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
   },
   "accountProof": [
-    "0xf86aa1203ed02be1e351ddbcc2bf3ffafc25fb42a533df024b33c85f9805e17b60f7230cb846f8448080a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421a05aaf5101179745a7d8637939f39c90dc74be2307bdffe8b1ea3e0ed9dd3fc7fa"
+    "0xf86aa12025baa1f53460dfe937af66419cef1b8dd5251c7daa1faf4061b53f21a5cd51e0b846f8448080a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421a05aaf5101179745a7d8637939f39c90dc74be2307bdffe8b1ea3e0ed9dd3fc7fa"
   ],
   "storageProof": [],
   "expectation": {
