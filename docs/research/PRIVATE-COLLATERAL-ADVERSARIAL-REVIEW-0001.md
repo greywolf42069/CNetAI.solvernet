@@ -329,3 +329,22 @@ These references describe interfaces and protocol structures; they do not certif
 This review changes the recommendation from the six-field draft to a seven-field, context-public claim with a versioned chain trust-profile identity, and narrows the first provenance support profile. It does not accept the schema, define final constants, choose a proving system, or authorize contract implementation.
 
 Next work: independently review the seven-field schema and ChainTrustProfile descriptor together, settle the trust-profile bootstrap/finality model for the first target chain, and verify that the applicationDomain derivation is enforced at the authorization boundary. Only then freeze exact machine-readable descriptors and generate cross-language vectors.
+
+
+### CR-009 — ChainTrustProfile v1 candidate omitted Ethereum PoS bootstrap identity
+
+**Severity:** Critical
+
+The earlier ChainTrustProfile descriptor bound an execution genesis hash and execution block anchor, but did not include the consensus genesis validators root, beacon genesis time, trusted weak-subjectivity beacon checkpoint, explicit fork schedule, or verifier build identity. That is not enough to define or reproduce an Ethereum PoS light-client bootstrap.
+
+The consensus light-client process requires out-of-band configuration and a trusted beacon block root. The execution anchor must be cryptographically linked to the authenticated beacon execution payload; putting both identifiers in one descriptor does not establish that relationship.
+
+**Required change:** Treat `CHAIN-TRUST-PROFILE-AUDIT-0001.md` as the current candidate. It proposes separate commitments for consensus genesis identity, fork schedule, consensus specification, beacon bootstrap checkpoint, execution anchor, verifier build, and finality policy. The fourteen-word candidate is not frozen and must receive independent review before constants or vectors are created.
+
+**Trust-model boundary:** The first ordinary MPT prototype may use trusted-header fixtures only. Such a fixture validates account/storage proof logic but is not production finality and reveals the balance to the verifier. The preferred production research path, if Ethereum is selected, is a verified PoS light client with an explicit weak-subjectivity checkpoint and fork-correct SSZ inclusion of the execution payload header. A governed attestation remains a different, explicitly trusted alternative.
+
+References:
+- Ethereum consensus light-client specification: https://github.com/ethereum/consensus-specs/blob/master/specs/altair/light-client/light-client.md
+- Ethereum weak-subjectivity specification: https://ethereum.github.io/consensus-specs/specs/phase0/weak-subjectivity/
+- Ethereum.org light-client overview: https://ethereum.org/developers/docs/nodes-and-clients/light-clients/
+
