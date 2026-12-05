@@ -9,6 +9,7 @@ on:
       - "src/**/*.huff"
       - "contracts/huff/**/*.huff"
       - "test/**/*.huff"
+      - "test/reference/**"
       - "foundry.toml"
 
 permissions:
@@ -76,6 +77,16 @@ jobs:
           mkdir -p toolchain-evidence
           hnc --evm-version cancun test/CapabilityDigest.t.huff test 2>&1 | tee toolchain-evidence/capability-digest-tests.log
           hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000 2>&1 | tee toolchain-evidence/capability-digest-verifying-contract-test.log
+
+      - name: Cross-check EIP-712 vectors with ethers 6.17.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix test/reference --ignore-scripts --no-audit --no-fund --package-lock=true 2>&1 | tee toolchain-evidence/ethers-install.log
+          node test/reference/capability-digest-reference.mjs 2>&1 | tee toolchain-evidence/ethers-reference.log
+          cp test/reference/package-lock.json toolchain-evidence/ethers-package-lock.json
+          npm ls --prefix test/reference --all --json > toolchain-evidence/ethers-dependency-tree.json
+          sha256sum toolchain-evidence/ethers-package-lock.json toolchain-evidence/ethers-dependency-tree.json > toolchain-evidence/ethers-reference-provenance.sha256
 
       - name: Preserve compiler and build evidence
         if: always()
