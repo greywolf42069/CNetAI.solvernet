@@ -1,0 +1,84 @@
+# ADR-0005 — Adopt Huff Neo as the canonical Huff toolchain
+
+**Status:** Accepted by project direction; local installation/build execution not yet verified  
+**Date:** 2026-12-05  
+**Supersedes:** ADR-0004
+
+## Decision
+
+Use **Huff Neo (hnc)** from **cakevm/huff-neo** as SolverNet's canonical Huff compiler and test runner.
+
+Initial version pin: **1.7.1**, release commit:
+
+2fe1d0c99a6cebd085342ad90415ab09bb71bf7a
+
+Do not use the archived TypeScript huffc package or archived huff-rs as the canonical compiler. Do not silently follow main or install an unpinned nightly. A future compiler update requires a reviewed version change and fixture comparison.
+
+This supersedes ADR-0004's selection of huffc@0.0.25. ADR-0004 remains in history as the previous decision and its research is not erased.
+
+## Why this is the right ecosystem choice
+
+The current maintained Huff ecosystem identifies Huff Neo as its supported compiler and maintains a coherent set of adjacent tools:
+
+- cakevm/huff-neo: compiler, command hnc, compiler-native Huff test runner.
+- cakevm/foundry-huff-neo: Foundry deployment integration and Huff test/cheatcode helpers.
+- cakevm/huff-neo-project-template: current project layout and integration example.
+- cakevm/huff-neo-toolchain: CI/compiler integration.
+- cakevm/huffmate-neo: example/library ecosystem for Huff Neo.
+
+The upstream README explicitly describes hnc as a drop-in replacement for huffc and states that huff-rs and huff2 are archived/discontinued. This is a stronger reason to choose it than compiler feature novelty: it is the actively maintained path with a matching test and deployment ecosystem.
+
+The selected compiler retains the low-level Huff model while adding compile-time loops and conditionals, first-class macro arguments, arithmetic expressions in constants, improved label scoping, code-table built-ins, jump relaxation, and a Foundry-EVM-backed native Huff test runner.
+
+These features are tools, not requirements. We will use them only where they improve clarity, correctness, or measured bytecode.
+
+## Pinning and provenance
+
+- Pin the exact release commit above, not a moving branch.
+- Record the release tag, compiler version output, source commit, binary checksum, target triple, and installation provenance in the toolchain manifest.
+- Prefer the official release binary for the target architecture when available; the upstream release workflow explicitly builds aarch64-apple-darwin.
+- Do not execute a remote installer script blindly. Obtain the release artifact and verify its checksum/provenance before use.
+- Pin Foundry and foundry-huff-neo independently. Compiler and Foundry integration versions are separate compatibility surfaces.
+- Treat compiler upgrades, Foundry upgrades, EVM target changes, and dependency changes as separate reviewed changes.
+
+## EVM target policy
+
+Every build and test must specify the intended EVM revision explicitly. Do not inherit a compiler default. The current compiler documents support for Osaka and an Amsterdam target with newer opcodes; those capabilities do not imply that a target chain has activated the same revision.
+
+The initial SolverNet baseline will use the EVM revision selected for the first target chain and will reject accidental use of newer opcodes. This target is not selected by this ADR.
+
+## Testing policy
+
+Use the native hnc test runner for Huff-level tests, and Foundry integration where deployment scripts, cross-contract tests, fuzzing, invariant tests, or external tooling require it.
+
+Initial fixtures cover constructor/runtime separation and exact returned bytes; macro composition and stack contracts; label scope and duplicate-label rejection; calldata bounds and selector dispatch; exact custom revert payloads; external-call success and failure paths; storage invariants; compiler output determinism and bytecode hash capture.
+
+Every fixture specifies expected behavior before its source is compiled. Compiler success is not semantic verification. Inspect creation and runtime bytecode, and execute against an independent EVM implementation where practical.
+
+## Architecture and source policy
+
+- Huff remains the canonical implementation language for EVM contracts.
+- Huff Neo's native Huff test syntax is preferred for unit-level contract tests.
+- Solidity may be used in test/reference/deployment integration roles, not as canonical contract source.
+- Use foundry-huff-neo only as tooling glue; it does not change the Huff-first policy.
+- Each contract receives the readable design journal and annotated source required by the existing engineering standard.
+- Macro nesting, inlining, specialization, and code tables are evaluated against semantics, auditability, deployed code size, and measured gas. No optimization is accepted solely because it looks clever.
+
+## Accepted risks and limitations
+
+Huff Neo is community-maintained experimental low-level tooling. Its own documentation warns that generated bytecode can be unsafe and that contract authors remain responsible for correctness. The existence of a test runner does not constitute a compiler audit or contract audit.
+
+The release commit is pinned, but this repository has not yet installed or executed the binary. Apple Silicon compatibility is supported by the upstream release matrix but remains unverified in our environment. No claim of successful compilation or test execution is made here.
+
+## Evidence reviewed on 2026-12-05
+
+- Compiler repository: https://github.com/cakevm/huff-neo
+- Compiler README blob: c6b9858c8157f621ef82888ed13d7fb4b6d2ed2e
+- Compiler Cargo manifest blob: 10a3ba2e0d338a695f11eda741b30961281afe48
+- Compiler changelog blob: be281598e44b7829e09280d54fd6ae53c590872b
+- Release commit: https://github.com/cakevm/huff-neo/commit/2fe1d0c99a6cebd085342ad90415ab09bb71bf7a
+- Foundry integration README blob: 77a01fcd0ac75081bd1400b85930158596f0e9a3
+- Project template README blob: 0e1ef32fe057109bdd8559aca6ee098b7e38538e
+- Official release workflow includes aarch64-apple-darwin binary target.
+
+No install, local execution, build, fixture run, or security audit is claimed by this ADR.
