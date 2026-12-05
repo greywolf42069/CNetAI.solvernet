@@ -26,7 +26,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | ERC-8525 standards review | Specification review and first-pass reference-code review committed; full audit not performed | Complete state-machine/backend audit, adversarial tests, authorizer trust review, key-share robustness, and conformance boundaries |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
 | Threshold model | Not started | Explicit corruption threshold and liveness assumptions |
-| EVM interface | First candidate Huff primitive authored; uncompiled and untested | Accept schema, compile/review bytecode, add independent EIP-712 oracle and adversarial tests; then decide stateful replay/authorization interfaces |
+| EVM interface | Candidate CapabilityDigest compiled; 19/19 native Huff tests pass; manual runtime disassembly completed | Cross-check against an independent maintained EIP-712 library, test verifying-contract separation, obtain independent review, then decide stateful replay/authorization interfaces |
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented | End-to-end adversarial acceptance tests pass |
@@ -52,12 +52,12 @@ These are architecture decisions and research requirements, not implementation e
 
 ## Immediate next actions
 
-1. Compile `contracts/huff/CapabilityDigest.huff` with pinned Huff Neo 1.7.1 on a hosted runner; preserve compiler output and bytecode.
-2. Add an independent EIP-712 reference implementation and fixed test vectors; cross-check all type hashes and final digest.
-3. Add malformed-calldata, dirty-high-bit, interval-order, per-field mutation, chain-ID, and verifying-contract differential tests.
-4. Review compiled disassembly and memory/stack behavior; correct discrepancies before treating the source as an implementation.
-5. Pin an explicit EVM target and reproducible build/test workflow; record compiler, source, bytecode, and test provenance.
-6. Accept or revise ADR-0006 before designing signature, nonce-consumption, delegation, or revocation state.
+1. Cross-check the EIP-712 type hashes and fixed digests against an independent maintained Ethereum library or wallet implementation.
+2. Add a verifying-contract differential test so the EIP-712 address(this) domain binding is falsified directly, not inferred from source inspection.
+3. Obtain an independent source and bytecode review of CapabilityDigest; review stack/memory assumptions and compiler output.
+4. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
+5. Accept or revise ADR-0006 before designing signature verification, nonce consumption, delegation, or revocation state.
+6. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
 7. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
 8. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
 9. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
