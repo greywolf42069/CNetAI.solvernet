@@ -47,7 +47,7 @@ These are generator self-checks, not independent MPT implementation checks. The 
 - The execution block hash is a placeholder and is not recomputed from a complete execution header.
 - The token runtime code hash is a synthetic identifier, not a hash of deployed ERC-20 bytecode.
 - The storage layout evidence is synthetic and does not claim a real Solidity compiler layout.
-- Both tries are single-leaf tries. This fixture does not exercise branch nodes, extension nodes, embedded child references, hashed child references, exclusion, or non-canonical RLP.
+- The balance-inclusion fixture uses a single-leaf account trie and a single-leaf storage trie. It does not exercise branch nodes, extension nodes, embedded child references, hashed child references, exclusion, or non-canonical RLP.
 - No production token or chain is represented.
 
 ## Corpus growth rules
@@ -63,7 +63,7 @@ These are generator self-checks, not independent MPT implementation checks. The 
 
 ## Next gates
 
-- Validate this JSON against the schema.
+- Validate each JSON fixture against the schema.
 - Run the same account and storage proofs through Alloy and Geth using their native input forms.
 - Independently recompute the three key derivations in a second implementation.
 - Add a fixture whose trie path includes an embedded child and one whose path includes a hashed child.
