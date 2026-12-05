@@ -29,7 +29,8 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | EVM interface | CapabilityDigest current nine-field schema compiled/tested under pinned CI at `9ce72699a6a0444f2e2ac50f32887e0b94242cfc`; 20/20 base tests, 1/1 alternate verifying-contract test, both relaxed and baseline builds, and 19 ethers assertions passed | Obtain independent source/bytecode review, benchmark runtime gas, then decide stateful replay/authorization interfaces |
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
-| Private collateral PoC | Not implemented | End-to-end adversarial acceptance tests pass |
+| Private collateral PoC | Not implemented; claim schema, chain-trust review, adversarial review, and MPT prototype specification committed | Authenticated execution header, independently verified token layout, privacy-preserving state relation, and end-to-end adversarial acceptance tests pass |
+| MPT state-proof prototype | Candidate selection and first synthetic fixture committed; no verifier implementation or cross-client run yet | Alloy Rust verifier and Geth Go oracle agree on a provenance-reviewed corpus; strict proof-container policy, mutation/fuzz coverage, and resource limits reviewed |
 | Source migration | Blocked pending audit | Component-level provenance, license, secret, and artifact review |
 | Production readiness | Not started | Independent security review and explicit release authorization |
 
@@ -48,21 +49,25 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/research/ERC-8525-SPECIFICATION-REVIEW-0001.md` — specification-level review, release-quorum liveness questions, authorizer trust, evidence boundaries, and adversarial test requirements.
 - `docs/research/ERC-8525-REFERENCE-IMPLEMENTATION-REVIEW-0001.md` — source-provenance record and bounded static review of the reference ledger/backend; identifies release-state semantics, 3-of-3 withholding risk, missing partial-decryption proofs, contribution-envelope binding requirements, and targeted adversarial tests.
 
-These are architecture decisions and research requirements, not implementation evidence or production security claims.
+MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candidate; Geth v1.17.11 is the isolated Go differential oracle. The first synthetic fixture is not yet cross-validated. These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
 ## Immediate next actions
 
-1. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
-2. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
-3. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
-4. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
-5. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
-6. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
-7. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
-8. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
-9. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
-10. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
-11. Review CNetAI.heavy separately before selecting any code for migration.
+1. Inspect and pin the exact Alloy 0.9.9 and Geth v1.17.11 source commits; audit the Alloy #180 and #192 malformed-input fixes and retain their regressions.
+2. Validate the versioned synthetic MPT fixture, then run account and storage proofs independently through Alloy and Geth. Do not claim cross-validation until the actual test jobs pass.
+3. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
+4. Generate at least one real-chain fixture with independent block/header, token-code-hash, storage-layout, and proof provenance; keep it explicitly separate from synthetic fixtures.
+5. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
+6. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
+7. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
+8. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
+9. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
+10. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
+11. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
+12. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
+13. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
+14. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
+15. Review CNetAI.heavy separately before selecting any code for migration.
 
 ## Evidence policy
 
