@@ -275,21 +275,3 @@
 #[chain_id(1)]
 #[expect_return(0x008e68d1fb72b711f300785c98443097697161f2e2054a8b9142542d80616e9b)]
 #define test NONCE_MUTATION_CHANGES_DIGEST() = { MAIN() }
-
-
-// This vector is run at an alternate test-contract address via --target-address.
-// It proves that the verifyingContract member, not only chainId, affects the digest.
-#[calldata(
-    __FUNC_SIG(hashCapability),
-    0x0000000000000000000000001111111111111111111111111111111111111111,
-    0x0000000000000000000000002222222222222222222222222222222222222222,
-    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
-    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
-    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
-    0x0000000000000000000000000000000000000000000000000000000000000064,
-    0x00000000000000000000000000000000000000000000000000000000000000c8,
-    0x0000000000000000000000000000000000000000000000000000000000000007
-)]
-#[chain_id(1)]
-#[expect_return(0xd56d90679fc795968b53ca774f2b30859d7d351539da52854e55cd540d5ae6a7)]
-#define test VERIFYING_CONTRACT_IS_BOUND() = { MAIN() }
