@@ -44,9 +44,9 @@ func TestCollateralBalanceClaimV1CanonicalABIVector(t *testing.T) {
 
 	encoded, err := args.Pack(
 		big.NewInt(1),
-		common.HexToHash("0x" + string(bytes.Repeat([]byte("11"), 32))),
+		common.HexToHash("0x"+string(bytes.Repeat([]byte("11"), 32))),
 		uint64(20_000_000),
-		common.HexToHash("0x" + string(bytes.Repeat([]byte("22"), 32))),
+		common.HexToHash("0x"+string(bytes.Repeat([]byte("22"), 32))),
 		common.HexToAddress("0x3333333333333333333333333333333333333333"),
 		common.HexToAddress("0x4444444444444444444444444444444444444444"),
 		big.NewInt(123456789),
