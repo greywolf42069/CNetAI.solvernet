@@ -163,3 +163,44 @@
     0x00 mstore
     0x20 0x00 return
 }
+
+// Isolate raw EVM word placement independently of the production dispatcher.
+#[expect_return(100)]
+#define test MSTORE_RETURN_WORD_IS_CANONICAL() = {
+    100 0x00 mstore
+    0x20 0x00 return
+}
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+)]
+#[expect_return(100)]
+#define test VALID_AFTER_DIRECT_CALLDATALOAD() = {
+    0xa4 calldataload
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+)]
+#[expect_return(1)]
+#define test VALID_INTERVAL_PREDICATE_IS_TRUE() = {
+    0xc4 calldataload
+    0xa4 calldataload
+    gt iszero
+    0x00 mstore
+    0x20 0x00 return
+}
