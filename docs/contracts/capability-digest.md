@@ -1,6 +1,6 @@
 # CapabilityDigest
 
-> **Status:** CI-verified candidate primitive; independent security review pending  
+> **Status:** CI-verified candidate primitive; internal source review recorded; independent security review pending  
 > **Canonical source:** `contracts/huff/CapabilityDigest.huff`  
 > **Design decision:** Proposed in ADR-0006; schema semantics remain open  
 > **Last updated:** 2026-12-05
@@ -157,6 +157,8 @@ The native runner reports the positive digest vector's gas use, but that number 
 - CI uses `cakevm/huff-neo-toolchain` pinned to commit `65b08ca4fdef76e097484d376b4621ae8cc77b21`.
 - The workflow preserves compiler logs, artifacts, dependency lockfile, and dependency-tree provenance.
 - No production security claim is made. The primitive still performs no signature verification, nonce consumption, replay prevention, delegation, revocation, evaluator enforcement, or disclosure control.
+
+An internal source-level review is recorded in `docs/research/CAPABILITY-DIGEST-HUFF-INTERNAL-REVIEW-0001.md`. It traces calldata, canonicality, EIP-712 preimages, memory reuse, and current evidence. It found no source-level defect in the reviewed path, but is not an independent audit.
 
 ## Open design questions
 
