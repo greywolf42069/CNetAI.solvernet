@@ -31,6 +31,8 @@ type fixture struct {
 	StorageProof []string `json:"storageProof"`
 	Derived struct {
 		AccountTrieKey string `json:"accountTrieKey"`
+		MappingSlot string `json:"mappingSlot"`
+		StorageTrieKey string `json:"storageTrieKey"`
 		StorageRoot string `json:"storageRoot"`
 	} `json:"derived"`
 }
@@ -76,13 +78,19 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		common.BigToHash(new(big.Int).SetUint64(slot)),
 	)
 	if accountKey != common.HexToHash(f.Derived.AccountTrieKey) {
-		var padded [32]byte
-		addr := common.HexToAddress(f.Account)
-		tokenAddr := common.HexToAddress(f.Token.Address)
-		copy(padded[12:], addr[:])
-		t.Fatalf("account key derivation mismatch: raw=%s padded=%s tokenRaw=%s want=%s", accountKey, crypto.Keccak256Hash(padded[:]), crypto.Keccak256Hash(tokenAddr[:]), f.Derived.AccountTrieKey)
+		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
 	}
-	_ = storageKey
+	var accountWord [32]byte
+	addr := common.HexToAddress(f.Account)
+	copy(accountWord[12:], addr[:])
+	slotWord := common.BigToHash(new(big.Int).SetUint64(slot))
+	mappingSlot := crypto.Keccak256Hash(accountWord[:], slotWord[:])
+	if mappingSlot != common.HexToHash(f.Derived.MappingSlot) {
+		t.Fatalf("mapping slot derivation mismatch: got %s want %s", mappingSlot, f.Derived.MappingSlot)
+	}
+	if storageKey != common.HexToHash(f.Derived.StorageTrieKey) {
+		t.Fatalf("storage trie key derivation mismatch: got %s want %s", storageKey, f.Derived.StorageTrieKey)
+	}
 	result, err := VerifyMappingBalance(
 		common.HexToHash(f.ExecutionHeader.StateRoot),
 		common.HexToAddress(f.Account),
