@@ -220,3 +220,10 @@ External documentation:
 - https://github.com/huff-language/huff2
 
 This document records a bounded research pass, not a compiler security audit.
+
+
+## Decision update — 2026-12-05
+
+This research note originally identified Huff Neo as the provisional candidate for an isolated spike. That recommendation has been superseded by **ADR-0004**, following the project owner's explicit choice of the original `huffc@0.0.25` package.
+
+Huff Neo remains documented here as a researched alternative; it is not the selected compiler. The selected `huffc` toolchain has not yet been installed or validated. See [ADR-0004](../decisions/ADR-0004-huffc-compiler-selection.md) for the accepted maintenance, dependency, license, and EVM-target risks and the required validation gates.
