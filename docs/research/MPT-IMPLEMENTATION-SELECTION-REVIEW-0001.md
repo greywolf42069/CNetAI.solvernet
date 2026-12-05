@@ -1,8 +1,8 @@
 # MPT implementation selection review 0001
 
-- Status: Provisional implementation selection; dependency not yet added
+- Status: Historical comparison; original Rust-first decision superseded on 2026-12-05 by Go-first prototype selection
 - Date: 2026-12-05
-- Scope: Rust primary candidate and independent Go differential oracle
+- Scope: Historical Rust-vs-Go candidate comparison; current Go-first decision is documented in `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`
 - Reviewed candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.11 documentation/current source
 - Non-goal: This is not a security audit or a claim that either project is vulnerability-free
 
@@ -314,3 +314,20 @@ Important wrapper caveats:
 The exact Alloy 0.9.9 `verify_proof` source was also rechecked: its empty-trie branch accepts an empty iterator or the canonical RLP empty-string node for the canonical empty root when expected value is `None`, and rejects an inclusion expectation. This is source inspection only; SolverNet has not yet executed the fixture through Alloy.
 
 This assessment does not change the provisional Alloy primary / Geth isolated-oracle selection. The third candidate is worth testing only after the Alloy adapter exists and only if its additional independence justifies its older dependency graph.
+
+
+## 15. Go-first decision update
+
+The Rust-first selection was reconsidered after implementation-cost discussion. Rust is not required to obtain memory-safety or correctness benefits sufficient to justify introducing a second language for this narrow prototype. Go is the native ecosystem of the Ethereum reference implementation and makes the verifier easier to integrate, fuzz, and maintain alongside Ethereum-specific tooling.
+
+The decision is not to trust Geth blindly. SolverNet will place a strict adapter around the pinned Geth verifier:
+- canonical empty-root exclusion is handled explicitly because Geth v1.17.11 has the tracked gap;
+- raw proof nodes are hashed into a bounded in-memory reader;
+- duplicate and conflicting nodes are rejected before map construction;
+- reader lookups are tracked so unused proof nodes are rejected;
+- account inclusion is authenticated before the resulting storage root is used;
+- all RLP and key derivation steps receive independent vectors and tests.
+
+The Geth module's repository-wide `go.mod` is broad and declares Go 1.25.0. Actual package build closure, dependency footprint, license inventory, vulnerability scan, compile time, and binary size remain measurement gates. If the Geth package is too costly or unsuitable, evaluate a narrowly scoped Go implementation only after specifying it against execution-spec vectors and retaining Geth as differential oracle. Do not revert to Rust by default.
+
+The Alloy 0.9.9 material above remains useful historical research and a possible optional independent oracle. It is not the active primary implementation.
