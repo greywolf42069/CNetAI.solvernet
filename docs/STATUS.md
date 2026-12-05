@@ -30,7 +30,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented; claim schema, chain-trust review, adversarial review, and MPT prototype specification committed | Authenticated execution header, independently verified token layout, privacy-preserving state relation, and end-to-end adversarial acceptance tests pass |
-| MPT state-proof prototype | Candidate selection and first synthetic fixture committed; no verifier implementation or cross-client run yet | Alloy Rust verifier and Geth Go oracle agree on a provenance-reviewed corpus; strict proof-container policy, mutation/fuzz coverage, and resource limits reviewed |
+| MPT state-proof prototype | Provisional Alloy/Geth candidate selection and two synthetic fixtures committed; no verifier implementation or cross-client run yet | Alloy Rust verifier and Geth Go oracle agree on a provenance-reviewed corpus; strict proof-container policy, mutation/fuzz coverage, and resource limits reviewed |
 | Source migration | Blocked pending audit | Component-level provenance, license, secret, and artifact review |
 | Production readiness | Not started | Independent security review and explicit release authorization |
 
@@ -49,13 +49,13 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/research/ERC-8525-SPECIFICATION-REVIEW-0001.md` — specification-level review, release-quorum liveness questions, authorizer trust, evidence boundaries, and adversarial test requirements.
 - `docs/research/ERC-8525-REFERENCE-IMPLEMENTATION-REVIEW-0001.md` — source-provenance record and bounded static review of the reference ledger/backend; identifies release-state semantics, 3-of-3 withholding risk, missing partial-decryption proofs, contribution-envelope binding requirements, and targeted adversarial tests.
 
-MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candidate; Geth v1.17.11 is the isolated Go differential oracle. The first synthetic fixture is not yet cross-validated. These are architecture decisions and research requirements, not implementation evidence or production security claims.
+MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candidate; Geth v1.17.11 is the isolated Go differential oracle with a known empty-trie exclusion gap tracked in upstream PR #36322. Two synthetic fixtures are committed but not yet cross-validated. These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
 ## Immediate next actions
 
 1. Inspect and pin the exact Alloy 0.9.9 and Geth v1.17.11 source commits; audit the Alloy #180 and #192 malformed-input fixes and retain their regressions.
-2. Validate the versioned synthetic MPT fixture, then run account and storage proofs independently through Alloy and Geth. Do not claim cross-validation until the actual test jobs pass.
-3. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
+2. Validate both versioned synthetic MPT fixtures, then run account and storage proofs independently through Alloy and Geth. Preserve the known Geth v1.17.11 empty-root exclusion gap from upstream PR #36322; do not let it redefine trie semantics.
+3. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, non-empty exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
 4. Generate at least one real-chain fixture with independent block/header, token-code-hash, storage-layout, and proof provenance; keep it explicitly separate from synthetic fixtures.
 5. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
 6. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
