@@ -210,20 +210,20 @@ The Go prototype lives in `prototypes/mpt-go/`, with a module path aligned to th
 `github.com/greywolf42069/CNetAI.solvernet/prototypes/mpt-go`.
 
 - `proofdb.go`: bounded, immutable proof-node database implementing Geth's `ethdb.KeyValueReader`; duplicate rejection; Keccak-addressed lookup; consumed-node accounting; unused-node rejection; missing-child classification; exact canonical empty-trie exclusion compatibility.
-- `claim.go`: token-contract account inclusion first, Geth RLP account decoding, authenticated code-hash comparison against a caller-pinned expected hash, user mapping-entry derivation from a mapping base slot, storage inclusion/exclusion, typed claim statuses, combined proof bounds, and uint256 checks.
+- `claim.go`: explicit `MappingClaim` input model; token-contract account inclusion first; Geth RLP account decoding; authenticated code-hash comparison against a caller-pinned expected hash; user mapping-entry derivation from a mapping base slot; storage inclusion/exclusion; typed claim statuses; combined proof bounds; uint256 checks.
 - `strict_json.go` and `encoding.go`: bounded JSON parsing with duplicate-key/unknown-field/trailing-value/non-object-root rejection, plus canonical lowercase hex and unsigned-decimal parsing.
 - Tests: 27 unit tests across proof, adversarial, claim, JSON, and encoding paths; one proof-adapter fuzz target.
 - `.github/workflows/mpt-go.yml`: Go/Geth pins, gofmt, race tests, go vet, fixture JSON Schema validation, license inventory, source and binary vulnerability scans, fuzz smoke, and dependency/build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47578688477
-- Source commit: `a8545aa036b6a940f2803b15863a75e8b243d063`
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579096763
+- Source commit: `5716a07e509e0894d5db6e97a27f0d7b102d5a7e`
 - Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1.
 - Unit tests: 27/27 pass under `go test -race -count=1 ./...`.
 - `go vet ./...`: pass.
 - Both synthetic fixtures: Draft 2020-12 JSON Schema validation pass; strict fixture decoding and end-to-end tests pass.
-- Fuzz smoke: pass; 66,058 executions in approximately 6 seconds, 5 newly interesting inputs (8 corpus entries total).
-- Build: pass; smoke executable 7,863,872 bytes; root test binary 9,568,672 bytes.
+- Fuzz smoke: pass; 71,340 executions in approximately 6 seconds, 3 newly interesting inputs (11 corpus entries total).
+- Build: pass; smoke executable 7,863,872 bytes; root test binary 9,568,816 bytes.
 - Dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
 - License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
 - Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build; source mode scanned 16 modules and the Go 1.27.4 standard library. This is point-in-time evidence, not a security guarantee.
