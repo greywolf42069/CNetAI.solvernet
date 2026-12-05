@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	ErrBounds          = errors.New("proof exceeds adapter bounds")
+	ErrBounds          = errors.New("input exceeds adapter bounds")
 	ErrDuplicateNode   = errors.New("duplicate proof node")
 	ErrHashCollision   = errors.New("proof node hash collision")
 	ErrUnusedNode      = errors.New("proof contains an unused node")
