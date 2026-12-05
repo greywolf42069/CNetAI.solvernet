@@ -83,7 +83,7 @@ jobs:
           "$(go env GOPATH)/bin/go-licenses" report ./... > license-report.csv
       - name: Scan reachable Go vulnerabilities
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$(go env GOPATH)/bin/govulncheck" -show verbose ./... | tee govulncheck-report.txt
       - name: Fuzz proof adapter
         run: go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=5s .
