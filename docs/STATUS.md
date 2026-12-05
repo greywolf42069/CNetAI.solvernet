@@ -55,7 +55,7 @@ Design rule: **bespoke policy, borrowed cryptographic machinery**. SolverNet own
 ## Immediate next actions
 
 1. Add a production request API only after claim semantics and trust inputs are frozen; current strict parser is fixture/test infrastructure.
-2. Expand the EthereumJS MPT test oracle beyond the two synthetic fixtures to cover non-empty exclusion, embedded/hash child, branch, extension, malformed/noncanonical nodes, and real-chain proofs; keep Alloy as an optional third oracle.
+2. Expand the EthereumJS oracle with malformed/noncanonical proof cases and independently sourced real-chain proofs. Current differential coverage includes two fixtures, non-empty exclusion, hashed branch, and embedded extension; keep Alloy as an optional third oracle.
 3. Resolve the Geth license scanner discrepancy with path-level notices, choose the SolverNet repository license, and preserve the generated license inventory. Keep govulncheck source/binary scans pinned and rerun after every toolchain or dependency update.
 4. Expand adversarial tests for wrong state roots, wrong keys, account/storage mutations, omitted nodes, malformed/noncanonical RLP, duplicate nodes, unused nodes, and bounded fuzzing.
 5. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 4 KiB/node, 512 KiB aggregate).
