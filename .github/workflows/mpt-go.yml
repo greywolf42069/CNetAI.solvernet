@@ -55,7 +55,7 @@ jobs:
         run: |
           go build -trimpath -o /tmp/mpt-go-smoke ./cmd/mpt-smoke
           stat -c 'runtime_binary_bytes=%s' /tmp/mpt-go-smoke
-          go test -c -o /tmp/mpt-go.test ./...
+          go test -c -o /tmp/mpt-go.test .
           stat -c 'test_binary_bytes=%s' /tmp/mpt-go.test
           go version
           go env GOOS GOARCH CGO_ENABLED
