@@ -1,0 +1,9 @@
+{
+  "name": "solvernet-capability-digest-reference",
+  "private": true,
+  "type": "module",
+  "description": "Independent EIP-712 reference vectors for the Huff CapabilityDigest candidate",
+  "devDependencies": {
+    "ethers": "6.17.0"
+  }
+}
