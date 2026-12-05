@@ -1,11 +1,12 @@
-// Run with --target-address to change ADDRESS(this) independently of the struct.
-// This proves the EIP-712 verifyingContract member changes the digest.
+// This vector runs at an alternate test-contract address via --target-address.
+// applicationDomain remains constant while the EIP-712 verifyingContract changes.
 #include "../contracts/huff/CapabilityDigest.huff"
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -14,5 +15,5 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0xd56d90679fc795968b53ca774f2b30859d7d351539da52854e55cd540d5ae6a7)]
+#[expect_return(0x471cf82ae9fc2e95bdfebb80c77a3c348e90dcc6742d7590016bd72d762dd873)]
 #define test VERIFYING_CONTRACT_IS_BOUND() = { MAIN() }
