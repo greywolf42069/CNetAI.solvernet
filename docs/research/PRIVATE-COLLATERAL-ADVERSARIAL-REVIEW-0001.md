@@ -54,7 +54,7 @@ The public proof statement must bind:
 - capability EIP-712 chain context;
 - the selected header/finality source profile.
 
-**Additional signature-replay requirement:** The chain trust-profile identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public genesis hash alone does not prevent signature replay.
+**Additional signature-replay requirement:** The chain trust-profile identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public chain trust-profile hash alone does not prevent signature replay unless the consumer pins the expected applicationDomain and authenticates the profile's trust anchor.
 
 A verifier must reject a mismatch between the capability's authorized network, the configured chain identity, and the claim. If a deployment intentionally authorizes multiple networks, that must be an explicit multi-domain authorization rule, not an implicit acceptance of arbitrary `chainId` values.
 
@@ -285,7 +285,8 @@ Before accepting the schema/provenance design, build test fixtures for:
 - EIP-1186 (Stagnant), account and storage proof interface: https://eips.ethereum.org/EIPS/eip-1186
 - Ethereum.org, Merkle Patricia Trie and state/storage trie structure: https://ethereum.org/developers/docs/data-structures-and-encoding/patricia-merkle-trie/
 - ERC-1967, proxy implementation/beacon/admin slots: https://eips.ethereum.org/EIPS/eip-1967
-- ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20\n- EIP-2124, fork identifier for chain compatibility (including same-genesis ETH/ETC and its stated multiway-fork limitation): https://eips.ethereum.org/EIPS/eip-2124
+- ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20
+- EIP-2124, fork identifier for chain compatibility (including same-genesis ETH/ETC and its stated multiway-fork limitation): https://eips.ethereum.org/EIPS/eip-2124
 
 These references describe interfaces and protocol structures; they do not certify a particular token's storage layout, a provider's proof, a finality service, or this proposed design.
 
