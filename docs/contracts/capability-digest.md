@@ -103,7 +103,7 @@ These are general failure classes, not claims that the candidate contract is exp
 
 ## Testing and review history
 
-<badge>CI passed</badge>
+**CI status:** passed on the recorded source commit.
 
 Current source and tests were checked at commit `9ce72699a6a0444f2e2ac50f32887e0b94242cfc`, workflow run [47556042871](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47556042871), job [145786387147](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47556042871/job/145786387147).
 
