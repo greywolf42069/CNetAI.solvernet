@@ -58,7 +58,7 @@ func scanJSONValue(dec *json.Decoder, depth int) error {
 		}
 	case '[':
 		for dec.More() {
-			if err := scanJSONValue(dec); err != nil {
+			if err := scanJSONValue(dec, depth+1); err != nil {
 				return err
 			}
 		}
