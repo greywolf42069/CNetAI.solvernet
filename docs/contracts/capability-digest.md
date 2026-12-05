@@ -19,7 +19,7 @@ The first project model tried to combine issuer, subject, application namespace,
 
 The capability-enforcement research established that a signed policy document does not constrain a malicious evaluator. The ERC-8525 review also highlighted the danger of state labels implying stronger facts than the system actually verifies. The first EVM component therefore makes no enforcement or execution claim.
 
-EIP-712 gives the statement a typed, domain-separated digest. Its domain binds chain ID and verifying-contract address at runtime. The struct includes an opaque `applicationDomain` namespace commitment plus commitments for operation, data, and policy. Consumers must compare `applicationDomain` with their own expected namespace; the digest primitive does not authenticate that mapping.
+EIP-712 gives the statement a typed, domain-separated digest. Its domain binds chain ID and verifying-contract address at runtime. The struct includes an opaque `applicationDomain` namespace commitment plus commitments for operation, data, and policy. Consumers must compare `applicationDomain` with their own expected namespace; the digest primitive does not authenticate that mapping. For the Private Collateral Verification proposal, that expected namespace must be derived with the configured chain genesis hash as well as application ID and namespace version. This is necessary because the current EIP-712 domain binds chain ID and verifying-contract address, but not genesis hash. CapabilityDigest itself still treats `applicationDomain` as opaque and does not enforce the derivation; the downstream consumer must pin and compare the expected value.
 
 The implementation rejects:
 - a non-exact calldata length;
