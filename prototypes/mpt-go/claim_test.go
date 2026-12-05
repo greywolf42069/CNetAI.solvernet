@@ -116,11 +116,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 
 func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
 	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Hash{}, nil, nil, new(big.Int))
-	if err != ErrAccountProof && err != ErrClaimMode {
-		// Account verification occurs before the balance mode check. This test
-		// guards the explicit zero-claim rule without inventing a valid account.
-		if err == nil {
-			t.Fatal("expected rejection")
-		}
+	if err != ErrClaimMode {
+		t.Fatalf("error = %v, want ErrClaimMode", err)
 	}
 }
