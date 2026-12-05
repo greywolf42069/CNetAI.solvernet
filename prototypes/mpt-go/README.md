@@ -1,6 +1,6 @@
 # SolverNet Go MPT prototype
 
-This module is a narrow policy adapter around **go-ethereum v1.17.11**. It reuses Geth for Ethereum trie traversal, RLP decoding, and legacy Keccak. It does not fork or reimplement the MPT algorithm.
+This module exposes an explicit MappingClaim input model and a narrow policy adapter around **go-ethereum v1.17.11**. It reuses Geth for Ethereum trie traversal, RLP decoding, and legacy Keccak. It does not fork or reimplement the MPT algorithm.
 
 ## Owned boundary
 
