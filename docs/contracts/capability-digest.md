@@ -105,22 +105,31 @@ These are general failure classes, not claims that the candidate contract is exp
 
 **CI status:** passed on the recorded source commit.
 
-Current source and tests were checked at commit `9ce72699a6a0444f2e2ac50f32887e0b94242cfc`, workflow run [47556042871](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47556042871), job [145786387147](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47556042871/job/145786387147).
+Current source and tests were checked at commit `fc46e4f4802a06a3b77516c622b0ff0b8c2f1695`, workflow run [47584191711](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584191711), job [145875086591](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584191711/job/145875086591).
 
 | Check | Result |
 |---|---|
 | Huff Neo 1.7.1 install on Ubuntu 24.04 x86-64 | Passed |
 | Baseline compile, Cancun target | Passed |
 | Relaxed-jump compile, Cancun target | Passed |
-| Native base tests, baseline | 20/20 |
+| Native base tests, baseline | 21/21 |
 | Alternate verifying-contract test, baseline | 1/1 |
-| Native base tests, relaxed jumps | 20/20 |
+| Native base tests, relaxed jumps | 21/21 |
 | Alternate verifying-contract test, relaxed jumps | 1/1 |
-| Independent ethers 6.17.0 reference | 19/19 assertions |
+| Independent ethers 6.17.0 reference | 20/20 assertions |
 | Canonical function selector | `0x3a507b61`, passed |
 | Independent security review | Not performed |
 
-The 19 reference assertions cover the selector, EIP-712 type/name/version hashes, domain separator, struct hash, final digest, chain-ID separation, alternate verifying-contract separation, equal-validity-boundary vector, and one-field mutations for all nine struct fields.
+The 20 reference assertions cover the selector, EIP-712 type/name/version hashes, domain separator, struct hash, final digest, chain-ID separation, alternate verifying-contract separation, equal-validity-boundary vector, one-field mutations for all nine struct fields, and the maximum canonical values for both uint48 validity fields, uint256 nonce, both addresses, and all four bytes32 fields.
+
+
+### Additional width-boundary evidence
+
+A full-width boundary vector was added after the initial review. It uses maximum canonical 160-bit addresses, maximum bytes32 values, `validAfter = expiry = 2^48 - 1`, and `nonce = 2^256 - 1`. The Huff native runner and ethers 6.17.0 independently agree on digest:
+
+`0xcdd0f3d4ac4c4e86315323ec862ab1e2dd04c48ab9f58290d1f8a2076de7a150`
+
+The new native test passes in both baseline and relaxed-jump builds. The native runner reports 4,487 gas for this maximum-width vector; this remains test-runner telemetry, not a deployment gas benchmark.
 
 ### Build measurements
 
