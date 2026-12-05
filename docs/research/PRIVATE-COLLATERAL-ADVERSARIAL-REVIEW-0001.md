@@ -237,7 +237,7 @@ A proof system can prove a computation over supplied witnesses. It cannot, by it
 
 The initial design should be described accurately as **balance-private, context-public**:
 
-- Private: raw balance and blinding factor.
+- Private: raw balance, blinding factor, and (in the ZK provenance design) account/storage proof nodes plus intermediate decoded state values.
 - Public: chain, block, token, account, threshold, schema, operation/application context, commitment, proof metadata, and any public result.
 - Potentially leaked: whether the threshold passed, timing, query frequency, proof size, transaction timing, and repeated-query patterns.
 
