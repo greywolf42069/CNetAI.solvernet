@@ -87,11 +87,13 @@ type MappingClaim struct {
 // before trusting its storage root, checks the pinned code hash, then verifies
 // the mapping entry for the user inside that contract.
 func VerifyMappingBalance(claim MappingClaim, accountProof, storageProof [][]byte) (ClaimResult, error) {
+	var expectedBalance *big.Int
 	if claim.ExpectedBalance != nil {
-		if claim.ExpectedBalance.Sign() <= 0 {
+		expectedBalance = new(big.Int).Set(claim.ExpectedBalance)
+		if expectedBalance.Sign() <= 0 {
 			return ClaimResult{}, ErrClaimMode
 		}
-		if claim.ExpectedBalance.BitLen() > 256 {
+		if expectedBalance.BitLen() > 256 {
 			return ClaimResult{}, fmt.Errorf("%w: expected balance exceeds uint256", ErrBounds)
 		}
 	}
@@ -105,7 +107,7 @@ func VerifyMappingBalance(claim MappingClaim, accountProof, storageProof [][]byt
 	tokenAccountKey, storageKey := DeriveSecureTrieKeys(claim.TokenAddress, claim.MappingOwner, claim.MappingBaseSlot)
 	accountResult, err := VerifyProof(claim.StateRoot, tokenAccountKey[:], accountProof, true)
 	if err != nil {
-		return ClaimResult{}, fmt.Errorf("%w: %v", ErrAccountProof, err)
+		return ClaimResult{}, fmt.Errorf("%w: %w", ErrAccountProof, err)
 	}
 
 	var authenticated accountValue
@@ -119,13 +121,9 @@ func VerifyMappingBalance(claim MappingClaim, accountProof, storageProof [][]byt
 		return ClaimResult{}, ErrCodeHashMismatch
 	}
 
-	if claim.ExpectedBalance == nil {
-		absent, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, false)
-		if err != nil {
-			return ClaimResult{}, fmt.Errorf("%w: %v", ErrStorageValue, err)
-		}
-		if absent.Exists {
-			return ClaimResult{}, ErrExpectedAbsent
+	if expectedBalance == nil {
+		if _, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, false); err != nil {
+			return ClaimResult{}, fmt.Errorf("%w: %w", ErrStorageValue, err)
 		}
 		return ClaimResult{
 			StorageRoot: authenticated.StorageRoot,
@@ -136,14 +134,14 @@ func VerifyMappingBalance(claim MappingClaim, accountProof, storageProof [][]byt
 
 	storageResult, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, true)
 	if err != nil {
-		return ClaimResult{}, fmt.Errorf("%w: %v", ErrStorageValue, err)
+		return ClaimResult{}, fmt.Errorf("%w: %w", ErrStorageValue, err)
 	}
 	var actual big.Int
 	if err := rlp.DecodeBytes(storageResult.Value, &actual); err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: non-canonical storage scalar: %v", ErrStorageValue, err)
 	}
-	if actual.Sign() <= 0 || actual.BitLen() > 256 || actual.Cmp(claim.ExpectedBalance) != 0 {
-		return ClaimResult{}, fmt.Errorf("%w: got %s, expected %s", ErrStorageValue, actual.String(), claim.ExpectedBalance.String())
+	if actual.Sign() <= 0 || actual.BitLen() > 256 || actual.Cmp(expectedBalance) != 0 {
+		return ClaimResult{}, fmt.Errorf("%w: got %s, expected %s", ErrStorageValue, actual.String(), expectedBalance.String())
 	}
 	return ClaimResult{
 		StorageRoot: authenticated.StorageRoot,
