@@ -48,9 +48,15 @@ For structured descriptors that cannot be represented as a small fixed tuple, ch
 
 ### 2. Application namespace
 
+**Chain-binding correction from design review 0001:** The earlier candidate omitted a globally unique network identity. The current candidate includes `chainGenesisHash` in the application-domain preimage:
+
+`ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`
+
+The consumer must pin the expected applicationDomain derived for its configured network and reject arbitrary caller-supplied values. CapabilityDigest's existing EIP-712 domain binds chainId and verifyingContract, but not genesis hash; putting genesis identity into the applicationDomain field binds it into the already-hashed capability struct without changing the nine-field digest ABI. This remains a proposal pending acceptance and exact vectors.
+
 Candidate type string:
 
-`ApplicationDomain(bytes32 applicationId,bytes32 namespaceVersion)`
+`ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`
 
 Candidate derivation:
 
