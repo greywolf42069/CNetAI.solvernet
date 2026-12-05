@@ -27,7 +27,7 @@ This document proposes a disciplined direction for review. It is not an accepted
 
 | Field | Intended property | Candidate derivation | Privacy posture |
 |---|---|---|---|
-| `applicationDomain` | Stable application namespace | Deterministic typed hash of opaque application ID and namespace version | Public identifier |
+| `applicationDomain` | Stable application namespace | Deterministic typed hash of opaque application ID, namespace version, and chain trust-profile hash | Public identifier |
 | `operationHash` | Stable operation/interface identity | Deterministic typed hash of operation ID and input/output schema hashes plus execution-profile hash | Usually public; must not encode secrets |
 | `dataCommitment` | Bind a particular input dataset | Typed hash of schema hash, canonical payload hash, and a fresh 32-byte blinding factor | Blinded; factor remains private until authorized disclosure/proof |
 | `policyCommitment` | Bind the exact policy object | Typed hash of policy schema hash, canonical policy hash, and a fresh 32-byte blinding factor | Blinded by default; policy disclosure is a separate decision |
@@ -60,7 +60,7 @@ Candidate type string:
 
 Candidate derivation:
 
-`applicationDomain = keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion))`
+`applicationDomain = keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`
 
 - `applicationId` is an opaque, stable identifier assigned to the application, not a mutable display name or URL.
 - `namespaceVersion` identifies the capability namespace's major semantic version.
