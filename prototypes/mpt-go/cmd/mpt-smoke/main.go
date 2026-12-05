@@ -5,7 +5,7 @@ import (
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/greywolf42069/solvernet-mpt-prototype"
+	"github.com/greywolf42069/CNetAI.solvernet/prototypes/mpt-go"
 )
 
 func main() {
