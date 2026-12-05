@@ -75,12 +75,12 @@ func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingBaseSlot 
 // MappingBaseSlot must come from a trusted token/layout registry. A nil
 // ExpectedBalance requests exclusion-only and never means a zero-balance claim.
 type MappingClaim struct {
-	StateRoot       common.Hash
-	TokenAddress    common.Address
-	MappingOwner    common.Address
-	MappingBaseSlot common.Hash
+	StateRoot        common.Hash
+	TokenAddress     common.Address
+	MappingOwner     common.Address
+	MappingBaseSlot  common.Hash
 	ExpectedCodeHash common.Hash
-	ExpectedBalance *big.Int
+	ExpectedBalance  *big.Int
 }
 
 // VerifyMappingBalance authenticates the token contract's state-trie account
