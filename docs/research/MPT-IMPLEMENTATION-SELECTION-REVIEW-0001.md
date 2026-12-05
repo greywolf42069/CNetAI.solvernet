@@ -260,3 +260,25 @@ The v1.17.11 release is the current stable Geth version on the review date. The 
 ### What this provenance does and does not prove
 
 This establishes which upstream tag and patch metadata informed the provisional selection. It does not establish that every transitive dependency is vulnerability-free, that the upstream projects have completed a full independent audit, or that SolverNet has run these exact versions. The Alloy tag signature verification is an upstream provenance signal, not a substitute for our own lockfile and build evidence.
+
+
+## 12. Newly identified Geth empty-trie exclusion gap
+
+A review of the current Geth pull-request queue found open PR #36322, “trie: verify absence proofs against the empty root” (opened 2026-12-04; status was open/triage at review time): https://github.com/ethereum/go-ethereum/pull/36322
+
+The PR reports that Geth v1.17.11 VerifyProof returns a missing-root-node error for an absence proof against the empty trie root, even though Trie.Prove emits no proof nodes for an empty trie. The empty trie root is Keccak-256(RLP(empty string)):
+
+    0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421
+
+The proposed change returns a successful nil value for that root. This is a known correctness gap in the selected Geth oracle version, not a SolverNet assumption.
+
+Consequences:
+- Geth v1.17.11 remains useful as an independent oracle for ordinary non-empty inclusion and exclusion proofs.
+- It must not be used as the sole oracle for empty-trie exclusion.
+- The empty-root case is mandatory in our corpus and must be tested against Alloy and the protocol semantics.
+- A Geth failure on this one case is an expected upstream-version limitation until the fix is merged into a tagged release.
+- Do not patch or vendor Geth into SolverNet to hide the discrepancy. Either upgrade to a released fix or record this case as an explicit oracle exception.
+
+The corpus now contains a separate synthetic empty-storage-trie exclusion fixture. It is labeled state-exclusion-only and has no expected balance. A verified absence must not be silently converted into a zero collateral balance until the higher-level claim semantics explicitly authorize that interpretation.
+
+This finding demonstrates why the independent oracle is not treated as an unquestionable truth source: it can itself have edge-case gaps.
