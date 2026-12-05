@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -33,11 +33,28 @@ jobs:
         run: |
           go mod tidy
           go list -deps -json ./... > dependency-graph.json
-          go list -m all
+          printf 'compiled_package_count='
+          go list -deps ./... | wc -l
+          printf 'module_graph_count='
+          go list -m all | wc -l
+          printf 'go_sum_lines='
+          wc -l < go.sum
+      - name: Commit resolved module lock on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet -- prototypes/mpt-go/go.mod prototypes/mpt-go/go.sum; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add prototypes/mpt-go/go.mod prototypes/mpt-go/go.sum
+            git commit -m "build(mpt): pin resolved Go dependencies"
+            git push origin HEAD:main
+          fi
       - name: Test adapter
         run: go test -race -count=1 ./...
       - name: Build and measure
         run: |
+          go build -trimpath -o /tmp/mpt-go-smoke ./cmd/mpt-smoke
+          stat -c 'runtime_binary_bytes=%s' /tmp/mpt-go-smoke
           go test -c -o /tmp/mpt-go.test ./...
           stat -c 'test_binary_bytes=%s' /tmp/mpt-go.test
           go version
