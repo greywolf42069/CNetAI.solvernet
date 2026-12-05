@@ -102,45 +102,43 @@ func fixtureAddress(t *testing.T, value string) common.Address {
 	return common.BytesToAddress(b)
 }
 
-func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
-	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
-	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
+func fixtureClaim(t *testing.T, f fixture, expected *big.Int) MappingClaim {
+	t.Helper()
+	baseSlot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return MappingClaim{
+		StateRoot:        fixtureHash(t, f.ExecutionHeader.StateRoot),
+		TokenAddress:     fixtureAddress(t, f.Token.Address),
+		MappingOwner:     fixtureAddress(t, f.Account),
+		MappingBaseSlot:  common.BigToHash(baseSlot),
+		ExpectedCodeHash: fixtureHash(t, f.Token.RuntimeCodeHash),
+		ExpectedBalance:  expected,
+	}
+}
+
+func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
 	expected, err := ParseCanonicalUint(*f.ExpectedBalance, 256)
 	if err != nil {
 		t.Fatal(err)
 	}
-	accountKey, storageKey := DeriveSecureTrieKeys(
-		fixtureAddress(t, f.Token.Address),
-		fixtureAddress(t, f.Account),
-		common.BigToHash(slot),
-	)
+	claim := fixtureClaim(t, f, expected)
+	accountKey, storageKey := DeriveSecureTrieKeys(claim.TokenAddress, claim.MappingOwner, claim.MappingBaseSlot)
 	if accountKey != fixtureHash(t, f.Derived.AccountTrieKey) {
-		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
+		t.Fatalf("token account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
 	}
-	var accountWord [32]byte
-	addr := fixtureAddress(t, f.Account)
-	copy(accountWord[12:], addr[:])
-	slotWord := common.BigToHash(slot)
-	mappingSlot := crypto.Keccak256Hash(accountWord[:], slotWord[:])
-	if mappingSlot != fixtureHash(t, f.Derived.MappingSlot) {
-		t.Fatalf("mapping slot derivation mismatch: got %s want %s", mappingSlot, f.Derived.MappingSlot)
+	var ownerWord [32]byte
+	copy(ownerWord[12:], claim.MappingOwner[:])
+	mappingEntry := crypto.Keccak256Hash(ownerWord[:], claim.MappingBaseSlot[:])
+	if mappingEntry != fixtureHash(t, f.Derived.MappingSlot) {
+		t.Fatalf("mapping entry derivation mismatch: got %s want %s", mappingEntry, f.Derived.MappingSlot)
 	}
 	if storageKey != fixtureHash(t, f.Derived.StorageTrieKey) {
 		t.Fatalf("storage trie key derivation mismatch: got %s want %s", storageKey, f.Derived.StorageTrieKey)
 	}
-	result, err := VerifyMappingBalance(
-		fixtureHash(t, f.ExecutionHeader.StateRoot),
-		fixtureAddress(t, f.Token.Address),
-		fixtureAddress(t, f.Account),
-		common.BigToHash(slot),
-		fixtureHash(t, f.Token.RuntimeCodeHash),
-		decodeNodes(t, f.AccountProof),
-		decodeNodes(t, f.StorageProof),
-		expected,
-	)
+	result, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
 	if err != nil {
 		t.Fatalf("VerifyMappingBalance: %v", err)
 	}
@@ -157,20 +155,8 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 
 func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 	f := readFixture(t, "synthetic-empty-storage-trie-exclusion-v1.json")
-	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := VerifyMappingBalance(
-		fixtureHash(t, f.ExecutionHeader.StateRoot),
-		fixtureAddress(t, f.Token.Address),
-		fixtureAddress(t, f.Account),
-		common.BigToHash(slot),
-		fixtureHash(t, f.Token.RuntimeCodeHash),
-		decodeNodes(t, f.AccountProof),
-		decodeNodes(t, f.StorageProof),
-		nil,
-	)
+	claim := fixtureClaim(t, f, nil)
+	result, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
 	if err != nil {
 		t.Fatalf("VerifyMappingBalance: %v", err)
 	}
@@ -180,23 +166,25 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 }
 
 func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, nil, nil, new(big.Int))
+	claim := MappingClaim{ExpectedBalance: new(big.Int)}
+	_, err := VerifyMappingBalance(claim, nil, nil)
 	if err != ErrClaimMode {
 		t.Fatalf("error = %v, want ErrClaimMode", err)
 	}
 }
 
 func TestRejectCombinedClaimProofBounds(t *testing.T) {
+	claim := MappingClaim{}
 	accountProof := make([][]byte, MaxProofNodes+1)
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, accountProof, nil, nil)
+	_, err := VerifyMappingBalance(claim, accountProof, nil)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
 	}
 }
 
 func TestRejectExpectedBalanceAboveUint256(t *testing.T) {
-	tooLarge := new(big.Int).Lsh(big.NewInt(1), 256)
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, nil, nil, tooLarge)
+	claim := MappingClaim{ExpectedBalance: new(big.Int).Lsh(big.NewInt(1), 256)}
+	_, err := VerifyMappingBalance(claim, nil, nil)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
 	}
@@ -204,21 +192,9 @@ func TestRejectExpectedBalanceAboveUint256(t *testing.T) {
 
 func TestRejectWrongTokenCodeHash(t *testing.T) {
 	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
-	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wrongCodeHash := common.HexToHash("0x01")
-	_, err = VerifyMappingBalance(
-		fixtureHash(t, f.ExecutionHeader.StateRoot),
-		fixtureAddress(t, f.Token.Address),
-		fixtureAddress(t, f.Account),
-		common.BigToHash(slot),
-		wrongCodeHash,
-		decodeNodes(t, f.AccountProof),
-		decodeNodes(t, f.StorageProof),
-		big.NewInt(42),
-	)
+	claim := fixtureClaim(t, f, big.NewInt(42))
+	claim.ExpectedCodeHash = common.HexToHash("0x01")
+	_, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
 	if !errors.Is(err, ErrCodeHashMismatch) {
 		t.Fatalf("error = %v, want ErrCodeHashMismatch", err)
 	}
