@@ -33,7 +33,7 @@ The oracle therefore constructs MerklePatriciaTrie with useKeyHashing=false and 
 The script verifies:
 1. token contract account inclusion against the fixture stateRoot and compares exact account RLP bytes;
 2. storage inclusion against the account-authenticated storageRoot and compares exact storage scalar RLP;
-3. canonical empty-storage exclusion and expects null;
+3. for the canonical empty-root/empty-proof case, pins EthereumJS v10.1.3's known proof-helper limitation (it throws a missing-node error) and separately checks that the canonical empty trie returns null; the Go adapter owns the narrow spec compatibility case;
 4. mutated state-root rejection;
 5. mutated account proof-node rejection.
 
@@ -45,7 +45,7 @@ The oracle's verification routine checks the expected root when it reconstructs 
 - EthereumJS is only an independent test oracle.
 - No production package imports JavaScript, Node, npm, or EthereumJS.
 - The oracle does not replace SolverNet's exact-consumption, duplicate-node, resource-bound, typed-error, or empty-root adapter policy. Those are checked by the Go adapter.
-- The current differential corpus is the two committed synthetic fixtures plus negative controls. Expand it with real-chain proofs and additional branch/extension/non-canonical cases.
+- The current differential corpus is the two committed synthetic fixtures plus negative controls. The empty-root case is a documented adapter exception, not a successful call through EthereumJS's proof helper. Expand the corpus with non-empty exclusion and real-chain proofs plus additional branch/extension/non-canonical cases.
 - npm lockfile is generated and committed by CI; npm ci installs the exact resolved tree; npm audit runs at high severity.
 - Review the oracle's own dependency graph and license inventory as test tooling; remove it if it creates unacceptable supply-chain or maintenance risk.
 
