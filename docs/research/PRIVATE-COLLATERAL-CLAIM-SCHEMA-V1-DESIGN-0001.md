@@ -209,7 +209,9 @@ A token allowlist is not a substitute for proof: it is a bounded support policy 
 
 This restriction belongs to the provenance profile, not to the seven-field claim encoding. The claim schema can represent an address without asserting that SolverNet knows how to authenticate its balance.
 
-The capability's `applicationDomain` must be chain-specific for this profile. Its proposed preimage is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. The consumer pins the expected result for its configured network; a caller-supplied domain is never accepted without comparison. This adds genesis binding to the already-hashed capability struct without changing CapabilityDigest's nine-field ABI.\n\nThe future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
+The capability's `applicationDomain` must be chain-specific for this profile. Its proposed preimage is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. The consumer pins the expected result for its configured network; a caller-supplied domain is never accepted without comparison. This adds genesis binding to the already-hashed capability struct without changing CapabilityDigest's nine-field ABI.
+
+The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
 
 The clean architecture is two relations with an explicit bridge:
 
