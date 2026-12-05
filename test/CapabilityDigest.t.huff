@@ -167,7 +167,7 @@
 // Isolate raw EVM word placement independently of the production dispatcher.
 #[expect_return(100)]
 #define test MSTORE_RETURN_WORD_IS_CANONICAL() = {
-    100 0x00 mstore
+    0x64 0x00 mstore
     0x20 0x00 return
 }
 
