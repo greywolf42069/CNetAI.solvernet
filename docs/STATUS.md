@@ -49,7 +49,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/research/ERC-8525-SPECIFICATION-REVIEW-0001.md` — specification-level review, release-quorum liveness questions, authorizer trust, evidence boundaries, and adversarial test requirements.
 - `docs/research/ERC-8525-REFERENCE-IMPLEMENTATION-REVIEW-0001.md` — source-provenance record and bounded static review of the reference ledger/backend; identifies release-state semantics, 3-of-3 withholding risk, missing partial-decryption proofs, contribution-envelope binding requirements, and targeted adversarial tests.
 
-MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candidate; Geth v1.17.11 is the isolated Go differential oracle with a known empty-trie exclusion gap tracked in upstream PR #36322. Two synthetic fixtures are committed but not yet cross-validated. These are architecture decisions and research requirements, not implementation evidence or production security claims.
+MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candidate; Geth v1.17.11 is the isolated Go differential oracle with a known empty-trie exclusion gap tracked in upstream PR #36322. Parity ethereum-triedb 0.1.1 is retained only as a conditional third test oracle; it is not pinned or added. The exact Alloy adapter plan and Parity caveats are documented in `docs/research/MPT-ALLOY-ADAPTER-PLAN-0001.md` and `docs/research/MPT-THIRD-ORACLE-REVIEW-0001.md`. Two synthetic fixtures are committed but not yet cross-validated. These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
 ## Immediate next actions
 
