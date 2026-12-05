@@ -58,7 +58,7 @@ Design rule: **bespoke policy, borrowed cryptographic machinery**. SolverNet own
 2. Add independent Alloy differential tests for inclusion, non-empty exclusion, empty root, embedded/hash child, branch, extension, and malformed proofs; retain disagreements as quarantined cases.
 3. Inventory licenses and notices for the actual imported dependency closure, run vulnerability/advisory scanning, and record exact package/module versions. Reassess Geth only if a concrete dependency or licensing problem is found.
 4. Expand adversarial tests for wrong state roots, wrong keys, account/storage mutations, omitted nodes, malformed/noncanonical RLP, duplicate nodes, unused nodes, and bounded fuzzing.
-5. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 64 KiB/node, 1 MiB aggregate).
+5. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 4 KiB/node, 512 KiB aggregate).
 6. Generate a real-chain fixture with independently authenticated execution header/state root, token runtime code hash, reviewed storage-layout evidence, and proof-node provenance. Keep it separate from synthetic fixtures.
 7. Bind authenticated code hash and storage-layout profile to an approved registry and ChainTrustProfile; do not treat user-supplied fixture metadata as trust.
 8. Design the privacy-preserving state relation: ordinary MPT verification reveals the balance to its verifier, so the production operator must not receive plaintext balance or proof witnesses unless an explicit trusted-computation model is selected.
