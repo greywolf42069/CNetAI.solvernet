@@ -6,6 +6,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rlp"
 )
 
 func TestNonEmptyTrieExclusion(t *testing.T) {
@@ -50,5 +51,21 @@ func TestRejectAggregateProofSize(t *testing.T) {
 	_, err := newProofDB(nodes)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
+	}
+}
+
+func TestMissingHashedChildIsClassifiedAsIncomplete(t *testing.T) {
+	childHash := crypto.Keccak256Hash([]byte{0xc0})
+	children := make([][]byte, 17)
+	children[0] = childHash[:]
+	rootNode, err := rlp.EncodeToBytes(children)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := crypto.Keccak256Hash(rootNode)
+	key := make([]byte, common.HashLength) // first nibble selects branch child zero
+	_, err = VerifyProof(root, key, [][]byte{rootNode}, false)
+	if !errors.Is(err, ErrMissingNode) {
+		t.Fatalf("error = %v, want ErrMissingNode", err)
 	}
 }
