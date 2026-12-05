@@ -35,7 +35,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 ## Accepted working decisions
 
-- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. Huff Neo (`hnc`) is the provisional candidate for an isolated toolchain spike, not a selected production compiler. Legacy `huffc`/`huff-rs` are archived; `huff2` is described as discontinued by the Huff Neo project. Compiler build, tests, bytecode comparison, provenance, and Apple Silicon compatibility remain unverified.
+- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected the original `huffc@0.0.25` compiler by ADR-0004. Its upstream repository is archived and package metadata declares LGPL-3.0; maintenance, dependency, and EVM-target risks are accepted for now and must be mitigated through pinning, regression fixtures, disassembly, and reproducible builds. Huff Neo was evaluated as an alternative but is not selected. Compiler installation, tests, bytecode comparison, and Apple Silicon compatibility remain unverified.
 
 - Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision; no Huff contract or compiler toolchain has been implemented or selected yet.
 
