@@ -33,10 +33,10 @@ go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=30s .
 go build ./cmd/mpt-smoke
 ~~~
 
-CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod retains a 1.25.0 minimum for Geth compatibility, runs the race suite and a short fuzz smoke, validates fixture JSON Schema, and records dependency/build evidence.
+CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod retains a 1.25.0 minimum for Geth compatibility. CI runs race tests, go vet, strict fixture and JSON Schema validation, a short fuzz smoke, go-licenses inventory, and govulncheck in source and built-binary modes.
 
 ## Explicit non-claims
 
 This prototype does not authenticate execution headers or finality, maintain a trusted token code-hash/storage-layout registry, bind a claim to a production ChainTrustProfile/capability, or provide operator privacy. Ordinary MPT verification exposes the authenticated storage value to the verifier. A production privacy-preserving design must keep the balance and proof witness inside an appropriate ZK relation or select and document a different trusted-computation model.
 
-No real-chain fixture, independent Alloy differential run, full dependency license inventory, vulnerability scan, or independent security review has been completed.
+No real-chain fixture, independent Alloy differential run, final license decision, independent security review, or privacy-preserving state proof has been completed. The current source and binary vulnerability scans reported no known findings for the pinned build; rerun them after every dependency/toolchain change.
