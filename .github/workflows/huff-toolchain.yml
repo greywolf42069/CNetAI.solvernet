@@ -62,14 +62,20 @@ jobs:
           path = "artifacts/contracts/huff/CapabilityDigest.huff.json"
           artifact = json.load(open(path, "r", encoding="utf-8"))
           print("artifact top-level keys:", sorted(artifact))
-          for key in ("bytecode", "runtime"):
-              value = artifact.get(key)
-              if isinstance(value, str):
-                  encoded = value.removeprefix("0x")
-                  raw = bytes.fromhex(encoded)
-                  print(f"{key}_bytes={len(raw)} {key}_sha256={hashlib.sha256(raw).hexdigest()}")
-              else:
-                  print(f"{key}_type={type(value).__name__} {key}_value={value!r}")
+          relaxed_path = "artifacts-relaxed/contracts/huff/CapabilityDigest.huff.json"
+          relaxed = json.load(open(relaxed_path, "r", encoding="utf-8"))
+          for label, item in (("baseline", artifact), ("relaxed", relaxed)):
+              for key in ("bytecode", "runtime"):
+                  value = item.get(key)
+                  if not isinstance(value, str):
+                      raise SystemExit(f"missing {label} {key} bytecode")
+                  raw = bytes.fromhex(value.removeprefix("0x"))
+                  print(f"{label}_{key}_bytes={len(raw)} {label}_{key}_sha256={hashlib.sha256(raw).hexdigest()}")
+          baseline_runtime = bytes.fromhex(artifact["runtime"].removeprefix("0x"))
+          relaxed_runtime = bytes.fromhex(relaxed["runtime"].removeprefix("0x"))
+          if len(relaxed_runtime) >= len(baseline_runtime):
+              raise SystemExit("jump relaxation did not reduce runtime bytecode size")
+          print(f"runtime_size_reduction_bytes={len(baseline_runtime) - len(relaxed_runtime)}")
           PY
 
       - name: Run native CapabilityDigest adversarial tests
@@ -100,4 +106,5 @@ jobs:
           path: |
             toolchain-evidence/
             artifacts/
+            artifacts-relaxed/
           if-no-files-found: warn
