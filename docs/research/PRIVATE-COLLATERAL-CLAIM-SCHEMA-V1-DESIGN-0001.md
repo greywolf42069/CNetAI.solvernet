@@ -8,28 +8,28 @@
 
 ## 1. Decision in brief
 
-The first payload profile should be a single ERC-20 balance claim at one identified Ethereum block:
+The first payload profile should be a single ERC-20 balance claim at one identified Ethereum block and network identity:
 
 `CollateralBalanceClaimV1`
 
-It contains exactly six fields:
+It contains exactly seven fields:
 
 | Order | Field | Solidity ABI type | Meaning |
 |---:|---|---|---|
 | 1 | `chainId` | `uint256` | EVM chain identifier claimed by the data provider |
-| 2 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
-| 3 | `blockHash` | `bytes32` | Claimed block hash; disambiguates the height across forks |
-| 4 | `asset` | `address` | ERC-20 contract address |
-| 5 | `account` | `address` | Account whose balance is claimed |
-| 6 | `balance` | `uint256` | Raw ERC-20 balance in the token's smallest unit |
+| 2 | `chainGenesisHash` | `bytes32` | Genesis block hash identifying the network under the configured trust profile |\n| 3 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
+| 4 | `blockHash` | `bytes32` | Claimed block hash; disambiguates the height across forks |
+| 5 | `asset` | `address` | ERC-20 contract address |
+| 6 | `account` | `address` | Account whose balance is claimed |
+| 7 | `balance` | `uint256` | Raw ERC-20 balance in the token's smallest unit |
 
 Canonical payload bytes are exactly:
 
-`abi.encode(uint256,uint64,bytes32,address,address,uint256)`
+`abi.encode(uint256,bytes32,uint64,bytes32,address,address,uint256)`
 
-in the field order above: six 32-byte ABI words, exactly 192 bytes. No selector, dynamic offsets, trailing bytes, strings, decimals, symbols, token metadata, floating-point values, or optional fields are present.
+in the field order above: seven 32-byte ABI words, exactly 224 bytes. No selector, dynamic offsets, trailing bytes, strings, decimals, symbols, token metadata, floating-point values, or optional fields are present.
 
-This is a **claim schema**, not a state-proof schema. It is sufficient to develop commitment, opening, and private range-predicate machinery without pretending that the source of the claim is already authenticated.
+This is a **claim schema**, not a state-proof schema. It is sufficient to develop commitment, opening, and private range-predicate machinery without pretending that the source of the claim is already authenticated. The first proof interface is **balance-private, context-public**: chain identity, block, asset, account, threshold, and capability context are public inputs constrained to the committed payload and authorization. They must not be unconstrained private witness fields.
 
 ## 2. Why this is the right first slice
 
@@ -42,7 +42,7 @@ The model is intentionally small but not toy-shaped:
 - It is small enough to encode identically in independent implementations and constrain in a first proof circuit.
 - It does not prematurely choose a generalized portfolio language, arbitrary asset list, JSON normalizer, CBOR profile, or proof backend.
 
-The first implementation should not add arrays, multiple assets, native ETH, LP positions, debt, prices, collateral haircuts, or valuation conversions. Each would introduce new semantics and attack surface. Those can be separate schema versions after this profile has independent vectors and a measured proof path.
+The first implementation should not add arrays, multiple assets, native ETH, LP positions, debt, prices, collateral haircuts, or valuation conversions. Each would introduce new semantics and attack surface. Those can be separate schema versions after this profile has independent vectors and a measured proof path. The first provenance support profile is narrower: only explicitly supported, non-proxy, non-rebasing, conventional ERC-20 implementations with independently reviewed storage layouts and pinned runtime code hashes. Assets outside that reviewed profile must fail closed.
 
 ## 3. Canonical encoding rules
 
@@ -55,7 +55,7 @@ Use standard Solidity ABI static encoding, equivalent to `abi.encode`, never `ab
 - `bytes32`: exactly 32 bytes, unchanged.
 - `address`: exactly 20 bytes, represented as one 32-byte ABI word with the upper 96 bits zero.
 - Fields appear in the order in the table in §1.
-- The encoded payload length MUST equal 192 bytes.
+- The encoded payload length MUST equal 224 bytes.
 - Decoders MUST reject any other length and MUST reject nonzero high bits in either address word or the uint64 word.
 - No decoder may silently truncate, normalize, reorder, or ignore bytes.
 
@@ -66,13 +66,13 @@ The payload is not Solidity function calldata. It has no four-byte selector.
 A structurally valid encoding additionally requires:
 
 1. `chainId != 0`.
-2. `blockNumber` is within uint64 by construction.
-3. `blockHash != bytes32(0)`.
-4. `asset != address(0)`.
-5. `account != address(0)`.
-6. `balance` is any uint256 value, including zero and the maximum value.
+3. `blockNumber` is within uint64 by construction.
+4. `blockHash != bytes32(0)`. 
+5. `asset != address(0)`. 
+6. `account != address(0)`. 
+7. `balance` is any uint256 value, including zero and the maximum value.
 
-These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value.
+These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value. The genesis hash must match a configured chain trust profile, and the block number/hash pair must match an authenticated header; payload values alone establish neither.
 
 No assumption is made about token decimals. A threshold MUST be expressed in the same raw unit as `balance`. Any conversion to human display units is outside the consensus payload and must not affect the predicate.
 
@@ -82,7 +82,7 @@ No assumption is made about token decimals. A threshold MUST be expressed in the
 - No ENS resolution or symbol/name lookup is part of the payload.
 - No decimal scaling is applied.
 - No Unicode or locale behavior exists in this schema.
-- No absent/null distinction exists because all six fields are mandatory.
+- No absent/null distinction exists because all seven fields are mandatory.
 - Unknown fields are impossible in the fixed-width profile and MUST NOT be appended as extensions.
 - Any semantic or encoding change requires a new schema version and a distinct schema identity.
 
@@ -148,7 +148,7 @@ The public statement should bind at least:
 - the relevant capability digest or an unambiguous capability identifier;
 - the proof-system/profile identifier once one is selected.
 
-The private witness includes the six decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor.
+The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor.
 
 The proof relation must establish all of the following, not merely compare two private integers:
 
@@ -157,7 +157,7 @@ The proof relation must establish all of the following, not merely compare two p
 3. The payload hash is computed over the exact canonical 192 bytes.
 4. The data commitment recomputes to the public commitment using the secret factor.
 5. The predicate `balance >= minimumBalance` holds.
-6. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain (or an explicitly defined cross-chain authorization context). It is not enough to prove an arbitrary chain ID as a private witness.
+6. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses.
 7. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
 8. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
 
@@ -184,7 +184,7 @@ Actual ERC-20 balance verification needs a separate authenticated state-evidence
 - exceptional or nonstandard token behavior;
 - the binding between the proven storage value and this private claim.
 
-A block hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
+A block hash or genesis hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
 
 ### 7.1 ERC-20 storage-layout restriction
 
@@ -213,7 +213,7 @@ The clean architecture is two relations with an explicit bridge:
 - **Claim predicate:** the private committed value satisfies the requested threshold.
 - **State provenance:** the value is the authenticated ERC-20 balance for the specified account, asset, chain, and block.
 
-The final accepted result must require both relations, bound to the same claim and context. Passing only the first relation must never be described as verified collateral.
+The final accepted result must require both relations, bound to the same claim and context. Passing only the first relation must never be described as verified collateral. The complete flow also requires policy authorization: the threshold and predicate must be authorized by the committed policy. A public threshold supplied only as a proof input is a prototype parameter, not an authorized threshold.
 
 ## 8. Rejected scope for v1
 
@@ -297,4 +297,4 @@ This proposal does not provide:
 - a mechanism that forces an evaluator to execute only the authorized predicate;
 - output-query privacy or protection against adaptive inference.
 
-The only concrete output at this stage is a proposed canonical six-field data model and encoding profile. All cryptographic constants, vectors, code, tests, gas measurements, and security claims remain pending.
+The only concrete output at this stage is a proposed canonical seven-field data model and encoding profile. All cryptographic constants, vectors, code, tests, gas measurements, and security claims remain pending.
