@@ -166,6 +166,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 		fixtureAddress(t, f.Token.Address),
 		fixtureAddress(t, f.Account),
 		common.BigToHash(slot),
+		fixtureHash(t, f.Token.RuntimeCodeHash),
 		decodeNodes(t, f.AccountProof),
 		decodeNodes(t, f.StorageProof),
 		nil,
