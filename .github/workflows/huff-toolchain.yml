@@ -59,19 +59,14 @@ jobs:
           path = "artifacts/contracts/huff/CapabilityDigest.huff.json"
           artifact = json.load(open(path, "r", encoding="utf-8"))
           print("artifact top-level keys:", sorted(artifact))
-          def walk(value, prefix=""):
-              if isinstance(value, dict):
-                  for key, child in value.items():
-                      yield from walk(child, f"{prefix}.{key}" if prefix else key)
-              elif isinstance(value, list):
-                  for index, child in enumerate(value):
-                      yield from walk(child, f"{prefix}[{index}]")
-              elif isinstance(value, str) and value.startswith("0x") and len(value) > 2 and len(value) % 2 == 0:
-                  raw = bytes.fromhex(value[2:])
-                  if len(raw) > 0:
-                      yield prefix, raw
-          for key, raw in walk(artifact):
-              print(f"hex_artifact_field={key} bytes={len(raw)} sha256={hashlib.sha256(raw).hexdigest()}")
+          for key in ("bytecode", "runtime"):
+              value = artifact.get(key)
+              if isinstance(value, str):
+                  encoded = value.removeprefix("0x")
+                  raw = bytes.fromhex(encoded)
+                  print(f"{key}_bytes={len(raw)} {key}_sha256={hashlib.sha256(raw).hexdigest()}")
+              else:
+                  print(f"{key}_type={type(value).__name__} {key}_value={value!r}")
           PY
 
       - name: Run native CapabilityDigest adversarial tests
