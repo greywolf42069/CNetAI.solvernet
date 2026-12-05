@@ -8,7 +8,7 @@
 
 ## 1. Executive decision
 
-The six-field claim is a good starting model for a private balance predicate, but it is **not ready to freeze**.
+The original six-field claim was a good starting model for a private balance predicate, but the review requires the seven-field, fork-aware revision and it is **not ready to freeze**.
 
 The review identifies five required design changes and one strict scope reduction:
 
@@ -294,4 +294,4 @@ These references describe interfaces and protocol structures; they do not certif
 
 This review changes the recommendation from the six-field draft to a seven-field, context-public claim with a versioned chain trust-profile identity, and narrows the first provenance support profile. It does not accept the schema, define final constants, choose a proving system, or authorize contract implementation.
 
-Next work: revise the claim proposal to seven fields, then independently review the exact machine-readable schema descriptor and proof/public-input partition before generating vectors.
+Next work: independently review the seven-field schema and ChainTrustProfile descriptor together, settle the trust-profile bootstrap/finality model for the first target chain, and verify that the applicationDomain derivation is enforced at the authorization boundary. Only then freeze exact machine-readable descriptors and generate cross-language vectors.
