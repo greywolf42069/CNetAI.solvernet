@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { MerklePatriciaTrie, verifyMPTWithMerkleProof } from '@ethereumjs/mpt'
+import { encode } from '@ethereumjs/rlp'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 const fixturesDir = fileURLToPath(new URL('../../fixtures/mpt/', import.meta.url))
@@ -110,3 +111,52 @@ async function verifyNonEmptyExclusionVector() {
 }
 
 await verifyNonEmptyExclusionVector()
+
+function compactPath(nibbles, leaf) {
+  let remaining = Array.from(nibbles)
+  const flag = leaf ? 2 : 0
+  const encoded = []
+  if (remaining.length % 2 === 1) {
+    encoded.push(((flag + 1) << 4) | remaining[0])
+    remaining = remaining.slice(1)
+  } else {
+    encoded.push(flag << 4)
+  }
+  for (let i = 0; i < remaining.length; i += 2) {
+    encoded.push((remaining[i] << 4) | remaining[i + 1])
+  }
+  return Uint8Array.from(encoded)
+}
+
+async function verifyHashedBranchVector() {
+  const key = new Uint8Array(32)
+  const leafNode = encode([compactPath(new Uint8Array(63), true), Uint8Array.of(0x2a)])
+  assert.ok(leafNode.length > 32, 'hashed child vector must use a hash reference')
+  const childHash = keccak_256(leafNode)
+  const branchFields = Array.from({ length: 17 }, () => new Uint8Array())
+  branchFields[0] = childHash
+  const rootNode = encode(branchFields)
+  const root = keccak_256(rootNode)
+  const trie = new MerklePatriciaTrie({ useKeyHashing: false })
+  const value = await verifyMPTWithMerkleProof(trie, root, key, [rootNode, leafNode])
+  assert.deepEqual(Buffer.from(value), Buffer.from([0x2a]), 'hashed branch value differs')
+  console.log('ethereumjs_node_shape=PASS kind=hashed-branch root=0x' + Buffer.from(root).toString('hex'))
+}
+
+async function verifyEmbeddedExtensionVector() {
+  const key = new Uint8Array(32)
+  const leaf = [compactPath(new Uint8Array(), true), Uint8Array.of(0x2a)]
+  const branchFields = Array.from({ length: 17 }, () => new Uint8Array())
+  branchFields[0] = leaf
+  const branchNode = encode(branchFields)
+  assert.ok(branchNode.length < 32, 'embedded branch vector must fit inline')
+  const rootNode = encode([compactPath(new Uint8Array(63), false), branchFields])
+  const root = keccak_256(rootNode)
+  const trie = new MerklePatriciaTrie({ useKeyHashing: false })
+  const value = await verifyMPTWithMerkleProof(trie, root, key, [rootNode])
+  assert.deepEqual(Buffer.from(value), Buffer.from([0x2a]), 'embedded extension value differs')
+  console.log('ethereumjs_node_shape=PASS kind=embedded-extension root=0x' + Buffer.from(root).toString('hex'))
+}
+
+await verifyHashedBranchVector()
+await verifyEmbeddedExtensionVector()
