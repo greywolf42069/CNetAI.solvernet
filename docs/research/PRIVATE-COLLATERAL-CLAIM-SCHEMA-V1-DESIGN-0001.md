@@ -324,7 +324,6 @@ It uses the seven fields in §1 with synthetic values:
 - account: `0x4444444444444444444444444444444444444444`
 - balance: `123456789`
 
-<text></text>
 The exact 224-byte payload is pinned in the JSON fixture. Its Ethereum Keccak-256 is:
 
 `0x90bfff144041626d2b6831cea229f881b765f6bd1086aebed4d91b13a49658b3`
