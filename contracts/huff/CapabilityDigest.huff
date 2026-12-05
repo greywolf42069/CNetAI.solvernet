@@ -12,6 +12,7 @@
  *   hashCapability(
  *     address issuer,
  *     address subject,
+ *     bytes32 applicationDomain,
  *     bytes32 operationHash,
  *     bytes32 dataCommitment,
  *     bytes32 policyCommitment,
@@ -25,18 +26,18 @@
  *   Every successful path terminates in RETURN; every invalid path REVERTs.
  *
  * Memory:
- *   0x00..0xff  Eight ABI argument words copied from calldata.
- *   0x100..0x21f EIP-712 struct preimage (9 words).
- *   0x100..0x11f Struct hash after preimage hashing.
+ *   0x00..0x11f Nine ABI argument words copied from calldata.
+ *   0x120..0x25f EIP-712 struct preimage (10 words).
+ *   0x120..0x13f Struct hash after preimage hashing.
  *   0x000..0x09f EIP-712 domain preimage (5 words).
- *   0x120..0x13f Domain separator after hashing.
+ *   0x140..0x15f Domain separator after hashing.
  *   0x000..0x041 Final EIP-712 digest preimage (66 bytes).
  *
  * The scratch-memory reuse is intentional. No free-memory pointer is read or
  * written because this contract does not allocate Solidity-managed objects.
  */
 
-#define function hashCapability(address,address,bytes32,bytes32,bytes32,uint48,uint48,uint256) view returns (bytes32)
+#define function hashCapability(address,address,bytes32,bytes32,bytes32,bytes32,uint48,uint48,uint256) view returns (bytes32)
 
 #define constant DOMAIN_TYPEHASH = 0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f
 #define constant NAME_HASH = 0xbe8e4237e24ddf8face505f3d7bcdc7b6ffa49b74b3953091bff12c3457fdcd0
@@ -53,7 +54,7 @@
      * Reject trailing bytes as well as truncated calls. This avoids multiple
      * byte encodings for what this entry point treats as one statement.
      */
-    0x104 calldatasize eq calldata_size_ok jumpi
+    0x124 calldatasize eq calldata_size_ok jumpi
     REVERT_EMPTY()
     calldata_size_ok:
 
@@ -61,7 +62,7 @@
      * Copy the eight ABI words to scratch memory. Offsets are relative to the
      * argument block, not the beginning of calldata.
      */
-    0x100 0x04 0x00 calldatacopy
+    0x120 0x04 0x00 calldatacopy
 
     /*
      * ABI canonicality checks:
@@ -79,39 +80,40 @@
     REVERT_EMPTY()
     subject_canonical:
 
-    0xa0 mload 0x30 shr iszero valid_after_canonical jumpi
+    0xc0 mload 0x30 shr iszero valid_after_canonical jumpi
     REVERT_EMPTY()
     valid_after_canonical:
 
-    0xc0 mload 0x30 shr iszero expiry_canonical jumpi
+    0xe0 mload 0x30 shr iszero expiry_canonical jumpi
     REVERT_EMPTY()
     expiry_canonical:
 
     /* A validity interval with its start after its end is malformed. */
-    0xc0 mload 0xa0 mload gt iszero interval_ordered jumpi
+    0xe0 mload 0xc0 mload gt iszero interval_ordered jumpi
     REVERT_EMPTY()
     interval_ordered:
 
     /*
      * EIP-712 struct preimage:
-     *   typeHash | issuer | subject | operationHash | dataCommitment
-     *            | policyCommitment | validAfter | expiry | nonce
+     *   typeHash | issuer | subject | applicationDomain | operationHash
+     *            | dataCommitment | policyCommitment | validAfter | expiry | nonce
      *
      * Nine contiguous 32-byte words; all fields are ABI-word encoded.
      */
-    [CAPABILITY_TYPEHASH] 0x100 mstore
-    0x00 mload 0x120 mstore
-    0x20 mload 0x140 mstore
-    0x40 mload 0x160 mstore
-    0x60 mload 0x180 mstore
-    0x80 mload 0x1a0 mstore
-    0xa0 mload 0x1c0 mstore
-    0xc0 mload 0x1e0 mstore
-    0xe0 mload 0x200 mstore
+    [CAPABILITY_TYPEHASH] 0x120 mstore
+    0x00 mload 0x140 mstore
+    0x20 mload 0x160 mstore
+    0x40 mload 0x180 mstore
+    0x60 mload 0x1a0 mstore
+    0x80 mload 0x1c0 mstore
+    0xa0 mload 0x1e0 mstore
+    0xc0 mload 0x200 mstore
+    0xe0 mload 0x220 mstore
+    0x100 mload 0x240 mstore
 
-    /* keccak256(memory[0x100 : 0x220]) */
-    0x120 0x100 keccak256
-    0x100 mstore
+    /* keccak256(memory[0x120 : 0x260]) */
+    0x140 0x120 keccak256
+    0x120 mstore
 
     /*
      * EIP-712 domain:
@@ -126,9 +128,9 @@
     chainid 0x60 mstore
     address 0x80 mstore
 
-    /* keccak256(memory[0x00 : 0xa0]); retain domain separator at 0x120. */
+    /* keccak256(memory[0x00 : 0xa0]); retain domain separator at 0x140. */
     0xa0 0x00 keccak256
-    0x120 mstore
+    0x140 mstore
 
     /*
      * EIP-191 version 0x01 prefix followed by domain and struct hashes:
@@ -138,8 +140,8 @@
      * 66 bytes, with no ABI padding between the two 32-byte hashes.
      */
     0x1901 0xf0 shl 0x00 mstore
-    0x120 mload 0x02 mstore
-    0x100 mload 0x22 mstore
+    0x140 mload 0x02 mstore
+    0x120 mload 0x22 mstore
 
     /* Return the 32-byte digest. */
     0x42 0x00 keccak256
