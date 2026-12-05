@@ -54,6 +54,10 @@ func TestVerifyHashedBranchChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := crypto.Keccak256Hash(rootNode)
+	wantRoot := common.HexToHash("0x535df6b268df8f90be93a34d0fc19315581a29315b4ec2cfa0ab5fe3b95a4b2c")
+	if root != wantRoot {
+		t.Fatalf("Geth RLP hashed-branch root %s differs from EthereumJS vector %s", root, wantRoot)
+	}
 
 	got, err := VerifyProof(root, key, [][]byte{rootNode, leafNode}, true)
 	if err != nil {
@@ -97,6 +101,10 @@ func TestVerifyExtensionWithEmbeddedBranchAndLeaf(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := crypto.Keccak256Hash(rootNode)
+	wantRoot := common.HexToHash("0x0fc9034c342f6791e5e994a57a9edf1b8cab16abb49efd167d6a66cbdb7b06f5")
+	if root != wantRoot {
+		t.Fatalf("Geth RLP embedded-extension root %s differs from EthereumJS vector %s", root, wantRoot)
+	}
 
 	got, err := VerifyProof(root, key, [][]byte{rootNode}, true)
 	if err != nil {
