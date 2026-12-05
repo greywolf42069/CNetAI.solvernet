@@ -1,12 +1,9 @@
 package mpt
 
 import (
-	"encoding/hex"
-		"math/big"
+			"math/big"
 	"os"
-	"strconv"
-	"strings"
-	"testing"
+			"testing"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -77,30 +74,44 @@ func decodeNodes(t *testing.T, encoded []string) [][]byte {
 	t.Helper()
 	nodes := make([][]byte, len(encoded))
 	for i, value := range encoded {
-		b, err := hex.DecodeString(strings.TrimPrefix(value, "0x"))
-		if err != nil {
-			t.Fatal(err)
+		b, err := DecodeHexBytes(value, MaxNodeBytes)
+		if err != nil || len(b) == 0 {
+			t.Fatalf("proof node %d is not canonical non-empty hex: %v", i, err)
 		}
 		nodes[i] = b
 	}
 	return nodes
 }
 
+func fixtureHash(t *testing.T, value string) common.Hash {
+	t.Helper()
+	b, err := DecodeFixedHex(value, common.HashLength)
+	if err != nil { t.Fatal(err) }
+	return common.BytesToHash(b)
+}
+
+func fixtureAddress(t *testing.T, value string) common.Address {
+	t.Helper()
+	b, err := DecodeFixedHex(value, common.AddressLength)
+	if err != nil { t.Fatal(err) }
+	return common.BytesToAddress(b)
+}
+
 func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
-	slot, err := strconv.ParseUint(f.Token.LayoutProfile.MappingSlot, 10, 64)
+	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, ok := new(big.Int).SetString(*f.ExpectedBalance, 10)
+	expected, ok := ParseCanonicalUint(*f.ExpectedBalance, 256)
 	if !ok {
 		t.Fatal("invalid expected balance")
 	}
 	accountKey, storageKey := DeriveSecureTrieKeys(
-		common.HexToAddress(f.Account),
-		common.BigToHash(new(big.Int).SetUint64(slot)),
+		fixtureAddress(t, f.Account),
+		common.BigToHash(slot),
 	)
-	if accountKey != common.HexToHash(f.Derived.AccountTrieKey) {
+	if accountKey != fixtureHash(t, f.Derived.AccountTrieKey) {
 		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
 	}
 	var accountWord [32]byte
@@ -108,14 +119,14 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	copy(accountWord[12:], addr[:])
 	slotWord := common.BigToHash(new(big.Int).SetUint64(slot))
 	mappingSlot := crypto.Keccak256Hash(accountWord[:], slotWord[:])
-	if mappingSlot != common.HexToHash(f.Derived.MappingSlot) {
+	if mappingSlot != fixtureHash(t, f.Derived.MappingSlot) {
 		t.Fatalf("mapping slot derivation mismatch: got %s want %s", mappingSlot, f.Derived.MappingSlot)
 	}
-	if storageKey != common.HexToHash(f.Derived.StorageTrieKey) {
+	if storageKey != fixtureHash(t, f.Derived.StorageTrieKey) {
 		t.Fatalf("storage trie key derivation mismatch: got %s want %s", storageKey, f.Derived.StorageTrieKey)
 	}
 	result, err := VerifyMappingBalance(
-		common.HexToHash(f.ExecutionHeader.StateRoot),
+		fixtureHash(t, f.ExecutionHeader.StateRoot),
 		common.HexToAddress(f.Account),
 		common.BigToHash(new(big.Int).SetUint64(slot)),
 		decodeNodes(t, f.AccountProof),
@@ -128,10 +139,10 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	if result.Status != "BalanceIncluded" || result.Balance.Cmp(big.NewInt(42)) != 0 {
 		t.Fatalf("unexpected claim result: %#v", result)
 	}
-	if result.StorageRoot != common.HexToHash(f.Derived.StorageRoot) {
+	if result.StorageRoot != fixtureHash(t, f.Derived.StorageRoot) {
 		t.Fatalf("authenticated storage root mismatch: %s", result.StorageRoot)
 	}
-	if result.CodeHash != common.HexToHash(f.Token.RuntimeCodeHash) {
+	if result.CodeHash != fixtureHash(t, f.Token.RuntimeCodeHash) {
 		t.Fatalf("authenticated code hash mismatch: %s", result.CodeHash)
 	}
 }
