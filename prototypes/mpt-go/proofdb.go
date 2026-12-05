@@ -33,7 +33,7 @@ const (
 	MaxTotalProofSize = 512 << 10
 )
 
-var EmptyTrieRoot = common.HexToHash("0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421")
+var emptyTrieRoot = common.HexToHash("0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421")
 
 type Result struct {
 	Value  []byte
@@ -113,7 +113,10 @@ func VerifyProof(root common.Hash, key []byte, rawNodes [][]byte, expectedPresen
 	if len(key) != common.HashLength {
 		return Result{}, fmt.Errorf("%w: secure trie key must be 32 bytes", ErrBounds)
 	}
-	if root == EmptyTrieRoot && len(rawNodes) == 0 {
+	if root == emptyTrieRoot {
+		if len(rawNodes) != 0 {
+			return Result{}, fmt.Errorf("%w: canonical empty trie requires an empty proof", ErrUnusedNode)
+		}
 		if expectedPresent {
 			return Result{}, ErrExpectedPresent
 		}
