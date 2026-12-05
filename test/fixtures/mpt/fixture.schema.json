@@ -6,6 +6,7 @@
   "additionalProperties": false,
   "required": [
     "fixtureVersion",
+    "claimMode",
     "fixtureId",
     "provenance",
     "executionHeader",
@@ -145,7 +146,14 @@
       "$ref": "#/$defs/address"
     },
     "expectedBalance": {
-      "$ref": "#/$defs/decimal"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/decimal"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "derived": {
       "type": "object",
@@ -172,7 +180,14 @@
           "$ref": "#/$defs/hexBytes"
         },
         "storageScalarRlp": {
-          "$ref": "#/$defs/hexBytes"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hexBytes"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "storageRoot": {
           "$ref": "#/$defs/bytes32"
@@ -213,6 +228,12 @@
           "type": "string"
         }
       }
+    },
+    "claimMode": {
+      "enum": [
+        "balance-inclusion",
+        "state-exclusion-only"
+      ]
     }
   },
   "$defs": {
@@ -234,7 +255,7 @@
     },
     "proofNodes": {
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "items": {
         "$ref": "#/$defs/hexBytes"
       }
