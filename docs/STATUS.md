@@ -20,7 +20,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 |---|---|---|
 | Product and threat model | In progress | Assets, adversaries, trust assumptions, leakage, and non-goals reviewed |
 | Privacy-preserving networking | Architecture/research baseline committed; implementation not started | Per-traffic-class identities, overlay isolation, host-level egress enforcement, Dandelion adversary evaluation, and packet-level leak tests reviewed |
-| Cryptographic standards review | Not started | Candidate algorithms mapped to current standards and deployment constraints |
+| Cryptographic standards review | Initial PQC research baseline committed; suite selection not started | ML-KEM, ML-DSA, SLH-DSA, FN-DSA status, AEAD, crypto agility, and EVM verification boundaries evaluated against current standards |
 | FHE backend evaluation | Not started | Reproducible benchmark and security/maturity assessment |
 | Functional/capability enforcement research | Not started | Demonstrated enforcement model; signed policy alone is insufficient |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
@@ -35,6 +35,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
 - `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
+- `docs/research/CRYPTOGRAPHY-RESEARCH-0001.md` — PQC standards baseline, crypto agility, signature/KEM choices, AEAD, and EVM verification boundaries.
 
 These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
@@ -43,7 +44,7 @@ These are architecture decisions and research requirements, not implementation e
 1. Review the networking research note and select supported operating systems and packaging constraints.
 2. Specify per-traffic-class identities, overlay isolation, and host-level egress enforcement before coding.
 3. Build a packet-capture test harness and model Dandelion origin inference under Sybil/collusion budgets.
-4. Build a standards/library comparison for PQ signatures, KEMs, symmetric encryption, FHE, ZK, and threshold components.
+4. Continue from the PQC standards baseline into implementation/library audits, including FHE, ZK, and threshold components.
 5. Select one narrow end-to-end cryptographic proof-of-concept path only after the enforcement model is credible.
 6. Review CNetAI.heavy separately before selecting any code for migration.
 
