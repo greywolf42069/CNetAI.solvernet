@@ -17,8 +17,8 @@ This module is a narrow policy adapter around **go-ethereum v1.17.11**. It reuse
 
 Current limits are intentionally provisional:
 - 256 proof nodes
-- 64 KiB per node
-- 1 MiB aggregate proof bytes
+- 4 KiB per node
+- 512 KiB combined proof bytes
 - 4 MiB JSON input
 
 These must be measured against real proof distributions and hostile-input tests before use in a production API.
