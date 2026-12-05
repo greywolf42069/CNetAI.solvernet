@@ -11,7 +11,8 @@ The JSON schema validates transport shape only. It does not prove that a fixture
 ## Files
 
 - fixture.schema.json — version 1 fixture transport schema.
-- synthetic-single-leaf-token-balance-42-v1.json — first synthetic positive fixture.
+- synthetic-single-leaf-token-balance-42-v1.json — synthetic balance-inclusion fixture.
+- synthetic-empty-storage-trie-exclusion-v1.json — synthetic state-exclusion-only fixture with an empty storage trie and no balance claim.
 
 ## Synthetic fixture provenance
 
@@ -67,3 +68,16 @@ These are generator self-checks, not independent MPT implementation checks. The 
 - Independently recompute the three key derivations in a second implementation.
 - Add a fixture whose trie path includes an embedded child and one whose path includes a hashed child.
 - Add negative mutations with stable expected error classes.
+
+
+## Empty storage trie exclusion
+
+The second fixture uses the canonical empty-trie root:
+
+    0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421
+
+It includes an authenticated-by-fixture token account whose storageRoot is the empty trie root, and an empty storage proof array. The expected MPT result is verified exclusion, represented by expectedValue=null and expectedBalance=null.
+
+This is deliberately **not** a zero-balance collateral claim. It only tests the trie-level statement that the queried storage key is absent from an empty storage trie.
+
+Known oracle exception: Geth v1.17.11 currently rejects empty-trie absence proofs with a missing-root-node error; upstream PR #36322 proposes the correction and was open/in triage on 2026-12-05. Alloy's empty-root branch explicitly accepts an empty proof when the expected value is None. This is a required differential case, and the Geth behavior must be recorded as a version-specific gap until a fixed release is available.
