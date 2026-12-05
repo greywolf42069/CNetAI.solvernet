@@ -34,11 +34,11 @@ These are generator self-checks, not independent MPT implementation checks. The 
 
 | Value | Hex |
 |---|---|
-| Account trie key | 0x25baa1f53460dfe937af66419cef1b8dd5251c7daa1faf4061b53f21a5cd51e0 |
+| Account trie key | 0x3ed02be1e351ddbcc2bf3ffafc25fb42a533df024b33c85f9805e17b60f7230c |
 | Solidity mapping slot | 0x9ffaa5f20f00c3a8bc82ecee5745b7637527a09c317629665a988a820a5575ea |
 | Storage trie key | 0xc4122fe0103dbf4286bb9a88e0edb7c162617063857a708d8daa49c461600881 |
 | Storage root | 0x28aa6e7a554a33ce4807aaa62f6d0256beaf2b27bf889f06e5977f838ed06b3c |
-| State root | 0xa8a788ed9f4050510c2e6bb3610377969a8ed60788df7c385dfc3a0c33c3e531 |
+| State root | 0x5aa1bbc7feb367037a6f3809f1b5ab4d5ab60e1516e82dacc6f6909b8f9c7573 |
 | Raw balance | 42 |
 | Storage scalar RLP | 0x2a |
 
@@ -83,6 +83,10 @@ This is deliberately **not** a zero-balance collateral claim. It only tests the 
 Known oracle exception: Geth v1.17.11 currently rejects empty-trie absence proofs with a missing-root-node error; upstream PR #36322 proposes the correction and was open/in triage on 2026-12-05. Alloy's empty-root branch explicitly accepts an empty proof when the expected value is None. This is a required differential case, and the Geth behavior must be recorded as a version-specific gap until a fixed release is available.
 
 
-## Fixture correction: secure account key
+## Address roles in the account/storage proof
 
-The first Go end-to-end integration test caught a fixture-construction defect: the account-trie key in both synthetic fixtures had accidentally been derived from the **token address**, not the account address. The verifier correctly rejected those proofs. The fixtures have been regenerated using `keccak256(account[20])`, while retaining the correct ABI-padded account word for the Solidity mapping-slot preimage. Both account proof nodes and their state roots were recomputed. The corrected values are covered by the Go fixture tests; the fixtures remain synthetic and are not production evidence.
+The account proof authenticates the **token contract account** in the state trie, so its secure key is `keccak256(token.address[20])`. The authenticated account value supplies the token contract's storageRoot and codeHash.
+
+The storage proof authenticates the user's balance mapping entry inside that storage trie. For a conventional `mapping(address => uint256)` at slot 5, its slot preimage is `abi.encode(user.account[20], uint256(5))`; the resulting 32-byte mapping slot is then Keccak-hashed to obtain the secure storage-trie key.
+
+The first Go orchestration draft conflated these two address roles and incorrectly used the user address for the state-trie account proof. The fixtures were correct; the verifier signature and tests have been corrected to accept token contract address and mapping owner as separate inputs. This distinction is now asserted by the Go end-to-end tests.
