@@ -1,14 +1,16 @@
 // Native Huff Neo tests for the stateless CapabilityDigest primitive.
-// All calldata fields below are explicit 32-byte ABI words.
+// Every argument is an explicit 32-byte ABI word.
 // Run with: hnc --evm-version cancun test/CapabilityDigest.t.huff test
 
 #include "../contracts/huff/CapabilityDigest.huff"
 
 // chainId=1, default Huff test address 0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496.
+// applicationDomain is an opaque namespace commitment (0xdd repeated 32 bytes).
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -17,14 +19,14 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x759cea02c9e2032cc48e3aeb88f71a8cc0cc059eb0b2a7504b58180c47d76b89)]
+#[expect_return(0x2f58ef091fbe8bc338f9684b1784e6db1af77510a73241fee8933195ea87b225)]
 #define test MATCHES_EIP712_REFERENCE_VECTOR() = { MAIN() }
 
-// Same capability fields, different chain ID: the EIP-712 domain must differ.
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -33,7 +35,7 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(2)]
-#[expect_return(0xd2230caa7748e4b8d617bd1866a35baf13daf9419e0c9cbab460bfab097b7196)]
+#[expect_return(0xdc78a5ea7a2c39bef1e0904f261fb7aed977693e15ffa56601ea8b0842cd8a3c)]
 #define test CHAIN_ID_IS_BOUND_IN_DOMAIN() = { MAIN() }
 
 #[calldata(0xdeadbeef), expect_revert]
@@ -43,6 +45,7 @@
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000010000000000000000000000000000000000000000,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -57,6 +60,7 @@
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000010000000000000000000000000000000000000000,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -71,6 +75,7 @@
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -85,6 +90,7 @@
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -99,6 +105,7 @@
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -109,11 +116,12 @@
 #[expect_revert]
 #define test REVERSED_VALIDITY_INTERVAL_REVERTS() = { MAIN() }
 
-// Seven words after the selector: the nonce is missing.
+// Eight words after the selector: nonce is missing.
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -123,11 +131,12 @@
 #[expect_revert]
 #define test SHORT_CALLDATA_REVERTS() = { MAIN() }
 
-// A ninth word must not be silently ignored.
+// A tenth word must not be silently ignored.
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -139,11 +148,12 @@
 #[expect_revert]
 #define test TRAILING_CALLDATA_REVERTS() = { MAIN() }
 
-// Check the exact equality boundary: validAfter == expiry is structurally valid.
+// Equality is accepted as a structurally valid closed interval.
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -152,14 +162,15 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x9ee86c0458a4f5ad6ad5562bb71e0d51e56f64f6f9c7749ff9bc1a13b55f268b)]
+#[expect_return(0x7ae875dff05ae3d8b568f74c9d13fca240016a467b8cad5d482db4e1773645fe)]
 #define test EQUAL_VALIDITY_BOUNDARIES_ARE_ACCEPTED() = { MAIN() }
 
-// One-field-at-a-time differential vectors: every declared field must affect the struct hash.
+// One-field-at-a-time differential vectors.
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000003333333333333333333333333333333333333333,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -168,13 +179,14 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0xf76df3486ddc14195aa280a92e77a777d2c76f96536f3f2db7655faf0b2d5cdd)]
+#[expect_return(0x56cbe25d0caf28053d8e13fb43696ee13831feb26bb15561c38464356b1bf098)]
 #define test ISSUER_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000004444444444444444444444444444444444444444,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -183,14 +195,15 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x037ff04767d179f3c17739ab1147de087a07ec6ef9e02e35e5c205f695bc2be1)]
+#[expect_return(0x68c4280f398c9a69f879a8356e6733dbecd5bf9d24ef5bc9870769aaf2982f35)]
 #define test SUBJECT_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
-    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
+    0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
     0x0000000000000000000000000000000000000000000000000000000000000064,
@@ -198,43 +211,62 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x6f258e30e9b5b0d927c1e05d3fca4bfd9cc0b9154c8450a76130254c651bc627)]
+#[expect_return(0x34fff3c0a12156cffb242f81ee63dfe87be57f91fb4ca307ad79bb8d21342437)]
+#define test APPLICATION_DOMAIN_MUTATION_CHANGES_DIGEST() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x0000000000000000000000001111111111111111111111111111111111111111,
+    0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
+    0xabababababababababababababababababababababababababababababababab,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    0x0000000000000000000000000000000000000000000000000000000000000064,
+    0x00000000000000000000000000000000000000000000000000000000000000c8,
+    0x0000000000000000000000000000000000000000000000000000000000000007
+)]
+#[chain_id(1)]
+#[expect_return(0xcdbb2c5da1b8bc56e994597d7124c3a4bd55ef1f6cfb8203421c6c4a24f66770)]
 #define test OPERATION_HASH_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
-    0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee,
+    0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc0xbc,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
     0x0000000000000000000000000000000000000000000000000000000000000064,
     0x00000000000000000000000000000000000000000000000000000000000000c8,
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x410e000e27e9c5faecdda1d10fa9ff4c879a02fd11ec7ee95ee637bd694baf69)]
+#[expect_return(0x914714edae852e85ef440d7fa263cf1f5f48c80352c3a2738a98554a782b3628)]
 #define test DATA_COMMITMENT_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
-    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+    0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd0xcd,
     0x0000000000000000000000000000000000000000000000000000000000000064,
     0x00000000000000000000000000000000000000000000000000000000000000c8,
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x9b208f3daf55c2b516155590d8c308521ebd3a52e0748736ec87d57b38f96760)]
+#[expect_return(0x229fe584b25b45c0bcc9d35ece49aa2bcdc8dcb3222b5d9d03b2e5b0242a2781)]
 #define test POLICY_COMMITMENT_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -243,13 +275,14 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0xcf59b7abeea375c7e099a96bb669ad2dccc547c266252b487e4aaa0070e3f15b)]
+#[expect_return(0xf468f84a45856175c2abe1ff79155462f9004a1e71e3064dc6501d34b0023ec7)]
 #define test VALID_AFTER_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -258,13 +291,14 @@
     0x0000000000000000000000000000000000000000000000000000000000000007
 )]
 #[chain_id(1)]
-#[expect_return(0x0a4e8a829836b84c02adf3c374d56395c480a4ea5fef9a626e9c90a0d122660b)]
+#[expect_return(0x7be74d5efc10fb363929b4e7d643a28fafaf945fd669941c0a34e08c62ce07d7)]
 #define test EXPIRY_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
 #[calldata(
     __FUNC_SIG(hashCapability),
     0x0000000000000000000000001111111111111111111111111111111111111111,
     0x0000000000000000000000002222222222222222222222222222222222222222,
+    0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,
     0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
     0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
     0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
@@ -273,5 +307,6 @@
     0x0000000000000000000000000000000000000000000000000000000000000008
 )]
 #[chain_id(1)]
-#[expect_return(0x008e68d1fb72b711f300785c98443097697161f2e2054a8b9142542d80616e9b)]
+#[expect_return(0xa764c8330701905749311c4af9a06633b31db7912dbeea2c9e75691cda8e1bc8)]
 #define test NONCE_MUTATION_CHANGES_DIGEST() = { MAIN() }
+
