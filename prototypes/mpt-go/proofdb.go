@@ -4,6 +4,7 @@
 package mpt
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -41,7 +42,8 @@ type Result struct {
 
 type proofDB struct {
 	nodes map[common.Hash][]byte
-	used  map[common.Hash]struct{}
+	used    map[common.Hash]struct{}
+	missing map[common.Hash]struct{}
 }
 
 func newProofDB(rawNodes [][]byte) (*proofDB, error) {
@@ -50,7 +52,8 @@ func newProofDB(rawNodes [][]byte) (*proofDB, error) {
 	}
 	db := &proofDB{
 		nodes: make(map[common.Hash][]byte, len(rawNodes)),
-		used:  make(map[common.Hash]struct{}, len(rawNodes)),
+		used:    make(map[common.Hash]struct{}, len(rawNodes)),
+		missing: make(map[common.Hash]struct{}),
 	}
 	total := 0
 	for i, raw := range rawNodes {
@@ -63,7 +66,7 @@ func newProofDB(rawNodes [][]byte) (*proofDB, error) {
 		}
 		hash := crypto.Keccak256Hash(raw)
 		if prior, ok := db.nodes[hash]; ok {
-			if string(prior) == string(raw) {
+			if bytes.Equal(prior, raw) {
 				return nil, fmt.Errorf("%w: node %d", ErrDuplicateNode, i)
 			}
 			return nil, fmt.Errorf("%w: node %d", ErrHashCollision, i)
@@ -95,6 +98,7 @@ func (db *proofDB) Get(key []byte) ([]byte, error) {
 	copy(hash[:], key)
 	raw, ok := db.nodes[hash]
 	if !ok {
+		db.missing[hash] = struct{}{}
 		return nil, nil
 	}
 	db.used[hash] = struct{}{}
@@ -125,6 +129,9 @@ func VerifyProof(root common.Hash, key []byte, rawNodes [][]byte, expectedPresen
 	}
 	value, err := trie.VerifyProof(root, key, db)
 	if err != nil {
+		if len(db.missing) != 0 {
+			return Result{}, fmt.Errorf("%w: %v", ErrMissingNode, err)
+		}
 		return Result{}, fmt.Errorf("%w: %v", ErrMalformedProof, err)
 	}
 	if len(db.used) != len(db.nodes) {
