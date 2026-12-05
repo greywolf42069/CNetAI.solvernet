@@ -2,8 +2,8 @@ package mpt
 
 import (
 	"errors"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestDecodeStrictJSONAcceptsValidObject(t *testing.T) {
