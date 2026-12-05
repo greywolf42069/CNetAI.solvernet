@@ -143,3 +143,37 @@ A feature is not security-ready because its happy-path test passes. It must have
 - independent review proportionate to the impact
 
 No production security claim or irreversible deployment follows from this document alone.
+
+
+## 9. Network identity and traffic-analysis threat model
+
+The node must treat network metadata as sensitive. Payload encryption does not hide source IP addresses, connection timing, traffic volume, peer relationships, bootstrap behavior, DNS queries, or correlation with public-chain activity.
+
+The networking design will evaluate:
+- local and global passive observers
+- malicious peers and colluding peer sets
+- Sybil peers attempting to dominate peer selection
+- traffic correlation across I2P, Tor, and public-chain events
+- malicious or compromised I2P/Tor daemons, local proxies, and bootstrap sources
+- DNS, IPv6, UDP, TCP, QUIC, telemetry, update, and crash-report leaks
+- endpoint compromise and user/application behavior outside the node's control
+
+The working transport policy is documented in ADR-0002:
+- I2P/i2pd is the preferred default transport to evaluate.
+- Tor is the secondary anonymity transport.
+- Dandelion-style stem/fluff propagation is a gossip privacy layer, not a transport and not an anonymity guarantee by itself.
+- Direct TCP is never an automatic fallback from an anonymity transport.
+- If anonymity transports fail, privacy-sensitive traffic pauses unless the user explicitly authorizes a bounded direct-TCP session after a clear warning.
+
+A direct-TCP warning must describe observable exposure accurately: peers and network observers may learn the public IP, timing, traffic volume, and network relationships. The software must not assert that a user is personally being hunted because it cannot infer that fact from a transport failure.
+
+Required network acceptance tests:
+1. Kill or partition i2pd and verify Tor mode is selected without direct packets.
+2. Kill or partition Tor and verify privacy-sensitive traffic pauses.
+3. Exercise startup, restart, shutdown, retry, route-change, and partial-failure races; verify no unauthorized direct packet is emitted.
+4. Capture and inspect DNS, IPv4, IPv6, UDP, TCP, QUIC, telemetry, bootstrap, and update traffic.
+5. Simulate malicious peers, Sybil concentration, selective forwarding, and traffic observation.
+6. Verify direct TCP requires a fresh explicit authorization, displays a persistent state indicator, and expires as specified.
+7. Verify recovery to an anonymity transport before privacy-sensitive traffic resumes.
+
+Residual limits must be stated: anonymity networks do not defeat every global traffic-correlation adversary, compromised endpoints, malicious applications, or user actions that disclose identity. No network privacy claim is production-ready without independent packet-level testing and review.
