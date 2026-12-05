@@ -223,3 +223,40 @@ Provisional selection: Alloy Rust verifier candidate plus Geth Go differential o
 ### Version correction (2026-12-05)
 
 The first draft named go-ethereum v1.17.10. That was stale: v1.17.11 was released on 2026-12-03 and is the current stable release on the review date. The exact v1.17.11 tag version of trie/proof.go was fetched and inspected. The provisional Go oracle pin is corrected to v1.17.11. Do not pin v1.17.10.
+
+
+## 11. Exact upstream patch and tag provenance
+
+### Alloy v0.9.9
+
+The v0.9.9 annotated tag object resolves to commit:
+
+- Tag: v0.9.9
+- Tag object: 7e52df55144c77b2421c07cb356c108f0e02bc4c
+- Commit: 407071f900e672ac295a289b05514c7726f485bb
+- Tag signature: GitHub tag API reports verified=true, reason=valid
+- Release source file inspected: src/proof/verify.rs at v0.9.9, blob  d54ec6babdf29835945987fb6c9d0f298e4bd9bd
+
+Merged patch commits:
+- #180: a412b14605645483cd598ded3e2d23a46fdb8887
+- #192: ca68ddba019eea12fedbafa45afd54c49ae5153d
+- #199: 15bd2475416c60ae5ab3f95cf1f4840c1a6d7544
+
+Patch interpretation:
+- #180 is a proof-verifier panic fix. The upstream report says a valid trie cannot have the malformed in-place extension/leaf shape; however, the verifier processes untrusted proof bytes. With an authenticated state root, constructing a matching malformed node requires a Keccak preimage, but the panic is directly reachable if a caller checks storage proof bytes against an attacker-controlled storage root before proving the account that authenticates that root. SolverNet must never perform that ordering.
+- #192 is a trie-node decoder panic fix for oversized compact paths. The upstream report explicitly identifies untrusted decoder entry points that can reach the panic before hash checking, plus proof verification when a matching caller-supplied root is used. This remains a mandatory malformed-input regression.
+- #199 concerns HashBuilder update collection for inline branch nodes, not verify_proof. It is only relevant if the synthetic fixture generator uses that update path.
+
+### Geth v1.17.11
+
+- Release tag: v1.17.11
+- Tag resolves directly to commit: 8f1cb1550562e2066276b9b815af025758e03926
+- Exact tagged source file inspected: trie/proof.go
+- Tagged source blob: 58075daf9b110b8281674bec9f4895329aeef23a
+- Release date: 2026-12-03
+
+The v1.17.11 release is the current stable Geth version on the review date. The package documentation describes VerifyProof as a root/key/proof-database lookup verifier. The function's exact tagged source confirms that it derives the nibble path from the supplied key bytes but does not hash an account address or Solidity storage slot for the caller.
+
+### What this provenance does and does not prove
+
+This establishes which upstream tag and patch metadata informed the provisional selection. It does not establish that every transitive dependency is vulnerability-free, that the upstream projects have completed a full independent audit, or that SolverNet has run these exact versions. The Alloy tag signature verification is an upstream provenance signal, not a substitute for our own lockfile and build evidence.
