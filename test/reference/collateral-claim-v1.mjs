@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { AbiCoder, getBytes, hexlify, keccak256, zeroPadValue } from "ethers";
+import { AbiCoder, getBytes, keccak256, toBeHex, zeroPadValue } from "ethers";
 
 // Independent canonical-byte reference for CollateralBalanceClaimV1.
 // The ethers ABI encoder and the manual 32-byte word encoder are separate
@@ -40,7 +40,7 @@ const abiBytes = AbiCoder.defaultAbiCoder().encode(types, values).toLowerCase();
 function uintWord(value, bits) {
   const n = BigInt(value);
   assert(n >= 0n && n < (1n << BigInt(bits)), `uint${bits} out of range`);
-  return zeroPadValue(hexlify(n), 32).toLowerCase();
+  return zeroPadValue(toBeHex(n), 32).toLowerCase();
 }
 
 function bytes32Word(value) {
