@@ -35,7 +35,7 @@ Use abi.encode, never abi.encodePacked, for these typed envelopes. Packed encodi
 
 These are review candidates, not accepted constants:
 
-- ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion)
+- ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)
 - Operation(bytes32 operationId,bytes32 inputSchemaHash,bytes32 outputSchemaHash,bytes32 executionProfileHash)
 - DataCommitment(bytes32 schemaHash,bytes32 payloadHash,bytes32 blindingFactor)
 - PolicyCommitment(bytes32 policySchemaHash,bytes32 policyPayloadHash,bytes32 blindingFactor)
@@ -53,6 +53,9 @@ The uint32 namespace version is a deliberate refinement over the earlier bytes32
 - Never recycle an identifier, including after an application is retired.
 - Keep a human-readable registry record mapping the identifier to owner, display name, documentation, status, and supported namespace versions. Registry metadata is discoverability/governance data; the identifier itself remains the cryptographic identity.
 - A consumer pins the expected resulting applicationDomain. It must not accept an arbitrary application domain supplied by the capability issuer.
+
+- For a chain-bound application, derive the domain with the authenticated network identity included: `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. This is necessary because the existing CapabilityDigest EIP-712 domain binds `chainId` and `verifyingContract`, but not a genesis hash. A claim's genesis hash being public in a ZK statement is not enough to prevent replay of a capability signature across two networks that reuse the same chain ID and verifier address.
+- The consumer must pin the expected applicationDomain derived for its configured genesis identity and reject any mismatch. The capability's applicationDomain field then carries that network binding inside the already-hashed capability struct without changing CapabilityDigest's nine-field ABI. If a future design chooses to extend the EIP-712 domain with a salt instead, that is a separate digest-schema revision and must not be mixed with this profile.
 
 The 32-byte random identifier makes accidental collision negligible; it does not prove who owns the application. Ownership and authorization are separate registry or signature questions.
 
@@ -72,7 +75,7 @@ The 32-byte random identifier makes accidental collision negligible; it does not
 - A selector, function name, URL, or model name alone is not an operation identity.
 - Registry records should be append-only/versioned. Retired operations remain identifiable but cannot be newly authorized unless policy explicitly permits it.
 
-The application domain is already included in the outer capability struct. It need not be redundantly included in Operation unless a future cross-application registry design demonstrates a concrete benefit.
+The application domain is included in the outer capability struct and is deliberately repeated inside Operation for self-contained identity. For the collateral profile, applicationDomain itself must include chainGenesisHash so the capability struct binds the intended network even when chainId is reused. Consumers still must compare it against their configured expected value.
 
 ## 3. Schema identity versus payload serialization
 
@@ -248,7 +251,7 @@ For stronger composability, revise the candidate to:
         bytes32 executionProfileHash
     )
 
-The operation hash is then independently scoped to the application namespace. The outer capability continues to bind applicationDomain separately; this deliberate redundancy makes cross-application reuse harder to do accidentally and gives independent components a self-contained operation identity.
+The operation hash is then independently scoped to the application namespace. The outer capability continues to bind applicationDomain separately; this deliberate redundancy makes cross-application reuse harder to do accidentally and gives independent components a self-contained operation identity. For chain separation, applicationDomain must itself be derived with the trusted chain genesis hash; the outer EIP-712 domain currently includes chainId and verifyingContract but not genesis hash.
 
 Likewise, schemaHash must commit to both:
 - the semantic schema definition; and
