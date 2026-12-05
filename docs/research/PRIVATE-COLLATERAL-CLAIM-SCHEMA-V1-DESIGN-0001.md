@@ -238,7 +238,7 @@ The future vector corpus must include, at minimum:
 
 ### Encoding and decoding
 
-- Exact 192-byte positive vector.
+- Exact 224-byte positive vector.
 - Every field's exact 32-byte word and full concatenated preimage.
 - Reject 0-, 31-, 191-, 193-, and oversized payload lengths.
 - Reject nonzero high bits in the `uint64` word.
