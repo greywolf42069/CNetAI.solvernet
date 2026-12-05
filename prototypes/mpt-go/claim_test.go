@@ -79,7 +79,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		var padded [32]byte
 		addr := common.HexToAddress(f.Account)
 		copy(padded[12:], addr[:])
-		t.Fatalf("account key derivation mismatch: raw=%s padded=%s want=%s", accountKey, crypto.Keccak256Hash(padded[:]), f.Derived.AccountTrieKey)
+		t.Fatalf("account key derivation mismatch: raw=%s padded=%s tokenRaw=%s want=%s", accountKey, crypto.Keccak256Hash(padded[:]), crypto.Keccak256Hash(common.HexToAddress(f.Token.Address)[:]), f.Derived.AccountTrieKey)
 	}
 	_ = storageKey
 	result, err := VerifyMappingBalance(
