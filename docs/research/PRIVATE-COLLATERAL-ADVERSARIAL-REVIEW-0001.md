@@ -10,9 +10,9 @@
 
 The six-field claim is a good starting model for a private balance predicate, but it is **not ready to freeze**.
 
-The review identifies four required design changes and one strict scope reduction:
+The review identifies five required design changes and one strict scope reduction:
 
-1. Add a trusted network identity beyond `chainId`. A chain ID is a replay-protection domain, not a globally unique chain identity. Bind a genesis hash or a registry-defined immutable chain identity whose mapping to the authenticated header/finality source is explicit.
+1. Add a trusted network identity beyond `chainId`. A chain ID is a replay-protection domain, not a globally unique chain identity. Bind a versioned chain trust-profile hash whose descriptor commits to genesis, a fork-discriminating checkpoint, and the consensus/finality verification profile.
 2. Make chain identity, asset, account, and block context explicit public statement inputs (or otherwise prove their equality to public authorized context). They cannot remain unconstrained private witness fields.
 3. Keep the policy-threshold authorization relation separate and mandatory. A proof of `balance >= threshold` does not prove the threshold was authorized.
 4. Specify a two-stage state-provenance relation: authenticate the block header/finality first, then verify account and storage proofs against its execution state root.
@@ -26,7 +26,7 @@ The claim-predicate prototype may proceed after schema correction. It must be la
 
 **Severity:** High design risk
 
-The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no genesis-hash field, so merely adding genesisHash to a public proof input does not bind the issuer's capability signature to that network.
+The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no chain-trust-profile field, so merely adding genesisHash to a public proof input does not bind the issuer's capability signature to that network.
 
 **Required change:** Add `chainTrustProfileHash: bytes32` to the claim. Do not use a genesis hash alone. Two chains can share a genesis and later diverge; Ethereum's EIP-2124 explicitly describes the ETH/ETC case and also states that its compact fork ID does not fully disambiguate every possible three-way split. Its four-byte CRC32 fork hash is a networking compatibility hint, not a cryptographic trust anchor.
 
@@ -54,7 +54,7 @@ The public proof statement must bind:
 - capability EIP-712 chain context;
 - the selected header/finality source profile.
 
-**Additional signature-replay requirement:** The chain trust-profile identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public chain trust-profile hash alone does not prevent signature replay unless the consumer pins the expected applicationDomain and authenticates the profile's trust anchor.
+**Additional signature-replay requirement:** The chain trust-profile identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not chain trust-profile identity. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public chain trust-profile hash alone does not prevent signature replay unless the consumer pins the expected applicationDomain and authenticates the profile's trust anchor.
 
 A verifier must reject a mismatch between the capability's authorized network, the configured chain identity, and the claim. If a deployment intentionally authorizes multiple networks, that must be an explicit multi-domain authorization rule, not an implicit acceptance of arbitrary `chainId` values.
 
@@ -69,7 +69,7 @@ The first proposal says the witness contains all six fields and that public cont
 A prover could otherwise prove a true predicate about a different account, asset, chain, or block than the verifier intended.
 
 **Required change:** For the first predicate interface, make the following public statement inputs:
-- chain identity (chain ID plus genesis hash);
+- chain identity (chain ID plus pinned chainTrustProfileHash);
 - block number and block hash;
 - token contract address;
 - account address;
