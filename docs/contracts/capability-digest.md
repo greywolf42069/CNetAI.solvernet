@@ -17,7 +17,7 @@ The trust boundary is deliberately modest: the caller supplies nine ABI words; t
 
 ### Where we started
 
-The initial project model called for issuer, subject, operation, data and policy commitments, domain separation, expiry, nonce, delegation, revocation, and output policy. That is too much to collapse into a first contract. In particular, a typed-data hash is not a complete authorization protocol.
+The initial project model called for issuer, subject, application namespace, operation, data and policy commitments, domain separation, expiry, nonce, delegation, revocation, and output policy. That is too much to collapse into a first contract. In particular, a typed-data hash is not a complete authorization protocol.
 
 ### What changed our minds
 
@@ -25,7 +25,7 @@ The capability-enforcement research established that a signed policy document do
 
 ### Why this design
 
-EIP-712 gives the statement a typed, domain-separated digest. The domain binds chain ID and verifying-contract address at runtime. The struct has fixed-width ABI types and uses commitments for operation, data, and policy rather than embedding dynamic byte strings.
+EIP-712 gives the statement a typed, domain-separated digest. The domain binds chain ID and verifying-contract address at runtime. The struct has fixed-width ABI types and includes an opaque `applicationDomain` namespace commitment plus commitments for operation, data, and policy rather than embedding dynamic byte strings. Consumers must compare `applicationDomain` with their own expected namespace; the digest primitive does not authenticate that mapping.
 
 The implementation rejects:
 - a non-exact calldata length;
@@ -128,32 +128,40 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 
 ## Testing and review history
 
-| Test / review | Status | Source commit | Evidence / result |
-|---|---|---|---|
-| Huff Neo 1.7.1 compilation | Passed | `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf` | GitHub Actions run 47551078253; explicit Cancun baseline |
-| `MATCHES_EIP712_REFERENCE_VECTOR` | Passed | Same | Fixed chain-1 vector; 3,456 gas reported by native runner |
-| `CHAIN_ID_IS_BOUND_IN_DOMAIN` | Passed | Same | Same struct, chain ID 2, distinct expected digest |
-| `UNKNOWN_SELECTOR_REVERTS` | Passed | Same | Empty revert |
-| `NONCANONICAL_ISSUER_REVERTS` | Passed | Same | Dirty upper address bits rejected |
-| `NONCANONICAL_SUBJECT_REVERTS` | Passed | Same | Dirty upper address bits rejected |
-| `NONCANONICAL_VALID_AFTER_REVERTS` | Passed | Same | Dirty upper uint48 bits rejected |
-| `NONCANONICAL_EXPIRY_REVERTS` | Passed | Same | Dirty upper uint48 bits rejected |
-| `REVERSED_VALIDITY_INTERVAL_REVERTS` | Passed | Same | validAfter greater than expiry rejected |
-| `SHORT_CALLDATA_REVERTS` | Passed | Same | Truncated static ABI rejected |
-| `TRAILING_CALLDATA_REVERTS` | Passed | Same | Extra ABI word rejected |
-| `EQUAL_VALIDITY_BOUNDARIES_ARE_ACCEPTED` | Passed | Same | Equality boundary accepted |
-| `ISSUER_MUTATION_CHANGES_DIGEST` | Previously passed on the prior schema | Earlier source commit | One-field mutation vector; current schema rerun pending |
-| `SUBJECT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `OPERATION_HASH_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `DATA_COMMITMENT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `POLICY_COMMITMENT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `VALID_AFTER_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `EXPIRY_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `NONCE_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
-| `VERIFYING_CONTRACT_IS_BOUND` | Previously passed on the prior schema | Earlier source commit | Separate test file, alternate `--target-address`; current schema rerun pending |
-| Manual runtime disassembly | Completed | Same | 372-byte runtime; no storage or external-call opcodes observed |
-| Independent maintained-library cross-check | Earlier schema only | `12b5ee92e8dab0c595626b5c8a6037eeb05255b6` | ethers 6.17.0; that run predates `applicationDomain` and does not validate the current schema |
-| Independent security review | Not started | — | No production security claim |
+The earlier eight-field schema (without `applicationDomain`) was compiled and tested on hosted CI. Those historical passes do not establish correctness of the current nine-field schema. The current schema, corrected Huff test vectors, and corrected ethers reference were committed after those runs and are awaiting a fresh workflow execution.
+
+| Test / review | Current-schema status | Evidence boundary |
+|---|---|---|
+| Huff Neo 1.7.1 compilation | Pending rerun | Earlier compiler invocation passed on the prior schema only |
+| Base native adversarial suite | Pending rerun; 20 test cases expected | Prior 19-test suite covered the schema without `applicationDomain` |
+| Alternate verifying-contract test | Pending rerun; 1 test expected | Prior isolated test covered the prior schema |
+| Ethers 6.17.0 reference | Pending rerun; 19 assertions expected | Current reference includes the nine-field type and current vectors |
+| Independent source/bytecode review | Not started | No independent security claim |
+
+Historical evidence:
+- Earlier Huff suites passed on the prior schema: 19/19 base tests and 1/1 alternate-address test.
+- Earlier ethers 6.17.0 reference passed 18 assertions for the prior schema.
+- Earlier baseline/relaxed builds recorded 372-byte and 365-byte runtimes respectively. Those artifact hashes are not attributed to the current source until it is rebuilt.
+- The previous manual disassembly is not a review of the current schema revision; its memory layout and ABI copy size changed when `applicationDomain` was added.
+
+Current source and test corrections:
+- Huff source: `contracts/huff/CapabilityDigest.huff` (nine ABI words, ten-word struct preimage).
+- Native tests: `test/CapabilityDigest.t.huff` (20 expected cases, including one mutation per each of the nine fields).
+- Alternate domain test: `test/CapabilityDigestDomain.t.huff`.
+- Independent reference: `test/reference/capability-digest-reference.mjs` (19 assertions).
+- The malformed repeated-prefix `bytes32` literals in the data/policy mutation tests were normalized to exact 32-byte hex values.
+- An offline independent Keccak-256 implementation was used to recompute and cross-check the type hash, domain separator, struct hash, and fixed mutation digests. This is a local vector calculation, not compiler execution or CI evidence.
+
+Build and provenance:
+- Compiler pin: Huff Neo `hnc 1.7.1 (rev: 2fe1d0c9)`.
+- Baseline command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
+- Preferred comparison: same command with `--relax-jumps --output-directory artifacts-relaxed`.
+- Native test commands: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`; `hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000`.
+- Reference command: `npm ci --prefix test/reference --ignore-scripts --no-audit --no-fund`; `node test/reference/capability-digest-reference.mjs`. Ethers 6.17.0 and its transitive dependency graph are pinned in `test/reference/package-lock.json`.
+- Prior schema source/test commit: `344eb841e6abc50f020babd294ea86f1446a7cba`. Historical Actions runs 47551078253, 47551423349, 47551983395, and 47552298890 apply only to that earlier schema.
+- Current schema test correction commit: `09f48abaf1e09fc1d52f0f1290194be88672f46a`; current reference correction commit: `12e4fc9c320a119ef50b6eef5727ad6ddf06a9fa`. No Actions run was observed for these commits at the time of this update.
+- Cancun is a reproducible compiler/test baseline only; no deployment chain or fork has been selected.
+- No production security claim is made. The primitive still performs no signature verification, nonce consumption, replay prevention, delegation, revocation, evaluator enforcement, or disclosure control.
 
 ## Open questions
 
