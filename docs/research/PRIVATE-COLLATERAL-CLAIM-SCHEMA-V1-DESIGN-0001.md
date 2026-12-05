@@ -182,6 +182,26 @@ Actual ERC-20 balance verification needs a separate authenticated state-evidence
 
 A block hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
 
+### 7.1 ERC-20 storage-layout restriction
+
+The phrase “ERC-20 balance” is an interface-level description, not a universal storage-layout guarantee. The standard does not prescribe one storage slot or one implementation strategy for `balanceOf`. A generic verifier cannot safely infer a token's balance mapping slot from the ERC-20 ABI.
+
+Therefore, the first authenticated-provenance implementation MUST be limited to explicitly supported token implementations whose balance storage layout has been independently established. The support record must bind at least:
+
+- chain ID and token contract address;
+- token runtime code hash at the proven block, or a separately authenticated implementation identity;
+- the balance mapping slot and exact key-derivation rule;
+- proxy type and implementation-resolution rule, if the token is proxied;
+- upgrade/fork handling and the block range over which the layout assertion is valid.
+
+For a conventional Solidity mapping, the storage location is derived from the account key and the mapping's declared slot using the Solidity storage-layout rules. That formula MUST NOT be assumed for every token merely because it exposes `balanceOf(address)`.
+
+For a proxy, proving the proxy's storage value is not enough if the verifier has not established which implementation semantics govern that storage at the selected block. An upgrade can change implementation behavior or storage interpretation. The provenance layer must authenticate the implementation identity and layout at the same block, or reject the token.
+
+A token allowlist is not a substitute for proof: it is a bounded support policy that tells the verifier which independently reviewed layout profiles it knows how to verify. Unsupported or ambiguous layouts fail closed. Rebasing, reflection, nonstandard balance semantics, and tokens whose reported `balanceOf` is not represented by the supported storage relation remain unsupported until separately modeled and reviewed.
+
+This restriction belongs to the provenance profile, not to the six-field claim encoding. The claim schema can represent an address without asserting that SolverNet knows how to authenticate its balance.
+
 The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
 
 The clean architecture is two relations with an explicit bridge:
