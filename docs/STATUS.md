@@ -37,9 +37,10 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 - Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected Huff Neo (hnc) 1.7.1 by ADR-0005, pinned to release commit 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a. This supersedes ADR-0004's legacy TypeScript huffc choice. The upstream release workflow includes an Apple Silicon binary target; local installation, artifact verification, tests, and bytecode comparison remain unverified.
 
-- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision; no production Huff contract has been implemented.
+- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision. `contracts/huff/CapabilityDigest.huff` is the first candidate source; it is not compiled, tested, bytecode-reviewed, or accepted for production.
 
-- `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. Not final until cross-language vectors pass.\n- `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
+- `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. Not final until cross-language vectors pass.
+- `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
 - `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
 - `docs/research/CRYPTOGRAPHY-RESEARCH-0001.md` — PQC standards baseline, crypto agility, signature/KEM choices, AEAD, and EVM verification boundaries.
@@ -51,16 +52,17 @@ These are architecture decisions and research requirements, not implementation e
 
 ## Immediate next actions
 
-1. Acquire and verify the pinned Huff Neo 1.7.1 Apple Silicon release binary; compile and run the first native Huff fixture.
-2. Establish the Huff Neo + Foundry test workflow with explicit EVM target and reproducible bytecode artifacts.
-3. Select the first narrow Huff primitive and create its contract journal before implementation.
-4. Review the networking research note and select supported operating systems and packaging constraints.
-5. Specify per-traffic-class identities, overlay isolation, and host-level egress enforcement before coding.
-6. Build a packet-capture test harness and model Dandelion origin inference under Sybil/collusion budgets.
-7. Continue the ERC-8525 review with a complete state-machine/backend audit and adversarial tests for holder withholding, invalid shares, contribution substitution/replay, quorum semantics, and reorg handling.
-8. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library or release state machine.
-9. Continue from the PQC standards baseline into implementation/library audits, including FHE, ZK, and threshold components.
-10. Review CNetAI.heavy separately before selecting any code for migration.
+1. Compile `contracts/huff/CapabilityDigest.huff` with pinned Huff Neo 1.7.1 on a hosted runner; preserve compiler output and bytecode.
+2. Add an independent EIP-712 reference implementation and fixed test vectors; cross-check all type hashes and final digest.
+3. Add malformed-calldata, dirty-high-bit, interval-order, per-field mutation, chain-ID, and verifying-contract differential tests.
+4. Review compiled disassembly and memory/stack behavior; correct discrepancies before treating the source as an implementation.
+5. Pin an explicit EVM target and reproducible build/test workflow; record compiler, source, bytecode, and test provenance.
+6. Accept or revise ADR-0006 before designing signature, nonce-consumption, delegation, or revocation state.
+7. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
+8. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
+9. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
+10. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
+11. Review CNetAI.heavy separately before selecting any code for migration.
 
 ## Evidence policy
 
