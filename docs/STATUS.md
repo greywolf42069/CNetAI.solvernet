@@ -26,7 +26,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | ERC-8525 standards review | Specification review and first-pass reference-code review committed; full audit not performed | Complete state-machine/backend audit, adversarial tests, authorizer trust review, key-share robustness, and conformance boundaries |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
 | Threshold model | Not started | Explicit corruption threshold and liveness assumptions |
-| EVM interface | Not implemented | Versioned interface, domain separation, replay rules, and tests |
+| EVM interface | First candidate Huff primitive authored; uncompiled and untested | Accept schema, compile/review bytecode, add independent EIP-712 oracle and adversarial tests; then decide stateful replay/authorization interfaces |
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented | End-to-end adversarial acceptance tests pass |
@@ -39,7 +39,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 - Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision; no production Huff contract has been implemented.
 
-- `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
+- `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. Not final until cross-language vectors pass.\n- `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
 - `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
 - `docs/research/CRYPTOGRAPHY-RESEARCH-0001.md` — PQC standards baseline, crypto agility, signature/KEM choices, AEAD, and EVM verification boundaries.
