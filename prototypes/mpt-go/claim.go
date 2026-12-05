@@ -24,10 +24,17 @@ type accountValue struct {
 	CodeHash    common.Hash
 }
 
+type ClaimStatus string
+
+const (
+	ClaimBalanceIncluded ClaimStatus = "BalanceIncluded"
+	ClaimStateExclusionOnly ClaimStatus = "StateExclusionOnly"
+)
+
 type ClaimResult struct {
 	StorageRoot common.Hash
 	CodeHash    common.Hash
-	Status      string
+	Status      ClaimStatus
 	Balance     *big.Int
 }
 
@@ -42,10 +49,10 @@ func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingSlot comm
 	return crypto.Keccak256Hash(tokenAddress[:]), crypto.Keccak256Hash(mappingEntry[:])
 }
 
-// VerifyMappingBalance authenticates the account before trusting its storage
-// root, then verifies the user's conventional Solidity mapping slot inside
-// the token contract. expectedBalance
-// must be positive for an inclusion claim. nil means state-exclusion-only; it
+// VerifyMappingBalance authenticates the token contract's state-trie account
+// before trusting its storage root, then verifies the user's conventional
+// Solidity mapping slot inside that contract. expectedBalance must be positive
+// for an inclusion claim. nil means state-exclusion-only; it
 // never means "zero balance". Token code hash policy remains a caller-owned
 // registry check against the returned authenticated CodeHash.
 func VerifyMappingBalance(
@@ -82,7 +89,7 @@ func VerifyMappingBalance(
 		return ClaimResult{
 			StorageRoot: authenticated.StorageRoot,
 			CodeHash: authenticated.CodeHash,
-			Status: "StateExclusionOnly",
+			Status: ClaimStateExclusionOnly,
 		}, nil
 	}
 	storageResult, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, true)
@@ -99,7 +106,7 @@ func VerifyMappingBalance(
 	return ClaimResult{
 		StorageRoot: authenticated.StorageRoot,
 		CodeHash: authenticated.CodeHash,
-		Status: "BalanceIncluded",
+		Status: ClaimBalanceIncluded,
 		Balance: new(big.Int).Set(&actual),
 	}, nil
 }
