@@ -213,22 +213,25 @@ The Go prototype lives in `prototypes/mpt-go/`, with a module path aligned to th
 - `claim.go`: explicit `MappingClaim` input model; token-contract account inclusion first; Geth RLP account decoding; authenticated code-hash comparison against a caller-pinned expected hash; user mapping-entry derivation from a mapping base slot; storage inclusion/exclusion; typed claim statuses; combined proof bounds; uint256 checks.
 - `proofdb_node_shapes_test.go`: valid hashed-branch traversal and extension paths with embedded branch/leaf nodes, constructed as test vectors without a custom production trie implementation.
 - `strict_json.go` and `encoding.go`: bounded JSON parsing with duplicate-key/unknown-field/trailing-value/non-object-root rejection, plus canonical lowercase hex and unsigned-decimal parsing.
-- Tests: 29 unit tests across proof, node-shape, adversarial, claim, JSON, and encoding paths; one proof-adapter fuzz target.
-- `.github/workflows/mpt-go.yml`: Go/Geth pins, gofmt, race tests, go vet, fixture JSON Schema validation, license inventory, source and binary vulnerability scans, fuzz smoke, and dependency/build measurements.
+- Go tests: 29 unit tests across proof, node-shape, adversarial, claim, JSON, and encoding paths; one proof-adapter fuzz target.
+- Independent oracle: `test/reference/mpt-oracle/` runs EthereumJS MPT v10.1.3 against both synthetic fixtures, with exact root/node mutation controls and a pinned empty-root compatibility exception. The npm lockfile is committed.
+- `.github/workflows/mpt-go.yml`: Go/Geth pins, Node/npm oracle, gofmt, race tests, go vet, fixture JSON Schema validation, Go and npm dependency evidence, source and binary vulnerability scans, fuzz smoke, and build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579295012
-- Source commit: `d9be3c714b5efb2205bb69ed2ece739f52ab5462`
-- Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1.
-- Unit tests: 29/29 pass under `go test -race -count=1 ./...`.
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579825674
+- Source commit: `2a031b9cf9364cb88f14b9394920044b84cac7b7`
+- Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1; Node 26.14.0 / npm 11.21.3 for the independent oracle.
+- Go unit tests: 29/29 pass under `go test -race -count=1 ./...`.
 - `go vet ./...`: pass.
 - Both synthetic fixtures: Draft 2020-12 JSON Schema validation pass; strict fixture decoding and end-to-end tests pass.
-- Fuzz smoke: pass; 139,066 executions in approximately 6 seconds, 3 newly interesting inputs (11 corpus entries total).
+- EthereumJS differential oracle: both fixture account/storage checks pass. The canonical empty-root/empty-proof case is handled through the documented narrow adapter because EthereumJS v10.1.3's proof helper reports a missing-node error for that exact combination.
+- npm audit: zero vulnerabilities in the locked EthereumJS test-oracle dependency tree.
+- Fuzz smoke: pass; 79,700 executions in approximately 6 seconds, 2 newly interesting inputs (10 corpus entries total).
 - Build: pass; smoke executable 7,863,872 bytes; root test binary 9,579,184 bytes.
-- Dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
+- Go dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
 - License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
-- Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build; source mode scanned 16 modules and the Go 1.27.4 standard library. This is point-in-time evidence, not a security guarantee.
+- Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build. This is point-in-time evidence, not a security guarantee.
 
 The address roles are explicit: the state-trie account proof uses `keccak256(tokenAddress[20])`, because the authenticated account is the token contract whose account value contains the storageRoot and codeHash. The storage mapping preimage separately uses `abi.encode(userAccount,uint256(mappingBaseSlot))`, then Keccak-hashes the resulting 32-byte mapping entry to form the secure storage-trie key. The original synthetic fixtures were correct; the first Go orchestration draft had conflated the token contract and mapping-owner addresses. The verifier API and tests now keep them separate.
 
-Current provisional bounds are 256 nodes combined, 4 KiB per node, 512 KiB combined proof bytes, and 4 MiB JSON input. These are not production limits; real proof distributions and hostile-input measurements are still required. The adapter requires an expected token code hash and checks it against the authenticated token account, but the trusted registry that supplies that hash and mapping base slot remains outside this prototype. No production header/finality verification, authenticated real-chain fixture, expanded real-chain differential corpus, ZK privacy proof, operator privacy guarantee, independent security review, or final license decision has been completed. The EthereumJS oracle currently covers the two synthetic fixtures and mutation controls only.
+Current provisional bounds are 256 nodes combined, 4 KiB per node, 512 KiB combined proof bytes, and 4 MiB JSON input. These are not production limits; real proof distributions and hostile-input measurements are still required. The adapter requires an expected token code hash and checks it against the authenticated token account, but the trusted registry that supplies that hash and mapping base slot remains outside this prototype. The independent EthereumJS corpus is still synthetic-only; no authenticated real-chain fixture, production header/finality verification, ZK privacy proof, operator privacy guarantee, independent security review, or final license decision has been completed.
