@@ -8,8 +8,8 @@ This module is a narrow policy adapter around **go-ethereum v1.17.11**. It reuse
 - Canonical lowercase hex and unsigned-decimal parsing
 - Proof-node count/size bounds, duplicate rejection, immutable copies, and exact node-consumption checks
 - Missing-node versus malformed-proof classification
-- Account-first verification before trusting the authenticated storage root
-- Correct separation of keccak256(address[20]) from keccak256(abi.encode(account, mappingSlot))
+- Account-first verification of the token contract's state-trie account before trusting its authenticated storage root
+- Correct separation of keccak256(tokenAddress[20]) from keccak256(abi.encode(userAccount, mappingSlot))
 - Explicit StateExclusionOnly; absence is never silently promoted to a zero-balance claim
 - Typed policy outcomes and adversarial/fuzz tests
 
