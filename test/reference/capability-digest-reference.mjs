@@ -119,6 +119,19 @@ check(
   "0x7ae875dff05ae3d8b568f74c9d13fca240016a467b8cad5d482db4e1773645fe"
 );
 
+const maximumBoundary = {
+  issuer: "0xffffffffffffffffffffffffffffffffffffffff",
+  subject: "0xffffffffffffffffffffffffffffffffffffffff",
+  applicationDomain: "0x" + "ff".repeat(32),
+  operationHash: "0x" + "ff".repeat(32),
+  dataCommitment: "0x" + "ff".repeat(32),
+  policyCommitment: "0x" + "ff".repeat(32),
+  validAfter: (1n << 48n) - 1n,
+  expiry: (1n << 48n) - 1n,
+  nonce: (1n << 256n) - 1n
+};
+process.stdout.write(`MAXIMUM UINT48/UINT256 BOUNDARY DIGEST: ${hash(maximumBoundary)}\\n`);
+
 // Each struct member is changed independently from the same baseline.
 const mutations = [
   ["issuer", { ...base, issuer: "0x3333333333333333333333333333333333333333" }, "0x56cbe25d0caf28053d8e13fb43696ee13831feb26bb15561c38464356b1bf098"],
