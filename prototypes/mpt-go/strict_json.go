@@ -77,6 +77,10 @@ func DecodeStrictJSON(data []byte, dst any) error {
 	if len(data) > MaxFixtureJSONBytes {
 		return fmt.Errorf("%w: JSON input exceeds %d bytes", ErrBounds, MaxFixtureJSONBytes)
 	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return fmt.Errorf("%w: root must be a JSON object", ErrInvalidEncoding)
+	}
 	scanner := json.NewDecoder(bytes.NewReader(data))
 	if err := scanJSONValue(scanner); err != nil {
 		return err
