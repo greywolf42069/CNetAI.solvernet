@@ -1,0 +1,122 @@
+// Native Huff Neo tests for the stateless CapabilityDigest primitive.
+// Run with: hnc test/CapabilityDigest.t.huff --evm-version cancun test
+
+#include "../contracts/huff/CapabilityDigest.huff"
+
+// Fixed EIP-712 vector:
+// chainId = 1; test contract = Foundry's default test address;
+// issuer = 0x1111...1111; subject = 0x2222...2222;
+// operation/data/policy = aa...aa / bb...bb / cc...cc;
+// validAfter = 100; expiry = 200; nonce = 7.
+#[chain_id(1)]
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100,
+    200,
+    7
+)]
+#[expect_return(0x759cea02c9e2032cc48e3aeb88f71a8cc0cc059eb0b2a7504b58180c47d76b89)]
+#define test MATCHES_EIP712_REFERENCE_VECTOR() = { MAIN() }
+
+// Changing only chain ID must change the domain-bound digest.
+#[chain_id(2)]
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100,
+    200,
+    7
+)]
+#[expect_return(0xd2230caa7748e4b8d617bd1866a35baf13daf9419e0c9cbab460bfab097b7196)]
+#define test CHAIN_ID_IS_BOUND_IN_DOMAIN() = { MAIN() }
+
+#[calldata(0xdeadbeef), expect_revert]
+#define test UNKNOWN_SELECTOR_REVERTS() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x10000000000000000000000000000000000000000,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+), expect_revert]
+#define test NONCANONICAL_ISSUER_REVERTS() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x10000000000000000000000000000000000000000,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+), expect_revert]
+#define test NONCANONICAL_SUBJECT_REVERTS() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    0x1000000000000, 200, 7
+), expect_revert]
+#define test NONCANONICAL_VALID_AFTER_REVERTS() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 0x1000000000000, 7
+), expect_revert]
+#define test NONCANONICAL_EXPIRY_REVERTS() = { MAIN() }
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    201, 200, 7
+), expect_revert]
+#define test REVERSED_VALIDITY_INTERVAL_REVERTS() = { MAIN() }
+
+// Seven words after the selector: one argument is missing.
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200
+), expect_revert]
+#define test SHORT_CALLDATA_REVERTS() = { MAIN() }
+
+// A ninth ABI word is not silently ignored.
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7, 1
+), expect_revert]
+#define test TRAILING_CALLDATA_REVERTS() = { MAIN() }
