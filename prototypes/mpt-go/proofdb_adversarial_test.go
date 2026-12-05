@@ -9,7 +9,7 @@ import (
 )
 
 func TestNonEmptyTrieExclusion(t *testing.T) {
-	node := common.FromHex("0xe3a120c4122fe0103dbf4286b88e0edb7c162617063857a708d8daa49c4616008812a")
+	node := common.FromHex("0xe3a120c4122fe0103dbf4286bb9a88e0edb7c162617063857a708d8daa49c4616008812a")
 	root := crypto.Keccak256Hash(node)
 	missingKey := make([]byte, common.HashLength)
 	missingKey[0] = 0xff
