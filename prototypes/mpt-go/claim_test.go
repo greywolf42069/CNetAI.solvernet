@@ -217,3 +217,32 @@ func TestMappingClaimPreservesMissingStorageNodeCategory(t *testing.T) {
 		t.Fatalf("error = %v, want ErrStorageValue and ErrMissingNode", err)
 	}
 }
+
+func TestMappingClaimRejectsWrongTokenContractAddress(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	claim := fixtureClaim(t, f, big.NewInt(42))
+	claim.TokenAddress = common.HexToAddress("0x3000000000000000000000000000000000000003")
+	_, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
+	if !errors.Is(err, ErrAccountProof) || !errors.Is(err, ErrExpectedPresent) {
+		t.Fatalf("error = %v, want ErrAccountProof and ErrExpectedPresent", err)
+	}
+}
+
+func TestMappingClaimRejectsWrongMappingOwner(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	claim := fixtureClaim(t, f, big.NewInt(42))
+	claim.MappingOwner = common.HexToAddress("0x3000000000000000000000000000000000000003")
+	_, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
+	if !errors.Is(err, ErrStorageValue) || !errors.Is(err, ErrExpectedPresent) {
+		t.Fatalf("error = %v, want ErrStorageValue and ErrExpectedPresent", err)
+	}
+}
+
+func TestMappingClaimRejectsIncludedStorageForExclusionClaim(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	claim := fixtureClaim(t, f, nil)
+	_, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), decodeNodes(t, f.StorageProof))
+	if !errors.Is(err, ErrStorageValue) || !errors.Is(err, ErrExpectedAbsent) {
+		t.Fatalf("error = %v, want ErrStorageValue and ErrExpectedAbsent", err)
+	}
+}
