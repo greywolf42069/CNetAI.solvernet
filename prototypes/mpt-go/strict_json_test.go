@@ -88,3 +88,16 @@ func TestDecodeStrictJSONRejectsInvalidUTF8(t *testing.T) {
 		t.Fatalf("error = %v, want ErrInvalidEncoding", err)
 	}
 }
+
+func FuzzDecodeStrictJSONNoPanic(f *testing.F) {
+	f.Add([]byte(`{"value":"ok"}`))
+	f.Add([]byte(`{"value":[[[0]] ]}`))
+	f.Add([]byte{0xff})
+	f.Add([]byte(`{"value":null} trailing`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var got struct {
+			Value any `json:"value"`
+		}
+		_ = DecodeStrictJSON(data, &got)
+	})
+}
