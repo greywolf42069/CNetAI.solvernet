@@ -55,6 +55,8 @@ jobs:
           hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts 2>&1 | tee toolchain-evidence/capability-digest-compile.log
           test -s artifacts/contracts/huff/CapabilityDigest.huff.json
           sha256sum artifacts/contracts/huff/CapabilityDigest.huff.json | tee toolchain-evidence/capability-digest-artifact.sha256
+          hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --relax-jumps --bytecode --bin-runtime --artifacts --output-directory artifacts-relaxed 2>&1 | tee toolchain-evidence/capability-digest-relaxed-compile.log
+          test -s artifacts-relaxed/contracts/huff/CapabilityDigest.huff.json
           python3 - <<'PY'
           import hashlib, json
           path = "artifacts/contracts/huff/CapabilityDigest.huff.json"
@@ -77,6 +79,8 @@ jobs:
           mkdir -p toolchain-evidence
           hnc --evm-version cancun test/CapabilityDigest.t.huff test 2>&1 | tee toolchain-evidence/capability-digest-tests.log
           hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000 2>&1 | tee toolchain-evidence/capability-digest-verifying-contract-test.log
+          hnc --evm-version cancun --relax-jumps test/CapabilityDigest.t.huff test 2>&1 | tee toolchain-evidence/capability-digest-relaxed-tests.log
+          hnc --evm-version cancun --relax-jumps test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000 2>&1 | tee toolchain-evidence/capability-digest-relaxed-verifying-contract-test.log
 
       - name: Cross-check EIP-712 vectors with ethers 6.17.0
         shell: bash
