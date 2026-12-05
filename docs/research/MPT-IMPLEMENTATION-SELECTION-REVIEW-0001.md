@@ -295,3 +295,22 @@ A bounded public advisory search was performed on 2026-12-05.
 - Alloy's crate has a focused dependency set in its own Cargo.toml, but its release lockfile includes a much larger dev/test graph. Our prototype must use only the crate's runtime dependency graph and record the resolved Cargo.lock, not inherit upstream dev dependencies.
 
 This was a bounded source review, not a full OSV/GHSA/CVE audit. Before pinning, rerun advisory checks for the exact resolved dependency graph and archive the results with the lockfile. A zero-result search must never be represented as a guarantee of safety.
+
+
+## 14. Third independent implementation candidate: Parity trie-db
+
+A focused assessment of `ethereum-triedb 0.1.1` and its Parity `trie-db` backend is recorded in `docs/research/MPT-THIRD-ORACLE-REVIEW-0001.md`.
+
+Decision: retain it as a conditional third test-only oracle; do not add or pin it yet.
+
+The crate is a genuinely distinct verification path: it reconstructs a partial trie database from proof nodes and performs a `TrieDB` lookup. Its source is pinned for review to Hyperbridge commit `3e68bda4d40aa1b07467c62b46f1420b27785788`. It depends on an older stack including trie-db 0.28.0, hash-db 0.16.0, memory-db 0.32.0, primitive-types 0.12.0, and rlp 0.5.1.
+
+Important wrapper caveats:
+- `StorageProof` stores a `BTreeSet<Vec<u8>>`; duplicate raw nodes are collapsed at construction, so strict duplicate checks must happen first.
+- The proof set does not preserve path order and may retain unused nodes; a successful lookup does not establish exact proof consumption.
+- The published example proves account inclusion. Non-empty exclusion and empty-root exclusion remain untested in our harness.
+- The empty-root behavior must be measured, not inferred from the empty-proof documentation.
+
+The exact Alloy 0.9.9 `verify_proof` source was also rechecked: its empty-trie branch accepts an empty iterator or the canonical RLP empty-string node for the canonical empty root when expected value is `None`, and rejects an inclusion expectation. This is source inspection only; SolverNet has not yet executed the fixture through Alloy.
+
+This assessment does not change the provisional Alloy primary / Geth isolated-oracle selection. The third candidate is worth testing only after the Alloy adapter exists and only if its additional independence justifies its older dependency graph.
