@@ -1,8 +1,8 @@
 # Alloy MPT adapter implementation plan 0001
 
-- Status: Source-level adapter plan; no code or tests implemented
+- Status: Superseded on 2026-12-05 by the Go-first decision in `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`; retained as historical design research, not the active implementation plan
 - Date: 2026-12-05
-- Primary implementation: `alloy-trie 0.9.9`
+- Historical candidate: `alloy-trie 0.9.9`
 - Scope: First isolated Rust adapter for the two committed synthetic fixtures
 - Non-goal: Production verifier, authenticated-header verifier, token-layout verifier, or ZK circuit
 
@@ -155,3 +155,10 @@ The first implementation milestone is complete only when:
 - hosted CI passes against that exact commit.
 
 No cross-client agreement, production readiness, real-chain authenticity, or privacy guarantee is implied by this milestone.
+
+
+## 9. Superseded direction
+
+On 2026-12-05, SolverNet selected a Go-first MPT prototype to avoid introducing Rust solely for proof verification. This plan remains useful as an exact Alloy API and independent differential-oracle reference, but it is no longer the active implementation plan.
+
+The active plan is `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`. No Rust crate, Cargo workspace, or Rust runtime dependency should be created for the initial MPT milestone. A separate Rust oracle may be considered later only if it materially improves independent differential assurance.
