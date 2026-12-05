@@ -64,7 +64,7 @@ This is a schema revision: the proposed payload becomes seven words / 224 bytes 
 
 **Severity:** High design risk
 
-The first proposal says the witness contains all six fields and that public context values are bound into the proof. It does not yet enumerate a complete public/private partition.
+The original six-field draft said the witness contains every claim field and that public context values are bound into the proof. It does not yet enumerate a complete public/private partition.
 
 A prover could otherwise prove a true predicate about a different account, asset, chain, or block than the verifier intended.
 
