@@ -35,9 +35,9 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 ## Accepted working decisions
 
-- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected the original `huffc@0.0.25` compiler by ADR-0004. Its upstream repository is archived and package metadata declares LGPL-3.0; maintenance, dependency, and EVM-target risks are accepted for now and must be mitigated through pinning, regression fixtures, disassembly, and reproducible builds. Huff Neo was evaluated as an alternative but is not selected. Compiler installation, tests, bytecode comparison, and Apple Silicon compatibility remain unverified.
+- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected Huff Neo (hnc) 1.7.1 by ADR-0005, pinned to release commit 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a. This supersedes ADR-0004's legacy TypeScript huffc choice. The upstream release workflow includes an Apple Silicon binary target; local installation, artifact verification, tests, and bytecode comparison remain unverified.
 
-- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision; no Huff contract or compiler toolchain has been implemented or selected yet.
+- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision; no production Huff contract has been implemented.
 
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
@@ -51,13 +51,16 @@ These are architecture decisions and research requirements, not implementation e
 
 ## Immediate next actions
 
-1. Review the networking research note and select supported operating systems and packaging constraints.
-2. Specify per-traffic-class identities, overlay isolation, and host-level egress enforcement before coding.
-3. Build a packet-capture test harness and model Dandelion origin inference under Sybil/collusion budgets.
-4. Continue the ERC-8525 review with a complete state-machine/backend audit and adversarial tests for holder withholding, invalid shares, contribution substitution/replay, quorum semantics, and reorg handling.
-5. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library or release state machine.
-6. Continue from the PQC standards baseline into implementation/library audits, including FHE, ZK, and threshold components; then select one narrow proof-of-concept path only after the enforcement model is credible.
-7. Review CNetAI.heavy separately before selecting any code for migration.
+1. Acquire and verify the pinned Huff Neo 1.7.1 Apple Silicon release binary; compile and run the first native Huff fixture.
+2. Establish the Huff Neo + Foundry test workflow with explicit EVM target and reproducible bytecode artifacts.
+3. Select the first narrow Huff primitive and create its contract journal before implementation.
+4. Review the networking research note and select supported operating systems and packaging constraints.
+5. Specify per-traffic-class identities, overlay isolation, and host-level egress enforcement before coding.
+6. Build a packet-capture test harness and model Dandelion origin inference under Sybil/collusion budgets.
+7. Continue the ERC-8525 review with a complete state-machine/backend audit and adversarial tests for holder withholding, invalid shares, contribution substitution/replay, quorum semantics, and reorg handling.
+8. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library or release state machine.
+9. Continue from the PQC standards baseline into implementation/library audits, including FHE, ZK, and threshold components.
+10. Review CNetAI.heavy separately before selecting any code for migration.
 
 ## Evidence policy
 
