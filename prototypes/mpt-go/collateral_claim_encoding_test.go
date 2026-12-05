@@ -3,7 +3,11 @@ package mpt
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"math/big"
+	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -11,10 +15,52 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
+type collateralClaimVector struct {
+	Schema string `json:"schema"`
+	Provenance string `json:"provenance"`
+	Fields struct {
+		ChainID string `json:"chainId"`
+		ChainTrustProfileHash string `json:"chainTrustProfileHash"`
+		BlockNumber string `json:"blockNumber"`
+		BlockHash string `json:"blockHash"`
+		Asset string `json:"asset"`
+		Account string `json:"account"`
+		Balance string `json:"balance"`
+	} `json:"fields"`
+	CanonicalPayloadLength int `json:"canonicalPayloadLength"`
+	CanonicalPayloadBytes string `json:"canonicalPayloadBytes"`
+	PayloadHash string `json:"payloadHash"`
+}
+
 // This Go implementation uses Geth's ABI encoder and Keccak implementation.
 // The independent ethers/manual JavaScript reference lives at
-// test/reference/collateral-claim-v1.mjs.
+// test/reference/collateral-claim-v1.mjs. Both consume the same pinned vector.
 func TestCollateralBalanceClaimV1CanonicalABIVector(t *testing.T) {
+	raw, err := os.ReadFile("../../test/fixtures/collateral/collateral-balance-claim-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vector collateralClaimVector
+	if err := json.Unmarshal(raw, &vector); err != nil {
+		t.Fatal(err)
+	}
+	if vector.Schema != "CollateralBalanceClaimV1" || vector.Provenance != "synthetic-test-vector; not a real-chain claim" {
+		t.Fatal("unexpected vector identity or provenance")
+	}
+
+	chainID, ok := new(big.Int).SetString(vector.Fields.ChainID, 10)
+	if !ok {
+		t.Fatal("invalid chainId")
+	}
+	blockNumber, err := strconv.ParseUint(vector.Fields.BlockNumber, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	balance, ok := new(big.Int).SetString(vector.Fields.Balance, 10)
+	if !ok {
+		t.Fatal("invalid balance")
+	}
+
 	uint256Type, err := abi.NewType("uint256", "", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -43,39 +89,31 @@ func TestCollateralBalanceClaimV1CanonicalABIVector(t *testing.T) {
 	}
 
 	encoded, err := args.Pack(
-		big.NewInt(1),
-		common.HexToHash("0x"+string(bytes.Repeat([]byte("11"), 32))),
-		uint64(20_000_000),
-		common.HexToHash("0x"+string(bytes.Repeat([]byte("22"), 32))),
-		common.HexToAddress("0x3333333333333333333333333333333333333333"),
-		common.HexToAddress("0x4444444444444444444444444444444444444444"),
-		big.NewInt(123456789),
+		chainID,
+		common.HexToHash(vector.Fields.ChainTrustProfileHash),
+		blockNumber,
+		common.HexToHash(vector.Fields.BlockHash),
+		common.HexToAddress(vector.Fields.Asset),
+		common.HexToAddress(vector.Fields.Account),
+		balance,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	const wantHex = "0000000000000000000000000000000000000000000000000000000000000001" +
-		"1111111111111111111111111111111111111111111111111111111111111111" +
-		"0000000000000000000000000000000000000000000000000000000001312d00" +
-		"2222222222222222222222222222222222222222222222222222222222222222" +
-		"0000000000000000000000003333333333333333333333333333333333333333" +
-		"0000000000000000000000004444444444444444444444444444444444444444" +
-		"00000000000000000000000000000000000000000000000000000000075bcd15"
-	want, err := hex.DecodeString(wantHex)
+	want, err := hex.DecodeString(strings.TrimPrefix(vector.CanonicalPayloadBytes, "0x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(encoded) != 224 {
-		t.Fatalf("encoded length = %d, want 224", len(encoded))
+	if len(encoded) != vector.CanonicalPayloadLength {
+		t.Fatalf("encoded length = %d, want %d", len(encoded), vector.CanonicalPayloadLength)
 	}
 	if !bytes.Equal(encoded, want) {
 		t.Fatalf("Geth ABI encoding mismatch:\n got %x\nwant %x", encoded, want)
 	}
 
-	const wantHash = "90bfff144041626d2b6831cea229f881b765f6bd1086aebed4d91b13a49658b3"
 	gotHash := crypto.Keccak256Hash(encoded)
-	if gotHash != common.HexToHash("0x"+wantHash) {
-		t.Fatalf("payload hash = %s, want 0x%s", gotHash, wantHash)
+	if gotHash != common.HexToHash(vector.PayloadHash) {
+		t.Fatalf("payload hash = %s, want %s", gotHash, vector.PayloadHash)
 	}
 }
