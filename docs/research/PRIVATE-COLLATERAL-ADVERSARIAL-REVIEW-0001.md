@@ -28,19 +28,37 @@ The claim-predicate prototype may proceed after schema correction. It must be la
 
 The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no genesis-hash field, so merely adding genesisHash to a public proof input does not bind the issuer's capability signature to that network.
 
-**Required change:** Add `chainGenesisHash: bytes32` to the claim, or define an equally strong immutable `chainIdentity` resolved through a trusted registry. For the first schema, prefer the explicit genesis hash because it is straightforward to encode and compare. The trusted header source must be configured under the same identity; merely proving a claimant-supplied genesis hash is not sufficient.
+**Required change:** Add `chainTrustProfileHash: bytes32` to the claim. Do not use a genesis hash alone. Two chains can share a genesis and later diverge; Ethereum's EIP-2124 explicitly describes the ETH/ETC case and also states that its compact fork ID does not fully disambiguate every possible three-way split. Its four-byte CRC32 fork hash is a networking compatibility hint, not a cryptographic trust anchor.
+
+The trust-profile descriptor should be versioned and bind at least:
+- a unique immutable profile ID and profile version;
+- chain ID and genesis hash;
+- a fork-discriminating, independently authenticated checkpoint number and block hash chosen after any known divergence that the verifier intends to distinguish;
+- the consensus/header authentication profile;
+- the finality policy and trust-root/bootstrap checkpoint;
+- the verifier implementation/profile version or a hash identifying its normative rules.
+
+Candidate descriptor type string:
+
+`ChainTrustProfile(bytes32 profileId,uint32 profileVersion,uint256 chainId,bytes32 genesisHash,uint64 anchorBlockNumber,bytes32 anchorBlockHash,bytes32 consensusProfileHash,bytes32 finalityPolicyHash)`
+
+Candidate identity:
+
+`chainTrustProfileHash = keccak256(abi.encode(CHAIN_TRUST_PROFILE_TYPEHASH, profileId, profileVersion, chainId, genesisHash, anchorBlockNumber, anchorBlockHash, consensusProfileHash, finalityPolicyHash))`
+
+The descriptor is a trust configuration, not a proof that the chain will never split again. The verifier pins the expected profile hash and independently verifies the checkpoint and subsequent finality. Conflicting finalized histories or a safety failure must halt acceptance pending explicit trust-profile recovery/versioning. A new trust root, finality policy, or checkpoint requires a new profile version/hash; no silent mutation is allowed. Merely proving a claimant-supplied profile hash is not sufficient.
 
 The public proof statement must bind:
 - chain ID;
-- genesis hash / chain identity;
+- chain trust-profile identity;
 - capability EIP-712 chain context;
 - the selected header/finality source profile.
 
-**Additional signature-replay requirement:** The genesis identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainGenesisHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public genesis hash alone does not prevent signature replay.
+**Additional signature-replay requirement:** The chain trust-profile identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainTrustProfileHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public genesis hash alone does not prevent signature replay.
 
 A verifier must reject a mismatch between the capability's authorized network, the configured chain identity, and the claim. If a deployment intentionally authorizes multiple networks, that must be an explicit multi-domain authorization rule, not an implicit acceptance of arbitrary `chainId` values.
 
-This is a schema revision: the proposed payload becomes seven words / 224 bytes if the genesis hash is inserted as a distinct field. The exact field order should be frozen only after the owner accepts this correction.
+This is a schema revision: the proposed payload becomes seven words / 224 bytes with the chainTrustProfileHash as its second field. The exact field order should be frozen only after the owner accepts this correction.
 
 ### CR-002 — Public context must not be hidden in an unconstrained witness
 
@@ -168,7 +186,7 @@ The recommended schema is now:
 | Order | Field | Type | Public in first predicate proof? |
 |---:|---|---|---|
 | 1 | `chainId` | `uint256` | Yes |
-| 2 | `chainGenesisHash` | `bytes32` | Yes |
+| 2 | `chainTrustProfileHash` | `bytes32` | Yes |
 | 3 | `blockNumber` | `uint64` | Yes |
 | 4 | `blockHash` | `bytes32` | Yes |
 | 5 | `asset` | `address` | Yes |
@@ -179,7 +197,7 @@ Canonical bytes: seven static ABI words, exactly 224 bytes:
 
 `abi.encode(uint256,bytes32,uint64,bytes32,address,address,uint256)`
 
-All original structural constraints remain, with `chainGenesisHash != bytes32(0)` added. This is a proposed correction, not yet an accepted schema. The schema ID/version and semantics hash must change relative to the six-field proposal.
+All original structural constraints remain, with `chainTrustProfileHash != bytes32(0)` added. This is a proposed correction, not yet an accepted schema. The schema ID/version and semantics hash must change relative to the six-field proposal.
 
 The block number/hash pair must be checked against the authenticated header. The chain ID/genesis hash pair must be checked against the configured chain trust profile. None of these fields is trusted merely because it appears in the payload.
 
@@ -230,7 +248,7 @@ Before accepting the schema/provenance design, build test fixtures for:
 3. Valid state proof for a different account — reject.
 4. Valid state proof for a different token — reject.
 5. Valid state proof at a different block — reject.
-6. Valid state proof on a different chain with reused chain ID — reject by genesis identity.
+6. Valid state proof on a different chain with reused chain ID — reject by chain trust-profile identity.
 7. Valid storage proof under wrong state root — reject.
 8. Valid storage proof under wrong storage root — reject.
 9. Correct slot proof with altered private claim balance — reject.
@@ -250,7 +268,7 @@ Before accepting the schema/provenance design, build test fixtures for:
 
 | Decision | Recommendation |
 |---|---|
-| Chain identity | Chain ID plus genesis hash, tied to trusted header source |
+| Chain identity | Chain ID plus versioned chain trust-profile hash, whose descriptor binds genesis, fork-discriminating checkpoint, consensus and finality rules |
 | Claim fields | Seven static words / 224 bytes |
 | First privacy boundary | Balance private; context public |
 | First token support | Non-proxy, reviewed conventional ERC-20 implementations only |
@@ -267,12 +285,12 @@ Before accepting the schema/provenance design, build test fixtures for:
 - EIP-1186 (Stagnant), account and storage proof interface: https://eips.ethereum.org/EIPS/eip-1186
 - Ethereum.org, Merkle Patricia Trie and state/storage trie structure: https://ethereum.org/developers/docs/data-structures-and-encoding/patricia-merkle-trie/
 - ERC-1967, proxy implementation/beacon/admin slots: https://eips.ethereum.org/EIPS/eip-1967
-- ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20
+- ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20\n- EIP-2124, fork identifier for chain compatibility (including same-genesis ETH/ETC and its stated multiway-fork limitation): https://eips.ethereum.org/EIPS/eip-2124
 
 These references describe interfaces and protocol structures; they do not certify a particular token's storage layout, a provider's proof, a finality service, or this proposed design.
 
 ## 9. Status
 
-This review changes the recommendation from the six-field draft to a seven-field, context-public claim and narrows the first provenance support profile. It does not accept the schema, define final constants, choose a proving system, or authorize contract implementation.
+This review changes the recommendation from the six-field draft to a seven-field, context-public claim with a versioned chain trust-profile identity, and narrows the first provenance support profile. It does not accept the schema, define final constants, choose a proving system, or authorize contract implementation.
 
 Next work: revise the claim proposal to seven fields, then independently review the exact machine-readable schema descriptor and proof/public-input partition before generating vectors.
