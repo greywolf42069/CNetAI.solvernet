@@ -1,5 +1,7 @@
 # Chain trust profile design 0001
 
+> **Audit status (2026-12-05):** The original eight-field descriptor and bootstrap list below are superseded where they conflict with [CHAIN-TRUST-PROFILE-AUDIT-0001.md](CHAIN-TRUST-PROFILE-AUDIT-0001.md). In particular, an Ethereum PoS profile must separately bind the beacon bootstrap checkpoint, consensus genesis parameters, fork schedule, verifier build, and execution anchor. Do not implement or freeze the original descriptor as written.
+
 - Status: Research proposal; not an accepted protocol specification
 - Date: 2026-12-05
 - Scope: Fork-aware network identity and authenticated execution-header/finality trust configuration
