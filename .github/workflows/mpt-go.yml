@@ -91,6 +91,7 @@ jobs:
         run: |
           go build -trimpath -o /tmp/mpt-go-smoke ./cmd/mpt-smoke
           stat -c 'runtime_binary_bytes=%s' /tmp/mpt-go-smoke
+          "$(go env GOPATH)/bin/govulncheck" -mode=binary /tmp/mpt-go-smoke | tee govulncheck-binary-report.txt
           go test -c -o /tmp/mpt-go.test .
           stat -c 'test_binary_bytes=%s' /tmp/mpt-go.test
           go version
@@ -104,4 +105,5 @@ jobs:
             prototypes/mpt-go/go.sum
             prototypes/mpt-go/license-report.csv
             prototypes/mpt-go/govulncheck-report.txt
+            prototypes/mpt-go/govulncheck-binary-report.txt
           if-no-files-found: error
