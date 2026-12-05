@@ -29,8 +29,8 @@ type fixture struct {
 	AccountProof []string `json:"accountProof"`
 	StorageProof []string `json:"storageProof"`
 	Derived struct {
+		AccountTrieKey string `json:"accountTrieKey"`
 		StorageRoot string `json:"storageRoot"`
-		CodeHash string `json:"-"`
 	} `json:"derived"`
 }
 
@@ -70,6 +70,14 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	if !ok {
 		t.Fatal("invalid expected balance")
 	}
+	accountKey, storageKey := DeriveSecureTrieKeys(
+		common.HexToAddress(f.Account),
+		common.BigToHash(new(big.Int).SetUint64(slot)),
+	)
+	if accountKey != common.HexToHash(f.Derived.AccountTrieKey) {
+		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
+	}
+	_ = storageKey
 	result, err := VerifyMappingBalance(
 		common.HexToHash(f.ExecutionHeader.StateRoot),
 		common.HexToAddress(f.Account),
