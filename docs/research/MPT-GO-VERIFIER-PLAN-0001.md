@@ -1,6 +1,6 @@
 # Go-first MPT verifier prototype plan 0001
 
-- Status: Selected architecture; implementation not yet started
+- Status: Initial Go adapter implemented; fixture tests, adversarial tests, race tests, and CI fuzz smoke pass. Not production-ready.
 - Date: 2026-12-05
 - Primary language: Go
 - Initial verifier candidate: go-ethereum v1.17.11 `trie.VerifyProof`, behind a strict SolverNet adapter
@@ -207,3 +207,27 @@ The following remain genuine SolverNet design work:
 - defining accepted disclosure, replay, expiry, revocation, and resource-consumption semantics.
 
 If Geth does not expose a needed property, first determine whether it belongs in a thin wrapper, a pre/postcondition, or a separate protocol layer. Do not fork the trie algorithm merely for stylistic ownership. A custom verifier is an exception requiring a written rationale, benchmark or integration evidence, independent vectors, differential tests, and explicit security review.
+
+
+## 11. Initial implementation evidence (2026-12-05)
+
+The first Go prototype now lives in `prototypes/mpt-go/`:
+- `proofdb.go`: bounded, immutable proof-node database implementing Geth's `ethdb.KeyValueReader`; duplicate rejection; Keccak-addressed lookup; consumed-node accounting; unused-node rejection; explicit canonical empty-trie exclusion compatibility.
+- `claim.go`: account-first verification, Geth RLP account decoding, Solidity mapping-slot derivation, storage-proof verification, positive-balance inclusion, and an explicit `StateExclusionOnly` result for absence.
+- `proofdb_test.go`, `proofdb_adversarial_test.go`, `claim_test.go`: inclusion, non-empty exclusion, empty-root exclusion, malformed node, duplicate/unused nodes, bounds, zero-claim rejection, and both end-to-end synthetic fixtures.
+- `proofdb_fuzz_test.go`: fuzzes the Geth-backed proof boundary for panic resistance.
+- `.github/workflows/mpt-go.yml`: Go 1.25.0 hosted CI, race-enabled tests, 5-second fuzz smoke, dependency graph capture, module lock generation, and binary/package measurements.
+
+Verified hosted run:
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47576617410
+- Source commit: `bcffddcadec9a2529d41acd0356d8dea1016e631`
+- Runner: Ubuntu 24.04.5, Go 1.25.0, linux/amd64, CGO_ENABLED=1.
+- Unit tests: pass under `go test -race -count=1 ./...`.
+- Fuzz smoke: pass; 273,283 executions in approximately 6 seconds, 3 newly interesting inputs (6 total corpus entries).
+- Build: pass; smoke executable 6,902,824 bytes; root test binary 8,541,144 bytes.
+- Dependency evidence: 221 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements in the tidied module file, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; this count is not a claim that every listed module is compiled into the smoke executable.
+- `go.mod` and `go.sum` are committed and pin Geth v1.17.11 plus the resolved dependency checksums.
+
+The end-to-end run found and corrected a fixture bug: the original account-trie key had accidentally been computed from the token address. The correct secure account key is `keccak256(account[20])`; the Solidity mapping preimage still uses the ABI-padded account word. Both synthetic account proof nodes and state roots were regenerated, and both corrected fixtures pass the Go pipeline. The correction is documented in `test/fixtures/mpt/README.md`.
+
+Current prototype bounds are deliberately provisional: 256 nodes, 64 KiB per node, 1 MiB aggregate proof bytes. They are not production limits. The adapter returns authenticated code hash and storage root; binding them to an approved token/layout registry and authenticated ChainTrustProfile remains outside this prototype. No production header/finality verification, real-chain fixture, ZK privacy proof, operator privacy guarantee, independent Alloy differential run, license inventory, or vulnerability scan has been completed. Fixture JSON parsing in the current test harness is not yet a strict production request parser, and the JSON Schema has not yet been run through a validator.
