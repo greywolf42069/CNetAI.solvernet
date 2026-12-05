@@ -83,6 +83,9 @@ jobs:
         run: |
           set -euo pipefail
           npm install --prefix test/reference --ignore-scripts --no-audit --no-fund --package-lock=true 2>&1 | tee toolchain-evidence/ethers-install.log
+          echo "LOCKFILE_BEGIN"
+          cat test/reference/package-lock.json
+          echo "LOCKFILE_END"
           node test/reference/capability-digest-reference.mjs 2>&1 | tee toolchain-evidence/ethers-reference.log
           cp test/reference/package-lock.json toolchain-evidence/ethers-package-lock.json
           npm ls --prefix test/reference --all --json > toolchain-evidence/ethers-dependency-tree.json
