@@ -6,13 +6,14 @@ The goal is not to build another generic blockchain. The goal is to make cryptog
 
 ## Current status
 
-This repository is a clean, private development repository. It does not yet contain a source-code migration from [CNetAI.heavy](https://github.com/greywolf42069/CNetAI.heavy).
+This is a **public development repository**. It is developed independently from [CNetAI.heavy](https://github.com/greywolf42069/CNetAI.heavy); no source-code migration from that private repository has been performed.
 
-- Product direction: proposed and under architecture review.
-- Cryptographic primitives: candidates identified; standards and implementation review pending.
-- EVM interface: not implemented.
-- Flagship proof of concept: private collateral verification, not implemented.
-- Security review: not started.
+- Product direction and threat model: under active architecture review.
+- Cryptographic primitives: standards and library research committed; suite/backend selections remain open.
+- EVM primitive: candidate Huff `CapabilityDigest` implemented and verified in hosted Linux CI; not an authorization contract and not independently security-reviewed.
+- Flagship proof of concept: Private Collateral Verification remains unimplemented. Claim schema, adversarial review, chain-trust profile, and MPT prototype specifications are research artifacts only.
+- MPT research: provisional Alloy Rust verifier candidate, Geth Go differential oracle, and first synthetic single-leaf fixture committed; neither implementation has yet been run against the fixture.
+- Security review: no independent project-wide security audit completed.
 
 Nothing in this repository should be interpreted as production-ready cryptography.
 
@@ -78,7 +79,7 @@ The proof of concept must explicitly test:
 
 ## Repository map
 
-The initial structure will grow only as implementation needs become clear.
+The repository structure grows with reviewed implementation needs.
 
 - `docs/STATUS.md` — verified project state and current gates
 - `docs/decisions/` — architecture decision records
@@ -86,6 +87,7 @@ The initial structure will grow only as implementation needs become clear.
 - `docs/security/` — threat model and security requirements
 - `docs/engineering/` — implementation and documentation standards
 - `docs/contracts/` — per-contract design journals
+- `test/fixtures/mpt/` — versioned, provenance-labeled MPT test fixtures (synthetic fixtures are not production header evidence)
 
 ## Licensing
 
