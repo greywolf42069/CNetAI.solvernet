@@ -282,3 +282,16 @@ Consequences:
 The corpus now contains a separate synthetic empty-storage-trie exclusion fixture. It is labeled state-exclusion-only and has no expected balance. A verified absence must not be silently converted into a zero collateral balance until the higher-level claim semantics explicitly authorize that interpretation.
 
 This finding demonstrates why the independent oracle is not treated as an unquestionable truth source: it can itself have edge-case gaps.
+
+
+## 13. Public advisory and dependency-scope check
+
+A bounded public advisory search was performed on 2026-12-05.
+
+- Alloy's repository security page showed zero published security items in the reviewed page snapshot. This is not proof that the crate has no vulnerabilities, private reports, or issues outside GitHub's advisory database.
+- Geth's repository advisory page listed published advisories involving ECIES/RLPx peer-key handling and malicious P2P-message denial of service. The reviewed affected ranges were older than the v1.17.11 oracle pin; examples include ECIES fixed in v1.16.9 and P2P message issues fixed in v1.16.8 or earlier.
+- No reviewed public advisory specifically identified trie.VerifyProof or MPT proof parsing as the affected component. The open empty-trie exclusion PR #36322 is a correctness gap, not a published security advisory.
+- The Geth module's v1.17.11 go.mod has a broad dependency graph and the repository/package licensing metadata includes GPL/LGPL. This reinforces the decision to isolate Geth as a test-only oracle and not link it into SolverNet's production/runtime code.
+- Alloy's crate has a focused dependency set in its own Cargo.toml, but its release lockfile includes a much larger dev/test graph. Our prototype must use only the crate's runtime dependency graph and record the resolved Cargo.lock, not inherit upstream dev dependencies.
+
+This was a bounded source review, not a full OSV/GHSA/CVE audit. Before pinning, rerun advisory checks for the exact resolved dependency graph and archive the results with the lockfile. A zero-result search must never be represented as a guarantee of safety.
