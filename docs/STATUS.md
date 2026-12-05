@@ -26,7 +26,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | ERC-8525 standards review | Specification review and first-pass reference-code review committed; full audit not performed | Complete state-machine/backend audit, adversarial tests, authorizer trust review, key-share robustness, and conformance boundaries |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
 | Threshold model | Not started | Explicit corruption threshold and liveness assumptions |
-| EVM interface | Candidate CapabilityDigest compiled; 19/19 base tests, 1/1 verifying-contract domain test, and 18/18 ethers 6.17.0 reference assertions pass; manual runtime disassembly completed | Obtain independent source/bytecode review, benchmark runtime gas, then decide stateful replay/authorization interfaces |
+| EVM interface | Candidate CapabilityDigest compiled; 19/19 base tests, 1/1 verifying-contract domain test, and 18/18 ethers 6.17.0 reference assertions pass under baseline and relaxed-jump builds; runtime reduced 372→365 bytes; manual disassembly completed | Obtain independent source/bytecode review, benchmark runtime gas, then decide stateful replay/authorization interfaces |
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented | End-to-end adversarial acceptance tests pass |
