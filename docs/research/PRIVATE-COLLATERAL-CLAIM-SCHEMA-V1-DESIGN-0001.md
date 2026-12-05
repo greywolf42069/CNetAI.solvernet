@@ -145,13 +145,13 @@ The public statement should bind at least:
 - the `dataCommitment`;
 - the `applicationDomain`;
 - the `operationHash`;
-- the public chain ID, genesis hash, block number, and block hash;
+- the public chain ID, chain trust-profile hash, block number, and block hash;
 - the public asset and account;
 - the public `minimumBalance` threshold;
 - the relevant capability digest or an unambiguous capability identifier;
 - the proof-system/profile identifier once one is selected.
 
-The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor. The first proof's public inputs include chain ID, genesis hash, block number/hash, asset, account, threshold, schema hash, data commitment, application/operation context, capability identifier, policy commitment/reference, and proof-profile identifier. The proof constrains every public context field to the corresponding committed claim field and authorized capability context. Only balance and the blinding factor are private in this initial profile.
+The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor. The first proof's public inputs include chain ID, chain trust-profile hash, block number/hash, asset, account, threshold, schema hash, data commitment, application/operation context, capability identifier, policy commitment/reference, and proof-profile identifier. The proof constrains every public context field to the corresponding committed claim field and authorized capability context. Only balance and the blinding factor are private in this initial profile.
 
 The proof relation must establish all of the following, not merely compare two private integers:
 
@@ -188,7 +188,7 @@ Actual ERC-20 balance verification needs a separate authenticated state-evidence
 - exceptional or nonstandard token behavior;
 - the binding between the proven storage value and this private claim.
 
-A block hash or genesis hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
+A block hash or chain trust-profile hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
 
 ### 7.1 ERC-20 storage-layout restriction
 
