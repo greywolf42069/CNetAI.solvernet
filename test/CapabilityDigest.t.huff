@@ -310,3 +310,24 @@
 #[expect_return(0xa764c8330701905749311c4af9a06633b31db7912dbeea2c9e75691cda8e1bc8)]
 #define test NONCE_MUTATION_CHANGES_DIGEST() = { MAIN() }
 
+
+/*
+ * Full-width boundary vector: maximum canonical addresses, bytes32 values,
+ * uint48 validity boundaries, and uint256 nonce. The interval is a single
+ * inclusive point at the largest representable uint48 timestamp.
+ */
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x000000000000000000000000ffffffffffffffffffffffffffffffffffffffff,
+    0x000000000000000000000000ffffffffffffffffffffffffffffffffffffffff,
+    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,
+    0x0000000000000000000000000000000000000000000000000000ffffffffffff,
+    0x0000000000000000000000000000000000000000000000000000ffffffffffff,
+    0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+)]
+#[chain_id(1)]
+#[expect_return(0xcdd0f3d4ac4c4e86315323ec862ab1e2dd04c48ab9f58290d1f8a2076de7a150)]
+#define test MAXIMUM_CANONICAL_FIELD_WIDTHS_MATCH_REFERENCE() = { MAIN() }
