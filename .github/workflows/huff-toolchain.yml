@@ -46,10 +46,21 @@ jobs:
             hnc --help
           } 2>&1 | tee toolchain-evidence/bootstrap.log
 
-      - name: Preserve bootstrap evidence
+      - name: Compile CapabilityDigest for the explicit Cancun baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p toolchain-evidence artifacts
+          hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --artifacts --output-directory artifacts 2>&1 | tee toolchain-evidence/capability-digest-compile.log
+          test -s artifacts/contracts/huff/CapabilityDigest.huff.json
+          sha256sum artifacts/contracts/huff/CapabilityDigest.huff.json | tee toolchain-evidence/capability-digest-artifact.sha256
+
+      - name: Preserve compiler and build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: huff-neo-1.7.1-bootstrap
-          path: toolchain-evidence/
+          name: huff-neo-1.7.1-capability-digest-cancun
+          path: |
+            toolchain-evidence/
+            artifacts/
           if-no-files-found: warn
