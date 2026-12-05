@@ -14,7 +14,6 @@ var (
 	ErrAccountProof = errors.New("account proof verification failed")
 	ErrAccountRLP   = errors.New("authenticated account value is invalid")
 	ErrCodeHashMismatch = errors.New("authenticated token code hash mismatch")
-	ErrCodeHashMismatch = errors.New("authenticated token code hash mismatch")
 	ErrStorageValue = errors.New("authenticated storage value mismatch")
 	ErrClaimMode    = errors.New("unsupported claim mode")
 )
