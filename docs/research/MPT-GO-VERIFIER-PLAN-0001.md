@@ -1,6 +1,6 @@
 # Go-first MPT verifier prototype plan 0001
 
-- Status: Selected prototype direction; implementation not yet started
+- Status: Selected architecture; implementation not yet started
 - Date: 2026-12-05
 - Primary language: Go
 - Initial verifier candidate: go-ethereum v1.17.11 `trie.VerifyProof`, behind a strict SolverNet adapter
@@ -11,18 +11,21 @@
 
 Use Go for the MPT prototype. Do not introduce Rust solely to verify Ethereum Merkle-Patricia proofs.
 
-The immediate goal is a small, auditable verifier that:
-- accepts only bounded, canonical fixture inputs;
-- verifies account inclusion against a supplied state root;
-- extracts the authenticated storage root from the account value;
-- verifies storage inclusion or exclusion against that authenticated root;
-- distinguishes absence from a zero balance;
-- rejects malformed, duplicated, conflicting, missing, and unused proof nodes;
-- is easy to fuzz and run in hosted CI.
+**Reuse established machinery; innovate at the protocol boundary.** SolverNet should not write a new RLP parser, Keccak implementation, hex-prefix decoder, Patricia node walker, or trie proof engine when a mature Ethereum implementation already provides those primitives. The initial implementation should call the pinned Geth proof verifier and use its canonical Ethereum types/codecs wherever practical.
 
-Go is a reasonable fit because Ethereum's reference client and the current candidate verifier are Go. The implementation can use the exact Geth proof logic while keeping SolverNet-specific input policy in a narrow adapter. This avoids creating a second custom MPT parser before we have evidence that one is necessary.
+SolverNet-owned code should be deliberately narrow and bespoke:
+- typed claim and verification-result models;
+- strict fixture/request parsing and resource bounds;
+- derivation and domain-binding of account/storage keys;
+- proof-node admission policy (duplicates, conflicts, and exact consumption);
+- authenticated account-first then storage verification orchestration;
+- the exact empty-root compatibility case required by the pinned Geth version;
+- capability, application-domain, chain-trust-profile, and disclosure-policy binding;
+- stable error taxonomy, audit evidence, fuzz harnesses, and privacy boundaries.
 
-This decision is about language and prototype shape, not a claim that Geth's package is small, dependency-light, or automatically production-safe.
+The first milestone accepts bounded canonical fixture inputs, verifies account inclusion against a supplied state root, extracts the authenticated storage root, verifies storage inclusion or exclusion against that root, and distinguishes absence from zero balance.
+
+We are borrowing Geth's established implementation, not asserting that every line has been independently audited for SolverNet's use. Pin the exact release, review the narrow call path and relevant security history, test the adapter adversarially, and measure the actual imported dependency closure. Geth's maturity reduces the amount of novel cryptographic code we own; it does not remove integration risk.
 
 ## 2. Exact upstream implementation reviewed
 
@@ -59,7 +62,7 @@ This adapter behavior is protocol logic and must have direct tests. Revisit it i
 
 ## 4. Strict proof database adapter
 
-Build a small in-memory proof database implementing `ethdb.KeyValueReader`.
+Build the smallest possible SolverNet-owned in-memory adapter implementing Geth's `ethdb.KeyValueReader`. Do not copy or fork Geth's trie algorithm.
 
 Before verification:
 1. Parse and bound the raw fixture node vector.
@@ -180,3 +183,27 @@ The Go prototype milestone is complete only when:
 - hosted CI passes against the exact commit.
 
 No real-chain authenticity, consensus/finality verification, production readiness, or privacy guarantee is implied by this milestone.
+
+
+## 10. Bespoke boundary and reuse policy
+
+The design rule is **bespoke policy, borrowed cryptographic machinery**.
+
+Do not implement these from scratch for the initial verifier:
+- Keccak-256;
+- RLP decoding/encoding;
+- compact hex-prefix path decoding;
+- MPT node traversal and child-reference rules;
+- generic trie proof inclusion/exclusion logic.
+
+Use the pinned Geth implementation and its established packages. SolverNet's custom code is limited to orchestration, policy, domain binding, strict input admission, result typing, resource limits, and tests around the integration.
+
+The following remain genuine SolverNet design work:
+- binding a claim to the capability digest and expected application domain;
+- binding the state root to a separately authenticated ChainTrustProfile;
+- proving account inclusion before trusting its storage root;
+- defining exactly when storage absence can be interpreted as a zero value for a reviewed token layout;
+- ensuring private balance and proof witnesses do not leak to the operator;
+- defining accepted disclosure, replay, expiry, revocation, and resource-consumption semantics.
+
+If Geth does not expose a needed property, first determine whether it belongs in a thin wrapper, a pre/postcondition, or a separate protocol layer. Do not fork the trie algorithm merely for stylistic ownership. A custom verifier is an exception requiring a written rationale, benchmark or integration evidence, independent vectors, differential tests, and explicit security review.
