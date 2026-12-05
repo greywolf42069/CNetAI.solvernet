@@ -1,0 +1,52 @@
+name: MPT Go adapter
+
+on:
+  push:
+    paths:
+      - "prototypes/mpt-go/**"
+      - ".github/workflows/mpt-go.yml"
+      - "test/fixtures/mpt/**"
+  pull_request:
+    paths:
+      - "prototypes/mpt-go/**"
+      - ".github/workflows/mpt-go.yml"
+      - "test/fixtures/mpt/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: prototypes/mpt-go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache: true
+          cache-dependency-path: prototypes/mpt-go/go.mod
+      - name: Resolve and record module graph
+        run: |
+          go mod tidy
+          go list -deps -json ./... > dependency-graph.json
+          go list -m all
+      - name: Test adapter
+        run: go test -race -count=1 ./...
+      - name: Build and measure
+        run: |
+          go test -c -o /tmp/mpt-go.test ./...
+          stat -c 'test_binary_bytes=%s' /tmp/mpt-go.test
+          go version
+          go env GOOS GOARCH CGO_ENABLED
+      - name: Upload dependency evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpt-go-dependency-evidence
+          path: |
+            prototypes/mpt-go/dependency-graph.json
+            prototypes/mpt-go/go.sum
+          if-no-files-found: error
