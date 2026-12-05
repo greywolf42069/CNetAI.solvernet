@@ -245,6 +245,30 @@ A public boolean result leaks at least one bit per query. Repeated adaptive thre
 
 Do not claim that the balance itself is private if the result and repeated queries reveal it to arbitrary precision.
 
+
+### CR-008 — Off-chain state-proof verification can destroy the promised balance privacy
+
+**Severity:** Critical architecture risk
+
+The current architecture describes the balance as private while separately requiring state provenance. Those statements are compatible only if the party checking state provenance does not receive the raw balance or a directly revealing storage proof.
+
+A conventional off-chain MPT verifier that receives the account proof, storage proof, and decoded storage value learns the balance. If the verifier is the service operator, the design is not operator-private even if the user also submits a ZK predicate proof. Encrypting the balance commitment does not change what the provenance verifier learns.
+
+**Required architecture decision:** If the balance must remain hidden from the verifier/operator, the state-provenance relation must itself be proved inside the privacy-preserving proof, or be executed under a separately specified trust model such as a TEE or threshold-verification system. A TEE/threshold design changes the trust assumptions and must not be described as trustless ZK.
+
+For a ZK state-provenance relation, the public inputs should include the authenticated execution state root (or a binding to the finalized header), chain trust-profile hash, token address, account address, mapping-layout profile, and relevant capability/policy context. The private witness may include:
+- the raw balance;
+- account-trie and storage-trie proof nodes;
+- the authenticated account encoding and storage value encoding;
+- the storage root and derived mapping slot where these are not public;
+- the commitment blinding factor.
+
+The relation must verify the account path and storage path, parse the RLP account/storage values canonically, and prove equality between the authenticated storage value and the private balance used by the predicate. The proof nodes should remain private witnesses by default; publishing them may expose trie-node contents beyond the target balance.
+
+This is materially more expensive than proving a simple integer comparison. Ethereum's execution proof path uses Keccak-based trie keys, RLP node encodings, and nested state/storage tries. The actual proving backend must be benchmarked on the complete relation, not just a Keccak gadget or comparison circuit. A proof that only checks the balance commitment and threshold is not state provenance.
+
+**Staged test boundary:** First build an ordinary, independently tested MPT account/storage proof verifier using trusted header fixtures. This validates the source relation and fixtures but explicitly reveals the balance to that local test verifier. Then implement a ZK/other privacy-preserving wrapper around the same verified relation. Do not call the first stage private collateral verification.
+
 ## 6. Required adversarial test plan
 
 Before accepting the schema/provenance design, build test fixtures for:
