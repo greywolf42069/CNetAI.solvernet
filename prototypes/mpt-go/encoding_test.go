@@ -40,3 +40,30 @@ func TestParseCanonicalUint(t *testing.T) {
 		}
 	}
 }
+
+func FuzzDecodeHexBytesNoPanic(f *testing.F) {
+	f.Add("0x00ff", int16(2))
+	f.Add("0X", int16(-1))
+	f.Add("0x", int16(0))
+	f.Fuzz(func(t *testing.T, value string, maxBytes int16) {
+		if maxBytes < -1 {
+			maxBytes = -1
+		}
+		if maxBytes > MaxNodeBytes {
+			maxBytes = MaxNodeBytes
+		}
+		_, _ = DecodeHexBytes(value, int(maxBytes))
+	})
+}
+
+func FuzzParseCanonicalUintNoPanic(f *testing.F) {
+	f.Add("42", uint16(256))
+	f.Add("0", uint16(0))
+	f.Add("0001", uint16(8))
+	f.Fuzz(func(t *testing.T, value string, maxBits uint16) {
+		if maxBits > 256 {
+			maxBits = 256
+		}
+		_, _ = ParseCanonicalUint(value, uint(maxBits))
+	})
+}
