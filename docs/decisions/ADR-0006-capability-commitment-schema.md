@@ -12,9 +12,9 @@ This digest is a commitment format. It is not an authorization decision and does
 
 ## Decision
 
-The first candidate schema is:
+The first candidate schema was revised before acceptance to include explicit application namespace separation. The current candidate schema is:
 
-`Capability(address issuer,address subject,bytes32 operationHash,bytes32 dataCommitment,bytes32 policyCommitment,uint48 validAfter,uint48 expiry,uint256 nonce)`
+`Capability(address issuer,address subject,bytes32 applicationDomain,bytes32 operationHash,bytes32 dataCommitment,bytes32 policyCommitment,uint48 validAfter,uint48 expiry,uint256 nonce)`
 
 EIP-712 domain:
 
@@ -28,7 +28,9 @@ EIP-712 domain:
 
 The function accepts the eight struct fields as standard ABI words. The candidate contract requires an exact calldata length, rejects non-canonical high bits in address and uint48 words, and rejects `validAfter > expiry`. It returns the EIP-712 digest and stores no state.
 
-The operation and policy fields are commitments, not free-form strings. Their canonical preimage formats must be specified by the subsystem that creates them; this contract does not interpret them.
+`applicationDomain` is a stable, opaque 32-byte namespace commitment for the consuming application. An integration must define one canonical derivation for its application identity and require the expected value when verifying a capability. The hash contract does not derive or authenticate this field.
+
+The operation, data, and policy fields are commitments, not free-form strings. Their canonical preimage formats must be specified by the subsystem that creates them; this contract does not interpret them.
 
 ## Why this boundary
 
@@ -40,7 +42,7 @@ A stateless digest primitive gives downstream components a shared commitment wit
 - output disclosure policy;
 - proof verification or result acceptance.
 
-Including chain ID and verifying-contract address in the EIP-712 domain prevents a digest from being transparently reused across chains or contract instances, assuming callers verify the intended domain.
+Including chain ID and verifying-contract address in the EIP-712 domain prevents a digest from being transparently reused across chains or contract instances, assuming callers verify the intended domain. Including `applicationDomain` in the capability struct separates applications that share one verifier contract, assuming each consumer checks its expected application namespace.
 
 ## Explicit non-claims
 
@@ -49,6 +51,7 @@ This contract does not:
 - prove that `issuer` controls a particular key;
 - consume `nonce` or prevent replay;
 - prove that `subject` performed or was restricted to an operation;
+- authenticate the supplied `applicationDomain` or prove that it names the intended application; the consumer must compare it with an expected namespace;
 - make `operationHash`, `dataCommitment`, or `policyCommitment` meaningful without separately specified preimages;
 - prevent off-chain evaluation or output leakage;
 - implement revocation, delegation, expiry enforcement, or result acceptance.
@@ -62,7 +65,7 @@ The following constants were computed with Ethereum Keccak-256 (legacy Keccak pa
 - Domain type hash: `0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f`
 - Name hash: `0xbe8e4237e24ddf8face505f3d7bcdc7b6ffa49b74b3953091bff12c3457fdcd0`
 - Version hash: `0xc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc6`
-- Capability type hash: `0xb06b6a7cc5283c0415b6ecabaa10485d7dd0e4e231ff07a20cb690014789aa25`
+- Capability type hash: `0xfc680be5131b6ab0d3bbad3504785a017a442d8707eb2173ae7b010e6f8a24d1`
 
 These values require independent cross-checking in the executable test suite before any release.
 
@@ -86,6 +89,7 @@ These values require independent cross-checking in the executable test suite bef
 Revisit the schema before downstream signature or state-machine work if:
 - capability delegation requires an explicit parent identifier or delegation depth;
 - the operation model needs a structured function identifier rather than a commitment;
+- application namespace identity requires a typed address or structured app descriptor rather than the opaque bytes32 commitment;
 - a time representation other than uint48 is required;
 - a multi-chain capability intentionally needs a different domain model;
 - the project chooses a different typed-data signing convention.
