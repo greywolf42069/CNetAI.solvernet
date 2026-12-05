@@ -49,6 +49,29 @@ jobs:
             git commit -m "build(mpt): pin resolved Go dependencies"
             git push origin HEAD:main
           fi
+      - name: Validate fixture JSON Schema
+        run: |
+          python -m pip install --disable-pip-version-check jsonschema==4.23.0
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+
+          base = Path("../../test/fixtures/mpt")
+          schema = json.loads((base / "fixture.schema.json").read_text())
+          Draft202012Validator.check_schema(schema)
+          validator = Draft202012Validator(schema)
+          fixtures = [
+              "synthetic-single-leaf-token-balance-42-v1.json",
+              "synthetic-empty-storage-trie-exclusion-v1.json",
+          ]
+          for name in fixtures:
+              document = json.loads((base / name).read_text())
+              errors = sorted(validator.iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))
+              if errors:
+                  raise SystemExit(f"{name}: {errors[0].message} at {list(errors[0].absolute_path)}")
+              print(f"schema_valid={name}")
+          PY
       - name: Test adapter
         run: go test -race -count=1 ./...
       - name: Fuzz proof adapter
