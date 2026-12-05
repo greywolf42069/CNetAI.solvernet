@@ -77,6 +77,14 @@ jobs:
         run: go test -race -count=1 ./...
       - name: Vet adapter
         run: go vet ./...
+      - name: Inventory dependency licenses
+        run: |
+          go install github.com/google/go-licenses/v2@v2.0.1
+          "$(go env GOPATH)/bin/go-licenses" report ./... > license-report.csv
+      - name: Scan reachable Go vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" ./...
       - name: Fuzz proof adapter
         run: go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=5s .
       - name: Build and measure
@@ -94,4 +102,5 @@ jobs:
           path: |
             prototypes/mpt-go/dependency-graph.json
             prototypes/mpt-go/go.sum
+            prototypes/mpt-go/license-report.csv
           if-no-files-found: error
