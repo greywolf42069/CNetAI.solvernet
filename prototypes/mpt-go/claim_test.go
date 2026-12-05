@@ -1,6 +1,7 @@
 package mpt
 
 import (
+	"errors"
 			"math/big"
 	"os"
 			"testing"
@@ -176,5 +177,21 @@ func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
 	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, nil, nil, new(big.Int))
 	if err != ErrClaimMode {
 		t.Fatalf("error = %v, want ErrClaimMode", err)
+	}
+}
+
+func TestRejectCombinedClaimProofBounds(t *testing.T) {
+	accountProof := make([][]byte, MaxProofNodes+1)
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, accountProof, nil, nil)
+	if !errors.Is(err, ErrBounds) {
+		t.Fatalf("error = %v, want ErrBounds", err)
+	}
+}
+
+func TestRejectExpectedBalanceAboveUint256(t *testing.T) {
+	tooLarge := new(big.Int).Lsh(big.NewInt(1), 256)
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, nil, nil, tooLarge)
+	if !errors.Is(err, ErrBounds) {
+		t.Fatalf("error = %v, want ErrBounds", err)
 	}
 }
