@@ -4,7 +4,7 @@
 - Date: 2026-12-05
 - Scope: First narrow payload schema for Private Collateral Verification
 - Depends on: `CAPABILITY-PREIMAGE-DESIGN-REVIEW-0001.md`
-- Implementation status: Not implemented; no vectors or proofs claimed
+- Implementation status: One synthetic 224-byte canonical payload vector is committed and independently cross-checked in JavaScript and Go; schema identity, data/policy commitment openings, and proofs remain unimplemented
 
 ## 1. Decision in brief
 
@@ -307,3 +307,31 @@ This proposal does not provide:
 - output-query privacy or protection against adaptive inference.
 
 The only concrete output at this stage is a proposed canonical seven-field data model and encoding profile. All cryptographic constants, vectors, code, tests, gas measurements, and security claims remain pending.
+
+
+## 12. First canonical-byte vector (synthetic; not a chain claim)
+
+The first machine-readable encoding vector is committed at:
+
+`test/fixtures/collateral/collateral-balance-claim-v1.json`
+
+It uses the seven fields in §1 with synthetic values:
+- chainId: `1`
+- chainTrustProfileHash: `0x1111…1111`
+- blockNumber: `20000000`
+- blockHash: `0x2222…2222`
+- asset: `0x3333333333333333333333333333333333333333`
+- account: `0x4444444444444444444444444444444444444444`
+- balance: `123456789`
+
+<text></text>
+The exact 224-byte payload is pinned in the JSON fixture. Its Ethereum Keccak-256 is:
+
+`0x90bfff144041626d2b6831cea229f881b765f6bd1086aebed4d91b13a49658b3`
+
+Independent implementation checks:
+- JavaScript ethers 6.17.0 `AbiCoder` encoder.
+- A separate fixed-word JavaScript encoder with explicit uint-width and address-padding checks.
+- Go-ethereum v1.17.11 `accounts/abi` encoder and `crypto.Keccak256Hash`, in `prototypes/mpt-go/collateral_claim_encoding_test.go`.
+
+The JavaScript and Go checks consume or compare against the same pinned vector. The vector proves byte-level agreement for this one synthetic example only. It does not freeze the schema descriptor/type hash, prove the semantic schema is final, generate a blinded data commitment, validate an opening, authenticate a block, or prove collateral provenance. No production or real-chain data is present.
