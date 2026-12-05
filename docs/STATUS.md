@@ -37,7 +37,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 - Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected Huff Neo (hnc) 1.7.1 by ADR-0005, pinned to release commit 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a. This supersedes ADR-0004's legacy TypeScript huffc choice. The upstream release workflow includes an Apple Silicon binary target; local installation, artifact verification, tests, and bytecode comparison remain unverified.
 
-- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision. `contracts/huff/CapabilityDigest.huff` is the first candidate source; it is not compiled, tested, bytecode-reviewed, or accepted for production.
+- Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision. `contracts/huff/CapabilityDigest.huff` is a candidate primitive that compiles with the pinned compiler, passes 19 base tests plus a separate verifying-contract domain test, and has a manual runtime disassembly. It is not a production authorization contract or security-reviewed release.
 
 - `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. Not final until cross-language vectors pass.
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
@@ -54,7 +54,6 @@ These are architecture decisions and research requirements, not implementation e
 
 1. Cross-check the EIP-712 type hashes and fixed digests against an independent maintained Ethereum library or wallet implementation.
 2. Obtain an independent source and bytecode review of CapabilityDigest; review stack/memory assumptions and compiler output.
-3. Cross-check the type hashes and fixed digests against an independent maintained Ethereum library or wallet implementation.
 4. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
 5. Accept or revise ADR-0006 before designing signature verification, nonce consumption, delegation, or revocation state.
 6. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
