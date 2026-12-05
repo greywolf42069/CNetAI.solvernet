@@ -1,0 +1,276 @@
+# Private collateral claim schema v1 — design proposal
+
+- Status: Research design; not an accepted protocol specification
+- Date: 2026-12-05
+- Scope: First narrow payload schema for Private Collateral Verification
+- Depends on: `CAPABILITY-PREIMAGE-DESIGN-REVIEW-0001.md`
+- Implementation status: Not implemented; no vectors or proofs claimed
+
+## 1. Decision in brief
+
+The first payload profile should be a single ERC-20 balance claim at one identified Ethereum block:
+
+`CollateralBalanceClaimV1`
+
+It contains exactly six fields:
+
+| Order | Field | Solidity ABI type | Meaning |
+|---:|---|---|---|
+| 1 | `chainId` | `uint256` | EVM chain identifier claimed by the data provider |
+| 2 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
+| 3 | `blockHash` | `bytes32` | Claimed block hash; disambiguates the height across forks |
+| 4 | `asset` | `address` | ERC-20 contract address |
+| 5 | `account` | `address` | Account whose balance is claimed |
+| 6 | `balance` | `uint256` | Raw ERC-20 balance in the token's smallest unit |
+
+Canonical payload bytes are exactly:
+
+`abi.encode(uint256,uint64,bytes32,address,address,uint256)`
+
+in the field order above: six 32-byte ABI words, exactly 192 bytes. No selector, dynamic offsets, trailing bytes, strings, decimals, symbols, token metadata, floating-point values, or optional fields are present.
+
+This is a **claim schema**, not a state-proof schema. It is sufficient to develop commitment, opening, and private range-predicate machinery without pretending that the source of the claim is already authenticated.
+
+## 2. Why this is the right first slice
+
+The model is intentionally small but not toy-shaped:
+
+- It represents a recognizable financial fact: one account's raw token balance at one block.
+- It avoids decimal/display ambiguity by using the token's raw integer units.
+- It binds the claim to a chain and a specific block identity.
+- It supports a simple private predicate such as `balance >= minimumBalance`.
+- It is small enough to encode identically in independent implementations and constrain in a first proof circuit.
+- It does not prematurely choose a generalized portfolio language, arbitrary asset list, JSON normalizer, CBOR profile, or proof backend.
+
+The first implementation should not add arrays, multiple assets, native ETH, LP positions, debt, prices, collateral haircuts, or valuation conversions. Each would introduce new semantics and attack surface. Those can be separate schema versions after this profile has independent vectors and a measured proof path.
+
+## 3. Canonical encoding rules
+
+### 3.1 ABI word rules
+
+Use standard Solidity ABI static encoding, equivalent to `abi.encode`, never `abi.encodePacked`.
+
+- `uint256`: unsigned integer in the range 0 through 2^256−1, represented as one 32-byte big-endian ABI word.
+- `uint64`: unsigned integer in the range 0 through 2^64−1, represented as one 32-byte ABI word with the upper 192 bits zero.
+- `bytes32`: exactly 32 bytes, unchanged.
+- `address`: exactly 20 bytes, represented as one 32-byte ABI word with the upper 96 bits zero.
+- Fields appear in the order in the table in §1.
+- The encoded payload length MUST equal 192 bytes.
+- Decoders MUST reject any other length and MUST reject nonzero high bits in either address word or the uint64 word.
+- No decoder may silently truncate, normalize, reorder, or ignore bytes.
+
+The payload is not Solidity function calldata. It has no four-byte selector.
+
+### 3.2 Semantic constraints
+
+A structurally valid encoding additionally requires:
+
+1. `chainId != 0`.
+2. `blockNumber` is within uint64 by construction.
+3. `blockHash != bytes32(0)`.
+4. `asset != address(0)`.
+5. `account != address(0)`.
+6. `balance` is any uint256 value, including zero and the maximum value.
+
+These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value.
+
+No assumption is made about token decimals. A threshold MUST be expressed in the same raw unit as `balance`. Any conversion to human display units is outside the consensus payload and must not affect the predicate.
+
+### 3.3 No implicit normalization
+
+- Addresses are byte values, not case-sensitive strings.
+- No ENS resolution or symbol/name lookup is part of the payload.
+- No decimal scaling is applied.
+- No Unicode or locale behavior exists in this schema.
+- No absent/null distinction exists because all six fields are mandatory.
+- Unknown fields are impossible in the fixed-width profile and MUST NOT be appended as extensions.
+- Any semantic or encoding change requires a new schema version and a distinct schema identity.
+
+## 4. Schema identity
+
+The schema identity must bind both meaning and encoding. It must not be merely the human-readable string `CollateralBalanceClaimV1`.
+
+The proposed descriptor is:
+
+`CollateralSchema(bytes32 schemaId,uint32 schemaVersion,bytes32 serializationProfileHash,bytes32 semanticsHash)`
+
+where:
+
+- `schemaId` is a fixed, opaque, project-assigned bytes32 identifier for this schema family; it is never recycled.
+- `schemaVersion` is exactly 1 for this profile.
+- `serializationProfileHash` identifies the six-field, 192-byte static ABI encoding rules in §3.
+- `semanticsHash` identifies the normative field meanings and validity rules in §§1–3.
+
+Candidate derivation:
+
+`schemaHash = keccak256(abi.encode(COLLATERAL_SCHEMA_TYPEHASH, schemaId, uint32(1), serializationProfileHash, semanticsHash))`
+
+The exact constants and canonical preimage bytes are **not frozen in this document**. They must be assigned and published in the vector corpus after the schema text receives independent review. Do not hash an ordinary mutable Markdown rendering and call that a stable protocol constant; define an explicit machine-readable descriptor and pin its exact bytes.
+
+The serialization profile and semantic definition are separate inputs deliberately. Changing ABI encoding while keeping field meanings, or changing field meaning while keeping byte layout, must change the schema identity.
+
+## 5. Commitment construction
+
+For this schema:
+
+`payloadHash = keccak256(canonicalPayloadBytes)`
+
+`dataCommitment = keccak256(abi.encode(DATA_TYPEHASH, schemaHash, payloadHash, dataBlindingFactor))`
+
+Requirements:
+
+- `canonicalPayloadBytes` MUST be exactly the 192-byte encoding defined in §3.
+- `dataBlindingFactor` MUST be a fresh, uniformly random 32-byte value from a cryptographically secure random generator.
+- A new factor is generated for every commitment, even when the payload repeats.
+- The factor MUST NOT be emitted in events, public calldata, logs, telemetry, crash reports, or ordinary application traces.
+- The owner retains the factor and exact payload bytes in protected opening material.
+- The factor is not a key-encryption key and does not encrypt the payload. It only blinds the hash commitment.
+- Loss of the factor prevents the owner from producing the intended opening; compromise of the factor removes the intended hiding against parties who can test candidate payloads.
+- A commitment is not a proof that the payload is truthful, valid, or sourced from chain state.
+
+Policy commitments remain separate and MUST use a different independently generated factor and distinct type hash. The policy payload schema is not specified here.
+
+## 6. First private predicate
+
+The first predicate should be deliberately limited to:
+
+`balance >= minimumBalance`
+
+Both values are unsigned integers in raw token units.
+
+The public statement should bind at least:
+
+- the `schemaHash`;
+- the `dataCommitment`;
+- the `applicationDomain`;
+- the `operationHash`;
+- the public `minimumBalance` threshold;
+- the relevant capability digest or an unambiguous capability identifier;
+- the proof-system/profile identifier once one is selected.
+
+The private witness includes the six decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor.
+
+The proof relation must establish all of the following, not merely compare two private integers:
+
+1. The witness encodes a structurally valid `CollateralBalanceClaimV1`.
+2. The witness's schema identity is the expected v1 schema.
+3. The payload hash is computed over the exact canonical 192 bytes.
+4. The data commitment recomputes to the public commitment using the secret factor.
+5. The predicate `balance >= minimumBalance` holds.
+6. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
+
+Whether `minimumBalance` should be public is a deliberate v1 choice: make it public initially. Hiding the threshold as well would add another private input and could leak through repeated adaptive queries. A future output policy must rate-limit or otherwise account for repeated threshold queries; a proof system alone does not prevent inference from many accepted queries.
+
+This section defines a target relation, not a selected circuit or proof system. No proof-generation or verification implementation is claimed.
+
+## 7. The source-of-truth boundary
+
+This schema does **not** prove actual holdings.
+
+A malicious claimant can encode any balance they choose, compute a valid blinded commitment, and prove that the encoded balance exceeds the public threshold. Every cryptographic step can be correct while the claim is false.
+
+Actual ERC-20 balance verification needs a separate authenticated state-evidence layer. At minimum, that later layer must address:
+
+- a trusted and correctly authenticated block header;
+- canonicality/finality and reorganization handling;
+- the block's state root;
+- the account proof for the token contract's account/storage root;
+- the token's balance mapping slot derivation and storage proof;
+- correct interpretation of the token's storage layout;
+- exceptional or nonstandard token behavior;
+- the binding between the proven storage value and this private claim.
+
+A block hash supplied inside the private claim is just another claimant-supplied field until independently authenticated. A state root supplied by the claimant would be equally untrusted.
+
+The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
+
+The clean architecture is two relations with an explicit bridge:
+
+- **Claim predicate:** the private committed value satisfies the requested threshold.
+- **State provenance:** the value is the authenticated ERC-20 balance for the specified account, asset, chain, and block.
+
+The final accepted result must require both relations, bound to the same claim and context. Passing only the first relation must never be described as verified collateral.
+
+## 8. Rejected scope for v1
+
+| Candidate addition | Reason deferred |
+|---|---|
+| Token symbol/name/decimals | Mutable or non-authoritative metadata; raw units avoid display ambiguity |
+| USD valuation | Requires price source, timestamp, market, decimals, manipulation and staleness rules |
+| Multiple assets | Adds arrays, ordering, duplicate handling, and aggregate semantics |
+| LP/staked/receipt tokens | Requires protocol-specific position and exchange-rate semantics |
+| Debt/liabilities | Requires separate position and valuation models |
+| Native ETH | Different account-state proof path from ERC-20 storage |
+| Arbitrary JSON/CBOR | No need for a general serializer in this fixed record |
+| Hidden threshold | Adds complexity and adaptive-query leakage concerns |
+| Source proof inside this payload | Would conflate claimant data with authenticated provenance |
+
+## 9. Required tests before acceptance
+
+The future vector corpus must include, at minimum:
+
+### Encoding and decoding
+
+- Exact 192-byte positive vector.
+- Every field's exact 32-byte word and full concatenated preimage.
+- Reject 0-, 31-, 191-, 193-, and oversized payload lengths.
+- Reject nonzero high bits in the `uint64` word.
+- Reject nonzero high 96 bits in each address word independently.
+- Reject zero chain ID, zero block hash, zero asset, and zero account.
+- Accept zero balance and maximum uint256 balance.
+- Verify that field reordering and one-field mutations change the payload hash.
+- Verify that Ethereum Keccak-256 is used, not FIPS SHA3-256.
+
+### Commitment and opening
+
+- Same payload with two independently generated factors yields distinct commitments.
+- Correct factor and payload open successfully.
+- One-bit mutation of each payload field fails to open against the original commitment.
+- One-bit mutation of the factor fails.
+- Wrong schema hash fails.
+- Data and policy factors are independently generated; accidental factor reuse is rejected by the client/test harness.
+- Repeated payloads do not reuse a factor.
+- Opening material is excluded from logs and public outputs in the client integration tests.
+
+### Predicate
+
+- Balance below threshold fails.
+- Balance equal to threshold passes.
+- Balance above threshold passes.
+- Zero threshold and maximum threshold boundary cases.
+- Proof statement mutation for every public context field fails verification.
+- A proof for one capability/application/operation cannot be replayed under another.
+
+### Provenance negative control
+
+- Construct a perfectly valid commitment and predicate proof over a fabricated balance.
+- Demonstrate that the claim predicate alone accepts it.
+- Demonstrate that the complete collateral-verification flow rejects it because no valid state-provenance evidence is present.
+
+That negative control is mandatory. It prevents the implementation and documentation from gradually collapsing “private predicate verified” into “collateral verified.”
+
+## 10. Implementation sequence
+
+1. Independent review of this schema and the source-of-truth separation.
+2. Freeze the machine-readable schema descriptor, opaque schema ID, serialization profile hash, semantics hash, and exact type strings.
+3. Build static cross-language vectors using at least two independent encoders; do not share encoder code.
+4. Implement strict decoders and malformed-input tests.
+5. Implement commitment/opening code in a mature crypto/runtime library; no custom cryptographic primitive.
+6. Implement the predicate relation only after selecting a proving backend based on measured end-to-end suitability.
+7. Keep state-provenance research and implementation as a separate workstream.
+8. Only then revise ADR-0006 and decide whether this schema is accepted for v1.
+
+## 11. Non-goals and status discipline
+
+This proposal does not provide:
+- encryption of collateral data at rest or in transit;
+- authenticated provenance of the claimed balance;
+- a zero-knowledge proof implementation;
+- a selected proving backend;
+- a commitment implementation;
+- a stateful authorization contract;
+- replay protection or nonce consumption;
+- a mechanism that forces an evaluator to execute only the authorized predicate;
+- output-query privacy or protection against adaptive inference.
+
+The only concrete output at this stage is a proposed canonical six-field data model and encoding profile. All cryptographic constants, vectors, code, tests, gas measurements, and security claims remain pending.
