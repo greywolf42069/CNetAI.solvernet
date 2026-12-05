@@ -1,0 +1,276 @@
+# Private Collateral Verification — adversarial design review 0001
+
+- Status: Design review; recommendations pending acceptance
+- Date: 2026-12-05
+- Reviewed artifact: `PRIVATE-COLLATERAL-CLAIM-SCHEMA-V1-DESIGN-0001.md`
+- Scope: Claim identity, commitment/predicate binding, Ethereum state provenance, finality, and token implementation assumptions
+- No implementation, proof circuit, or security audit is claimed
+
+## 1. Executive decision
+
+The six-field claim is a good starting model for a private balance predicate, but it is **not ready to freeze**.
+
+The review identifies four required design changes and one strict scope reduction:
+
+1. Add a trusted network identity beyond `chainId`. A chain ID is a replay-protection domain, not a globally unique chain identity. Bind a genesis hash or a registry-defined immutable chain identity whose mapping to the authenticated header/finality source is explicit.
+2. Make chain identity, asset, account, and block context explicit public statement inputs (or otherwise prove their equality to public authorized context). They cannot remain unconstrained private witness fields.
+3. Keep the policy-threshold authorization relation separate and mandatory. A proof of `balance >= threshold` does not prove the threshold was authorized.
+4. Specify a two-stage state-provenance relation: authenticate the block header/finality first, then verify account and storage proofs against its execution state root.
+5. Restrict the first provenance profile to a deliberately supported set of non-proxy, non-rebasing, conventional ERC-20 implementations with independently established storage layouts. Proxy support is a later profile, not an assumption.
+
+The claim-predicate prototype may proceed after schema correction. It must be labeled as a predicate over a committed claim, never as verified collateral. Full collateral verification is not achieved until the provenance and policy relations are both present and bound to the same statement.
+
+## 2. Findings
+
+### CR-001 — Chain ID is not a sufficient global network identity
+
+**Severity:** High design risk
+
+The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID.
+
+**Required change:** Add `chainGenesisHash: bytes32` to the claim, or define an equally strong immutable `chainIdentity` resolved through a trusted registry. For the first schema, prefer the explicit genesis hash because it is straightforward to encode and compare. The trusted header source must be configured under the same identity; merely proving a claimant-supplied genesis hash is not sufficient.
+
+The public proof statement must bind:
+- chain ID;
+- genesis hash / chain identity;
+- capability EIP-712 chain context;
+- the selected header/finality source profile.
+
+A verifier must reject a mismatch between the capability's authorized network, the configured chain identity, and the claim. If a deployment intentionally authorizes multiple networks, that must be an explicit multi-domain authorization rule, not an implicit acceptance of arbitrary `chainId` values.
+
+This is a schema revision: the proposed payload becomes seven words / 224 bytes if the genesis hash is inserted as a distinct field. The exact field order should be frozen only after the owner accepts this correction.
+
+### CR-002 — Public context must not be hidden in an unconstrained witness
+
+**Severity:** High design risk
+
+The first proposal says the witness contains all six fields and that public context values are bound into the proof. It does not yet enumerate a complete public/private partition.
+
+A prover could otherwise prove a true predicate about a different account, asset, chain, or block than the verifier intended.
+
+**Required change:** For the first predicate interface, make the following public statement inputs:
+- chain identity (chain ID plus genesis hash);
+- block number and block hash;
+- token contract address;
+- account address;
+- schema hash;
+- data commitment;
+- minimum balance;
+- application domain and operation hash;
+- capability digest / identifier;
+- policy commitment or a policy proof reference;
+- proof-profile identifier.
+
+The balance and blinding factor remain private. The proof must constrain the private payload fields to equal the corresponding public context inputs. This means the claim's account, asset, chain, and block are not hidden in this first design. The balance is the principal private field.
+
+Do not promise privacy for fields that appear in calldata, proof public inputs, public events, or a public verifier's accepted-result record. A later design may hide selected context values, but it must then prove equality to authorized commitments and analyze metadata leakage.
+
+### CR-003 — A threshold predicate is not policy authorization
+
+**Severity:** Critical semantic boundary
+
+A proof of `balance >= minimumBalance` establishes only that relation for the supplied threshold. It does not establish that the issuer authorized that threshold, that the policy permits this operation, or that the verifier should release the result.
+
+**Required change:** Before end-to-end collateral verification is claimed, define the policy object and its relation to the capability's `policyCommitment`. The proof flow must establish one of:
+- an authorized policy opening whose exact canonical bytes include the threshold and permitted predicate; or
+- a separate proof that the public threshold and predicate identifier satisfy the committed policy.
+
+The policy relation must also bind application, operation, subject, asset/account scope, validity interval, and output/disclosure rule as applicable. Do not infer these semantics from the policy hash alone.
+
+Until that exists, `minimumBalance` is a public prototype parameter, not an authorized policy parameter. No result may be described as “capability-authorized collateral verification.”
+
+### CR-004 — Authenticated state provenance requires two nested proofs and a trust anchor
+
+**Severity:** Critical semantic boundary
+
+Ethereum execution state is committed by a state trie root in the execution block header. The state trie maps the hash of an address to an RLP-encoded account containing nonce, balance, storage root, and code hash. A contract's storage is committed by its own storage trie. A storage proof is therefore rooted in the storage root obtained from the authenticated account proof; it is not independently rooted in the block header.
+
+The intended verification chain is:
+
+1. Authenticate the chain identity and the selected block header.
+2. Establish that the header is canonical and sufficiently finalized under a named consensus/finality policy.
+3. Extract the execution `stateRoot` from that authenticated header.
+4. Verify the token contract account proof against that state root.
+5. Decode the authenticated account value and obtain its `storageRoot` and `codeHash`.
+6. Verify the requested storage proof against that storage root.
+7. Decode the authenticated storage value using the selected token layout profile.
+8. Constrain the decoded value to equal the private claim's `balance`.
+9. Constrain the account, asset, block, and chain context to equal the public statement and capability authorization.
+
+An untrusted RPC provider may supply headers, account proofs, storage proofs, and claimed values. None is trusted merely because it came from `eth_getProof`; the verifier must cryptographically validate the proof chain against a trusted header/state root.
+
+The execution API documents `eth_getProof` as returning account and storage Merkle proofs. EIP-1186 describes the same accountProof/storageProof relationship, but its standards-track status is Stagnant; use the current Execution APIs specification as the operational interface reference and treat provider compatibility as an implementation concern.
+
+The proof profile must pin the trie/hash/encoding rules. Ethereum's execution state structures can evolve; a future state commitment or proof-format migration must use a new versioned provenance profile, not be silently accepted by the v1 verifier.
+
+### CR-005 — Finality is a separate authenticated input, not a property of blockHash
+
+**Severity:** Critical semantic boundary
+
+A block hash identifies a header. It does not prove that the header is canonical, finalized, or accepted by the intended chain.
+
+The provenance profile must identify:
+- the consensus/header authentication mechanism;
+- the trusted bootstrap checkpoint or trust root;
+- the finality rule and minimum accepted status;
+- how the execution payload header and its state root are authenticated;
+- reorganization and conflicting-header behavior;
+- maximum age / freshness requirements;
+- emergency handling for weak-subjectivity or trust-root rotation where relevant.
+
+For an Ethereum proof-of-stake deployment, do not treat an execution-layer RPC tag or provider's word “finalized” as cryptographic proof. A light-client or other independently verified consensus path must establish the relevant finalized beacon-chain commitment and its binding to the execution payload/header. A separately governed attestation system is a possible alternative, but it is a different trust model and must be named as such.
+
+A first prototype may use a clearly labeled trusted-header fixture to test the state-proof relation. That is test scaffolding, not production finality.
+
+### CR-006 — ERC-20 ABI does not specify a balance storage layout
+
+**Severity:** High design risk
+
+The ERC-20 interface defines externally observable token behavior; it does not prescribe a universal storage slot or mapping representation for `balanceOf`. A generic formula such as `keccak256(abi.encode(account, slot))` is valid only after a particular implementation's storage layout has been established.
+
+**Required scope reduction for the first provenance profile:**
+- non-proxy token contracts only;
+- fixed runtime code hash at the proven block;
+- independently reviewed implementation and compiler/storage-layout evidence;
+- explicitly pinned balance mapping slot and exact slot-key derivation;
+- conventional, non-rebasing, non-reflection balance semantics;
+- no delegatecall-based or externalized balance accounting;
+- fail closed on code-hash mismatch, unknown implementation, or ambiguous layout.
+
+This is a support profile, not a claim that all ERC-20 tokens are compatible. A token's runtime code hash is authenticated through the account proof, but code hash alone does not reveal or prove its intended storage layout. The support registry must bind code hash to a reviewed layout profile.
+
+Proxy support is deferred. EIP-1967 standardizes common implementation, beacon, and admin slots, but not every proxy pattern uses those slots. Beacon resolution and implementation state must also be authenticated at the same block. Upgrade events are useful monitoring signals, not substitutes for state proofs. Do not accept a proxy merely because one expected slot is populated.
+
+### CR-007 — Block and storage proof correctness must include absence and canonical decoding cases
+
+**Severity:** High implementation risk
+
+The verifier must not only test valid inclusion proofs. It must reject:
+- malformed RLP and non-canonical encodings;
+- invalid Merkle Patricia Trie node shapes and child references;
+- wrong nibble paths / key hashing;
+- wrong state root or storage root;
+- proofs for another address, slot, or block;
+- inconsistent account fields;
+- non-canonical integer/storage-value encodings;
+- invalid exclusion proofs where an inclusion is required;
+- truncated, overlong, duplicate, or irrelevant proof nodes if the verifier's profile disallows them;
+- proof values that do not equal the private claim.
+
+The implementation must follow the exact Ethereum trie proof rules, including proof of non-existence when absence is relevant. Do not implement a partial verifier that only works for a happy-path leaf.
+
+## 3. Revised claim schema recommendation
+
+The recommended schema is now:
+
+| Order | Field | Type | Public in first predicate proof? |
+|---:|---|---|---|
+| 1 | `chainId` | `uint256` | Yes |
+| 2 | `chainGenesisHash` | `bytes32` | Yes |
+| 3 | `blockNumber` | `uint64` | Yes |
+| 4 | `blockHash` | `bytes32` | Yes |
+| 5 | `asset` | `address` | Yes |
+| 6 | `account` | `address` | Yes |
+| 7 | `balance` | `uint256` | No |
+
+Canonical bytes: seven static ABI words, exactly 224 bytes:
+
+`abi.encode(uint256,bytes32,uint64,bytes32,address,address,uint256)`
+
+All original structural constraints remain, with `chainGenesisHash != bytes32(0)` added. This is a proposed correction, not yet an accepted schema. The schema ID/version and semantics hash must change relative to the six-field proposal.
+
+The block number/hash pair must be checked against the authenticated header. The chain ID/genesis hash pair must be checked against the configured chain trust profile. None of these fields is trusted merely because it appears in the payload.
+
+## 4. Recommended architecture and trust boundaries
+
+Separate the complete flow into independently testable relations:
+
+### A. Claim commitment
+
+Checks that the private balance claim opens the published data commitment under the exact schema and blinding factor.
+
+### B. Private predicate
+
+Checks that the committed balance meets the threshold. For the first test harness, threshold is a public parameter. End-to-end use additionally requires relation C.
+
+### C. Policy authorization
+
+Checks that the operation and threshold are authorized by the committed policy for this subject/application/domain and that output disclosure is permitted.
+
+### D. State provenance
+
+Checks that the balance equals the authenticated token storage value at the selected finalized block under a supported token layout profile.
+
+### E. Result acceptance and disclosure
+
+Accepts only when A, C, and D are all bound to the same capability and context. B is part of the private predicate result. The output policy determines what is disclosed; do not assume that a valid proof automatically authorizes public disclosure.
+
+A proof system can prove a computation over supplied witnesses. It cannot, by itself, force an evaluator to execute only the authorized computation, prevent the evaluator from running extra computations off-system, or prevent information leakage through repeated outputs.
+
+## 5. Privacy assessment
+
+The initial design should be described accurately as **balance-private, context-public**:
+
+- Private: raw balance and blinding factor.
+- Public: chain, block, token, account, threshold, schema, operation/application context, commitment, proof metadata, and any public result.
+- Potentially leaked: whether the threshold passed, timing, query frequency, proof size, transaction timing, and repeated-query patterns.
+
+A public boolean result leaks at least one bit per query. Repeated adaptive thresholds can narrow the hidden balance. The policy layer must constrain query count, threshold adaptation, and result disclosure. Rate limiting is not merely an operational feature; it is part of the privacy model.
+
+Do not claim that the balance itself is private if the result and repeated queries reveal it to arbitrary precision.
+
+## 6. Required adversarial test plan
+
+Before accepting the schema/provenance design, build test fixtures for:
+
+1. Correct claim, commitment, predicate, policy, and authenticated storage proof.
+2. Fabricated balance with valid commitment and predicate proof but no valid state proof — reject complete flow.
+3. Valid state proof for a different account — reject.
+4. Valid state proof for a different token — reject.
+5. Valid state proof at a different block — reject.
+6. Valid state proof on a different chain with reused chain ID — reject by genesis identity.
+7. Valid storage proof under wrong state root — reject.
+8. Valid storage proof under wrong storage root — reject.
+9. Correct slot proof with altered private claim balance — reject.
+10. Correct claim with wrong mapping slot profile — reject.
+11. Correct token code hash but wrong/unreviewed layout profile — reject.
+12. Proxy implementation upgrade between two blocks — resolve per-block identity or reject.
+13. Beacon proxy and non-EIP-1967 proxy — reject until explicitly supported.
+14. Reorged/unfinalized header — reject.
+15. Header from an untrusted provider without authenticated finality — reject.
+16. Malformed RLP/MPT node, invalid path, invalid exclusion proof, truncated proof — reject.
+17. Policy threshold differs from public predicate threshold — reject.
+18. Correct predicate under wrong capability, subject, application, operation, or policy — reject.
+19. Repeated adaptive threshold queries that exceed policy budget — reject or disclose only according to an explicit policy.
+20. Result disclosure when predicate passes but policy forbids disclosure — reject.
+
+## 7. Decisions that should be frozen only after this review
+
+| Decision | Recommendation |
+|---|---|
+| Chain identity | Chain ID plus genesis hash, tied to trusted header source |
+| Claim fields | Seven static words / 224 bytes |
+| First privacy boundary | Balance private; context public |
+| First token support | Non-proxy, reviewed conventional ERC-20 implementations only |
+| Storage proof | Account proof then storage proof against authenticated roots |
+| Header trust | Independently authenticated header/finality; provider RPC is untrusted transport |
+| Reorg behavior | Require profile-defined finalized status; reject unresolved conflicts |
+| Policy threshold | Must be proven/checked against policy commitment before end-to-end authorization |
+| Proof backend | Not selected; benchmark actual relation and end-to-end constraints |
+| Trie/proof format | Versioned profile; no silent assumptions about future state commitment changes |
+
+## 8. External technical references
+
+- Ethereum Execution APIs, `eth_getProof`: https://ethereum.github.io/execution-apis/api/methods/eth_getProof/
+- EIP-1186 (Stagnant), account and storage proof interface: https://eips.ethereum.org/EIPS/eip-1186
+- Ethereum.org, Merkle Patricia Trie and state/storage trie structure: https://ethereum.org/developers/docs/data-structures-and-encoding/patricia-merkle-trie/
+- ERC-1967, proxy implementation/beacon/admin slots: https://eips.ethereum.org/EIPS/eip-1967
+- ERC-20, token interface: https://eips.ethereum.org/EIPS/eip-20
+
+These references describe interfaces and protocol structures; they do not certify a particular token's storage layout, a provider's proof, a finality service, or this proposed design.
+
+## 9. Status
+
+This review changes the recommendation from the six-field draft to a seven-field, context-public claim and narrows the first provenance support profile. It does not accept the schema, define final constants, choose a proving system, or authorize contract implementation.
+
+Next work: revise the claim proposal to seven fields, then independently review the exact machine-readable schema descriptor and proof/public-input partition before generating vectors.
