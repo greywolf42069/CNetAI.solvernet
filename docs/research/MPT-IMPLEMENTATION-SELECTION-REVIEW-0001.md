@@ -3,14 +3,14 @@
 - Status: Provisional implementation selection; dependency not yet added
 - Date: 2026-12-05
 - Scope: Rust primary candidate and independent Go differential oracle
-- Reviewed candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.10 documentation/current source
+- Reviewed candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.11 documentation/current source
 - Non-goal: This is not a security audit or a claim that either project is vulnerability-free
 
 ## 1. Decision
 
 Select **alloy-trie 0.9.9** as the provisional Rust implementation candidate for the ordinary MPT verifier prototype.
 
-Select **go-ethereum v1.17.10 trie.VerifyProof** as an independent Go differential oracle in test-only tooling. Do not link or ship the Go implementation as a production dependency in SolverNet.
+Select **go-ethereum v1.17.11 trie.VerifyProof** as an independent Go differential oracle in test-only tooling. Do not link or ship the Go implementation as a production dependency in SolverNet.
 
 This is a provisional engineering selection, not an assertion that either implementation is fully audited, formally verified, or safe for every untrusted-input context. Before adding dependencies, pin exact versions and commits, inspect transitive dependency licenses and advisories, and test the exact released source.
 
@@ -44,13 +44,14 @@ The implementation walks the supplied proof sequence, checks each next node agai
 
 ### Version 0.9.9 regression signals
 
-The 0.9.9 changelog records:
-- proof verifier rejects an in-place extension whose child is not a branch node (issue/PR #180);
-- node decoder rejects oversized leaf and extension keys (#192);
-- hash builder skips a hash-mask bit for inlined branch nodes (#199);
-- serde hash-builder value length validation (#182).
+The 0.9.9 changelog records several fixes, and inspection of the merged PR descriptions refines their significance:
 
-These are concrete security-relevant correctness fixes. They do not by themselves establish that a security vulnerability was assigned, exploited, or fully remediated. We must preserve regression fixtures for the first three and inspect the corresponding patches before pinning.
+- **#180 — verifier panic on malformed in-place extension shape.** An untrusted proof could reach an `unreachable!` branch when an in-place extension contained a non-branch child. The PR notes that with a trusted state root, constructing a matching malformed node requires a Keccak preimage; it is directly reachable when the caller supplies an attacker-controlled root, such as checking a storage proof against an account storage root before authenticating the account proof. The patch converts the panic into a verification error and adds a regression test. This is a direct verifier robustness finding. Our verifier must authenticate the account before using its storage root and must still retain the malformed-shape regression test.
+- **#192 — oversized compact leaf/extension path panic.** Compact path decoding could panic when an untrusted key exceeded the 64-nibble bound. The PR notes this could occur through decoding APIs before hash validation, and also after a node matches a caller-provided root. The patch returns a decoding error and tests the exact even/odd boundaries across decoder entry points. This is a direct parser denial-of-service robustness finding.
+- **#199 — HashBuilder update-path panic, not a proof-verifier bug.** An inline branch node has no node hash, but update bookkeeping set a hash-mask bit as though it did. The issue affected HashBuilder with update collection enabled and short keys/small values; the PR notes it is rare for 32-byte hashed keys. Keep a regression only if our synthetic fixture generator uses that HashBuilder mode. Do not classify it as a `verify_proof` vulnerability.
+- **#182 — serde/hash-builder value-length validation.** Track as a separate builder/serialization regression if the corresponding optional serde path is used; it is not evidence of a flaw in the core proof verifier.
+
+These are concrete upstream correctness/robustness fixes. The first two are particularly relevant to hostile proof input. They do not establish that a CVE was assigned, exploited in production, or that all related issues are closed.
 
 ### Important API/semantic constraints
 
@@ -62,9 +63,9 @@ These are concrete security-relevant correctness fixes. They do not by themselve
 
 ## 3. Candidate B — go-ethereum trie.VerifyProof
 
-Observed package documentation:
+Observed package documentation and exact tagged source:
 - Module: github.com/ethereum/go-ethereum
-- Version shown by pkg.go.dev: v1.17.10
+- Version: v1.17.11 (released 2026-12-03; exact tag source fetched for trie/proof.go)
 - Package: trie
 - API: VerifyProof(rootHash, key, proofDb)
 - License metadata shown by pkg.go.dev: GPL-3.0 and LGPL-3.0
@@ -98,7 +99,7 @@ The Go implementation is useful as an independent oracle because its proof looku
 
 The differential harness must not assume identical proof containers or identical error taxonomies.
 
-| Dimension | alloy-trie 0.9.9 | go-ethereum v1.17.10 |
+| Dimension | alloy-trie 0.9.9 | go-ethereum v1.17.11 |
 |---|---|---|
 | Input form | Ordered RLP node iterator | Key-value reader indexed by Keccak node hash |
 | Key form | Nibbles; caller supplies secure key path | Bytes; caller supplies secure key path |
@@ -156,7 +157,7 @@ Evidence reviewed:
 - Alloy 0.9.9 docs and crate metadata.
 - Alloy 0.9.9 changelog, including the proof/node fixes listed above.
 - Alloy proof verifier source and its in-tree tests.
-- go-ethereum trie package documentation for v1.17.10.
+- go-ethereum trie package documentation for v1.17.11.
 - go-ethereum proof.go implementation and proof tests.
 - Ethereum execution-spec MPT structural test documentation and recent fixture expansion.
 
@@ -175,11 +176,11 @@ No claim of “no known vulnerabilities” is made. The review found relevant co
 
 Provisional pins for the test spike:
 - Rust: alloy-trie = 0.9.9 (exact version, not caret range).
-- Go oracle: github.com/ethereum/go-ethereum v1.17.10 (exact module version).
+- Go oracle: github.com/ethereum/go-ethereum v1.17.11 (exact module version).
 
 These are proposed pins only. Do not add them until:
 1. the relevant Alloy 0.9.9 release tag commit is confirmed;
-2. the Go v1.17.10 tag commit is confirmed;
+2. the Go v1.17.11 tag commit is confirmed;
 3. release source matches the inspected implementation;
 4. transitive dependencies and licenses are inventoried;
 5. relevant security advisories are checked;
@@ -190,14 +191,15 @@ Do not use a floating latest, branch head, or semver-compatible range for securi
 
 ## 8. Next implementation sequence
 
-1. Inspect the exact Alloy patches for #180, #192, and #199 and turn each into a named regression fixture.
-2. Inspect the exact Geth v1.17.10 tag source and compare it with the currently fetched source.
-3. Build a tiny language-neutral corpus schema and hand-checked synthetic vectors before adding code.
-4. Implement the Rust adapter around Alloy's verifier without adding custom MPT parsing.
-5. Build the Go oracle as a separate test-only executable or CI job, not a production library dependency.
-6. Run both against the same canonical proof cases using their native input forms.
-7. Add malformed proof mutation and fuzzing before expanding to real EIP-1186 fixtures.
-8. Only then decide whether a custom strict proof-container auditor is required beyond Alloy's ordered path verifier.
+1. Preserve Alloy #180 and #192 as mandatory hostile-input regression tests; preserve #199 only if using the affected HashBuilder update path.
+2. Inspect the exact Alloy 0.9.9 release-tag source and patch commits before pinning.
+3. Inspect the exact Geth v1.17.11 tag source; the trie/proof.go file has been fetched at that tag.
+4. Build a tiny language-neutral corpus schema and hand-checked synthetic vectors before adding code.
+5. Implement the Rust adapter around Alloy's verifier without adding custom MPT parsing.
+6. Build the Go oracle as a separate test-only executable or CI job, not a production library dependency.
+7. Run both against the same canonical proof cases using their native input forms.
+8. Add malformed proof mutation and fuzzing before expanding to real EIP-1186 fixtures.
+9. Only then decide whether a custom strict proof-container auditor is required beyond Alloy's ordered path verifier.
 
 The first Rust milestone should use upstream verifier logic. We should not write our own MPT decoder merely to reproduce a maintained implementation; custom parsing is justified only by a demonstrated gap and must receive independent review.
 
@@ -207,8 +209,8 @@ The first Rust milestone should use upstream verifier logic. We should not write
 - Alloy 0.9.9 changelog: https://docs.rs/crate/alloy-trie/0.9.9/source/CHANGELOG.md
 - Alloy source repository: https://github.com/alloy-rs/trie
 - go-ethereum trie package: https://pkg.go.dev/github.com/ethereum/go-ethereum/trie
-- go-ethereum proof implementation: https://github.com/ethereum/go-ethereum/blob/master/trie/proof.go
-- go-ethereum proof tests: https://github.com/ethereum/go-ethereum/blob/master/trie/proof_test.go
+- go-ethereum proof implementation: https://github.com/ethereum/go-ethereum/blob/v1.17.11/trie/proof.go
+- go-ethereum proof tests: https://github.com/ethereum/go-ethereum/blob/v1.17.11/trie/proof_test.go
 - Ethereum execution-spec MPT tests: https://steel.ethereum.foundation/docs/execution-specs/tests/mpt/
 
 These sources support the implementation and maintenance observations above. They do not constitute an independent security audit.
@@ -216,3 +218,8 @@ These sources support the implementation and maintenance observations above. The
 ## 10. Status
 
 Provisional selection: Alloy Rust verifier candidate plus Geth Go differential oracle. No dependency has been added, no fixture corpus has been committed, and no tests or benchmarks have run in SolverNet. The next gate is exact patch/advisory inspection and a language-neutral synthetic corpus.
+
+
+### Version correction (2026-12-05)
+
+The first draft named go-ethereum v1.17.10. That was stale: v1.17.11 was released on 2026-12-03 and is the current stable release on the review date. The exact v1.17.11 tag version of trie/proof.go was fetched and inspected. The provisional Go oracle pin is corrected to v1.17.11. Do not pin v1.17.10.
