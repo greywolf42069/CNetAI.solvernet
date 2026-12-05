@@ -305,3 +305,26 @@ These references describe public protocol behavior and interfaces. The implement
 ## 13. Status
 
 This document specifies the ordinary MPT prototype boundary and the fixture corpus requirements. It does not implement a verifier, provide fixtures, select a language, select a ZK backend, authenticate production headers, or establish operator privacy.
+
+
+## 14. Initial synthetic corpus artifact
+
+The first positive fixture and transport schema now exist:
+
+- \`test/fixtures/mpt/fixture.schema.json\`
+- \`test/fixtures/mpt/synthetic-single-leaf-token-balance-42-v1.json\`
+- \`test/fixtures/mpt/README.md\`
+
+The synthetic fixture contains one account-trie leaf and one storage-trie leaf. It is intended to test:
+- the three separate key derivations;
+- account proof verification against a synthetic state root;
+- extraction of storageRoot and codeHash from the authenticated account leaf value;
+- storage proof verification against that storageRoot;
+- decoding the stored scalar and checking balance 42.
+
+Its generator used a pure-Python legacy Keccak-256 implementation that passed the empty-input and ASCII abc known-answer values, plus a separate structural RLP self-check. These are generator self-checks only. **The fixture has not yet been run through Alloy or Geth and is not cross-validated.**
+
+The fixture's block hash is a placeholder, its token code hash is synthetic, and its layout evidence is synthetic. It is TEST_FIXTURE_HEADER only. It does not exercise branch/extension nodes, embedded children, hashed children, exclusion, or hostile RLP.
+
+The JSON schema intentionally does not impose a proof-node count cap. Runtime byte/node/depth limits must be selected from corpus evidence and hostile-input analysis, not hidden inside a transport schema.
+
