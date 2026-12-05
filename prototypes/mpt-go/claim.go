@@ -69,34 +69,41 @@ func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingBaseSlot 
 	return crypto.Keccak256Hash(tokenAddress[:]), crypto.Keccak256Hash(mappingEntry[:])
 }
 
+// MappingClaim contains the trust inputs and expected outcome for one
+// conventional Solidity mapping(address => uint256) claim. StateRoot must come
+// from an independently authenticated execution header; ExpectedCodeHash and
+// MappingBaseSlot must come from a trusted token/layout registry. A nil
+// ExpectedBalance requests exclusion-only and never means a zero-balance claim.
+type MappingClaim struct {
+	StateRoot       common.Hash
+	TokenAddress    common.Address
+	MappingOwner    common.Address
+	MappingBaseSlot common.Hash
+	ExpectedCodeHash common.Hash
+	ExpectedBalance *big.Int
+}
+
 // VerifyMappingBalance authenticates the token contract's state-trie account
-// before trusting its storage root, then verifies the user's conventional
-// Solidity mapping entry inside that contract. expectedCodeHash must come from
-// a trusted token/layout registry. A positive expectedBalance requests inclusion;
-// nil requests exclusion-only and never means a zero-balance claim.
-func VerifyMappingBalance(
-	stateRoot common.Hash,
-	tokenAddress common.Address,
-	account common.Address,
-	mappingBaseSlot common.Hash,
-	expectedCodeHash common.Hash,
-	accountProof [][]byte,
-	storageProof [][]byte,
-	expectedBalance *big.Int,
-) (ClaimResult, error) {
-	if expectedBalance != nil {
-		if expectedBalance.Sign() <= 0 {
+// before trusting its storage root, checks the pinned code hash, then verifies
+// the mapping entry for the user inside that contract.
+func VerifyMappingBalance(claim MappingClaim, accountProof, storageProof [][]byte) (ClaimResult, error) {
+	if claim.ExpectedBalance != nil {
+		if claim.ExpectedBalance.Sign() <= 0 {
 			return ClaimResult{}, ErrClaimMode
 		}
-		if expectedBalance.BitLen() > 256 {
+		if claim.ExpectedBalance.BitLen() > 256 {
 			return ClaimResult{}, fmt.Errorf("%w: expected balance exceeds uint256", ErrBounds)
 		}
 	}
 	if err := validateClaimProofBounds(accountProof, storageProof); err != nil {
 		return ClaimResult{}, err
 	}
-	accountKey, storageKey := DeriveSecureTrieKeys(tokenAddress, account, mappingBaseSlot)
-	accountResult, err := VerifyProof(stateRoot, accountKey[:], accountProof, true)
+	if claim.ExpectedCodeHash == (common.Hash{}) {
+		return ClaimResult{}, ErrCodeHashMismatch
+	}
+
+	tokenAccountKey, storageKey := DeriveSecureTrieKeys(claim.TokenAddress, claim.MappingOwner, claim.MappingBaseSlot)
+	accountResult, err := VerifyProof(claim.StateRoot, tokenAccountKey[:], accountProof, true)
 	if err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrAccountProof, err)
 	}
@@ -108,11 +115,11 @@ func VerifyMappingBalance(
 	if authenticated.Balance == nil || authenticated.Balance.BitLen() > 256 {
 		return ClaimResult{}, fmt.Errorf("%w: account balance is not uint256", ErrAccountRLP)
 	}
-	if expectedCodeHash == (common.Hash{}) || authenticated.CodeHash != expectedCodeHash {
+	if authenticated.CodeHash != claim.ExpectedCodeHash {
 		return ClaimResult{}, ErrCodeHashMismatch
 	}
 
-	if expectedBalance == nil {
+	if claim.ExpectedBalance == nil {
 		absent, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, false)
 		if err != nil {
 			return ClaimResult{}, fmt.Errorf("%w: %v", ErrStorageValue, err)
@@ -126,6 +133,7 @@ func VerifyMappingBalance(
 			Status:      ClaimStateExclusionOnly,
 		}, nil
 	}
+
 	storageResult, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, true)
 	if err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrStorageValue, err)
@@ -134,8 +142,8 @@ func VerifyMappingBalance(
 	if err := rlp.DecodeBytes(storageResult.Value, &actual); err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: non-canonical storage scalar: %v", ErrStorageValue, err)
 	}
-	if actual.Sign() <= 0 || actual.BitLen() > 256 || actual.Cmp(expectedBalance) != 0 {
-		return ClaimResult{}, fmt.Errorf("%w: got %s, expected %s", ErrStorageValue, actual.String(), expectedBalance.String())
+	if actual.Sign() <= 0 || actual.BitLen() > 256 || actual.Cmp(claim.ExpectedBalance) != 0 {
+		return ClaimResult{}, fmt.Errorf("%w: got %s, expected %s", ErrStorageValue, actual.String(), claim.ExpectedBalance.String())
 	}
 	return ClaimResult{
 		StorageRoot: authenticated.StorageRoot,
