@@ -34,4 +34,4 @@ The hashes above are the SHA-256 digests reported by the GitHub release asset me
 
 ## Status
 
-The release artifact and digest are identified. The binary has not been downloaded, checksum-verified locally, extracted, or executed here.
+The official Linux x86-64 release binary was downloaded and executed by the pinned hosted toolchain action; `hnc 1.7.1 (rev: 2fe1d0c9)` was observed. CapabilityDigest compiled and its native tests passed on the hosted Linux runner. The release asset's published SHA-256 metadata was not independently recomputed from the downloaded bytes. The Apple Silicon asset has not yet been downloaded, checksum-verified, or executed. See `docs/research/HUFF-NEO-SANDBOX-EXECUTION-RECORD-0001.md` for run IDs and artifact hashes.
