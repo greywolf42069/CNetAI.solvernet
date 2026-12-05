@@ -214,19 +214,19 @@ The Go prototype lives in `prototypes/mpt-go/`, with a module path aligned to th
 - `proofdb_node_shapes_test.go`: valid hashed-branch traversal and extension paths with embedded branch/leaf nodes, constructed as test vectors without a custom production trie implementation.
 - `strict_json.go` and `encoding.go`: bounded JSON parsing with duplicate-key/unknown-field/trailing-value/non-object-root rejection, plus canonical lowercase hex and unsigned-decimal parsing.
 - Go tests: 29 unit tests across proof, node-shape, adversarial, claim, JSON, and encoding paths; one proof-adapter fuzz target.
-- Independent oracle: `test/reference/mpt-oracle/` runs EthereumJS MPT v10.1.3 against both synthetic fixtures, with exact root/node mutation controls and a pinned empty-root compatibility exception. The npm lockfile is committed.
+- Independent oracle: `test/reference/mpt-oracle/` runs EthereumJS MPT v10.1.3 against both synthetic fixtures and a shared non-empty exclusion vector, with exact root/node mutation controls and a pinned empty-root compatibility exception. The npm lockfile is committed.
 - `.github/workflows/mpt-go.yml`: Go/Geth pins, Node/npm oracle, gofmt, race tests, go vet, fixture JSON Schema validation, Go and npm dependency evidence, source and binary vulnerability scans, fuzz smoke, and build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579825674
-- Source commit: `2a031b9cf9364cb88f14b9394920044b84cac7b7`
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47580028729
+- Source commit: `4dcb7f58134f2c73f8719d5b2606834fcc0cfebb`
 - Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1; Node 26.14.0 / npm 11.21.3 for the independent oracle.
 - Go unit tests: 29/29 pass under `go test -race -count=1 ./...`.
 - `go vet ./...`: pass.
 - Both synthetic fixtures: Draft 2020-12 JSON Schema validation pass; strict fixture decoding and end-to-end tests pass.
-- EthereumJS differential oracle: both fixture account/storage checks pass. The canonical empty-root/empty-proof case is handled through the documented narrow adapter because EthereumJS v10.1.3's proof helper reports a missing-node error for that exact combination.
+- EthereumJS differential oracle: both fixture account/storage checks and the shared non-empty exclusion vector pass. The canonical empty-root/empty-proof case is handled through the documented narrow adapter because EthereumJS v10.1.3's proof helper reports a missing-node error for that exact combination.
 - npm audit: zero vulnerabilities in the locked EthereumJS test-oracle dependency tree.
-- Fuzz smoke: pass; 79,700 executions in approximately 6 seconds, 2 newly interesting inputs (10 corpus entries total).
+- Fuzz smoke: pass; 133,723 executions in approximately 6 seconds, 2 newly interesting inputs (10 corpus entries total).
 - Build: pass; smoke executable 7,863,872 bytes; root test binary 9,579,184 bytes.
 - Go dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
 - License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
