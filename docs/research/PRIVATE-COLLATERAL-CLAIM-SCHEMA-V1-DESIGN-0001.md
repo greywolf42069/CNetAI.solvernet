@@ -154,7 +154,7 @@ The public statement should bind at least:
 
 The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor. The first proof's public inputs include chain ID, chain trust-profile hash, block number/hash, asset, account, threshold, schema hash, data commitment, application/operation context, capability identifier, policy commitment/reference, and proof-profile identifier. The proof constrains every public context field to the corresponding committed claim field and authorized capability context. Only balance and the blinding factor are private in this initial profile.
 
-The proof relation must establish all of the following, not merely compare two private integers:
+The proof relation must establish all of the following, not merely compare two private integers. For end-to-end private collateral verification, it must also incorporate the state-provenance relation described in §7; a separate ordinary verifier that sees the balance is only a local test stage:
 
 1. The witness encodes a structurally valid `CollateralBalanceClaimV1`.
 2. The witness's schema identity is the expected v1 schema.
@@ -213,6 +213,8 @@ This restriction belongs to the provenance profile, not to the seven-field claim
 The capability's `applicationDomain` must be chain-specific for this profile. Its proposed preimage is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. The chain trust-profile descriptor must itself bind chain ID, genesis hash, a fork-discriminating authenticated checkpoint, consensus/header authentication, and finality policy; the profile hash is pinned by the verifier and versioned when those assumptions change. The consumer pins the expected result for its configured network; a caller-supplied domain is never accepted without comparison. This adds fork-aware trust-profile binding to the already-hashed capability struct without changing CapabilityDigest's nine-field ABI.
 
 The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
+
+**Privacy requirement:** If the balance must remain hidden from the verifier/operator, the state-provenance relation must be verified inside the privacy-preserving proof (or under a separately documented TEE/threshold trust model). A conventional off-chain verifier that receives the storage proof and decoded value learns the balance. Such a verifier is useful for a local correctness prototype, but it is not operator-private collateral verification. For the ZK path, account/storage proof nodes and decoded storage values should remain private witnesses; the public inputs bind the authenticated state root/header, chain trust profile, token, account, and supported layout profile. The circuit must prove the nested trie paths, canonical RLP decoding, and equality of the authenticated storage value to the private balance. This is a substantial proving workload and is not implemented or estimated yet.
 
 The clean architecture is two relations with an explicit bridge:
 
