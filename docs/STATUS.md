@@ -53,21 +53,23 @@ MPT research artifacts are provisional: Alloy 0.9.9 is the Rust verifier candida
 
 ## Immediate next actions
 
-1. Inspect and pin the exact Alloy 0.9.9 and Geth v1.17.11 source commits; audit the Alloy #180 and #192 malformed-input fixes and retain their regressions.
-2. Validate both versioned synthetic MPT fixtures, then run account and storage proofs independently through Alloy and Geth. Preserve the known Geth v1.17.11 empty-root exclusion gap from upstream PR #36322; do not let it redefine trie semantics.
-4. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, non-empty exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
-5. Generate at least one real-chain fixture with independent block/header, token-code-hash, storage-layout, and proof provenance; keep it explicitly separate from synthetic fixtures.
-5. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
-6. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
-7. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
-8. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
-9. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
-10. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
-11. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
-12. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
-13. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
-14. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
-15. Review CNetAI.heavy separately before selecting any code for migration.
+1. Build the isolated Alloy 0.9.9 Rust adapter described in `docs/research/MPT-ALLOY-ADAPTER-PLAN-0001.md`; run both committed synthetic fixtures and retain Alloy #180/#192 malformed-input regressions.
+2. Commit the project-owned Cargo.lock, exact Rust toolchain, schema-validation result, and hosted CI evidence for the adapter. Do not report fixture validation until it runs against the recorded source commit.
+3. Run account and storage proofs through Geth v1.17.11 where supported; preserve the known empty-root exclusion gap from PR #36322.
+4. Only after Alloy is running, decide whether the conditional Parity `ethereum-triedb` 0.1.1 experiment justifies its older dependency graph. Validate duplicate nodes before its set-based proof constructor and test empty-root behavior directly.
+5. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, non-empty exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
+6. Generate at least one real-chain fixture with independent block/header, token-code-hash, storage-layout, and proof provenance; keep it explicitly separate from synthetic fixtures.
+7. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
+8. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
+9. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
+10. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
+11. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
+12. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
+13. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
+14. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
+15. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
+16. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
+17. Review CNetAI.heavy separately before selecting any code for migration.
 
 ## Evidence policy
 
