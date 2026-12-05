@@ -35,7 +35,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 ## Accepted working decisions
 
-- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected Huff Neo (hnc) 1.7.1 by ADR-0005, pinned to release commit 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a. This supersedes ADR-0004's legacy TypeScript huffc choice. Hosted Linux installation, compilation, and native tests are verified; Apple Silicon artifact verification remains pending.
+- Huff toolchain research baseline committed in `docs/research/HUFF-TOOLCHAIN-EVALUATION-0001.md`. The project owner selected Huff Neo (hnc) 1.7.1 by ADR-0005, pinned to release commit 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a. This supersedes ADR-0004's legacy TypeScript huffc choice. Hosted Linux installation, compilation, native tests, and the pinned ethers 6.17.0 differential oracle are verified; Apple Silicon artifact verification remains pending.
 
 - Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision. `contracts/huff/CapabilityDigest.huff` is a candidate primitive that compiles with the pinned compiler, passes 19 base tests plus a separate verifying-contract domain test, matches 18 independent ethers 6.17.0 reference assertions, and has a manual runtime disassembly. It is not a production authorization contract or security-reviewed release.
 
