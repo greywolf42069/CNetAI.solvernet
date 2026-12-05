@@ -67,9 +67,9 @@ A structurally valid encoding additionally requires:
 
 1. `chainId != 0`.
 3. `blockNumber` is within uint64 by construction.
-4. `blockHash != bytes32(0)`. 
-5. `asset != address(0)`. 
-6. `account != address(0)`. 
+4. `blockHash != bytes32(0)`.
+5. `asset != address(0)`.
+6. `account != address(0)`.
 7. `balance` is any uint256 value, including zero and the maximum value.
 
 These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value. The genesis hash must match a configured chain trust profile, and the block number/hash pair must match an authenticated header; payload values alone establish neither.
