@@ -34,7 +34,7 @@ go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=30s .
 go build ./cmd/mpt-smoke
 ~~~
 
-CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod retains a 1.25.0 minimum for Geth compatibility. CI runs race tests, go vet, strict fixture and JSON Schema validation, a short fuzz smoke, go-licenses inventory, and govulncheck in source and built-binary modes.
+CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod retains a 1.25.0 minimum for Geth compatibility. CI runs race tests, go vet, strict fixture and JSON Schema validation, a short fuzz smoke, go-licenses inventory, govulncheck in source and built-binary modes, and a separate Node 26.14.0 EthereumJS MPT differential oracle. The JavaScript oracle is test-only and is not a production dependency.
 
 ## Explicit non-claims
 
