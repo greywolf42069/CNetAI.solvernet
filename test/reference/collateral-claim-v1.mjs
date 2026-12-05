@@ -53,7 +53,7 @@ function addressWord(value) {
   return zeroPadValue(value, 32).toLowerCase();
 }
 
-const manualBytes = [
+const manualBytes = "0x" + [
   uintWord(claim.chainId, 256),
   bytes32Word(claim.chainTrustProfileHash),
   uintWord(claim.blockNumber, 64),
