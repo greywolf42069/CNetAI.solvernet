@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { MerklePatriciaTrie, verifyMPTWithMerkleProof } from '@ethereumjs/mpt'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 
 const fixturesDir = fileURLToPath(new URL('../../fixtures/mpt/', import.meta.url))
 
@@ -93,3 +94,19 @@ async function verifyFixture(fileName) {
 
 await verifyFixture('synthetic-single-leaf-token-balance-42-v1.json')
 await verifyFixture('synthetic-empty-storage-trie-exclusion-v1.json')
+
+async function verifyNonEmptyExclusionVector() {
+  const node = decodeHex(
+    '0xe3a120c4122fe0103dbf4286bb9a88e0edb7c162617063857a708d8daa49c4616008812a',
+    'nonEmptyExclusionNode',
+  )
+  const root = keccak_256(node)
+  const missingKey = new Uint8Array(32)
+  missingKey[0] = 0xff
+  const trie = new MerklePatriciaTrie({ useKeyHashing: false })
+  const value = await verifyMPTWithMerkleProof(trie, root, missingKey, [node])
+  assert.equal(value, null, 'non-empty trie exclusion should return null')
+  console.log('ethereumjs_mpt_oracle=PASS non-empty-exclusion')
+}
+
+await verifyNonEmptyExclusionVector()
