@@ -45,6 +45,12 @@ The proposed capability model will investigate:
 
 The exact enforcement mechanism remains an open research question. A signed policy object alone does not enforce restrictions on a malicious evaluator.
 
+## EVM implementation policy
+
+SolverNet is Huff-first for canonical EVM contracts. Huff source will be heavily but selectively commented: stack contracts, memory and calldata layouts, storage effects, branch conditions, external-call assumptions, and security invariants must be understandable to a reviewer. Solidity may be used for test harnesses, differential reference models, and tooling, but is not the canonical contract language unless an explicit decision records an exception.
+
+Every contract will have a readable companion journal under `docs/contracts/`. It will preserve the design story, adversarial inspiration, threat model, alternatives, security invariants, testing history, open questions, and source/build provenance. Dense stack maps and opcode details belong in appendices so the narrative remains readable. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md`.
+
 ## Development rules
 
 1. Preserve the original repository. No broad copy, rewrite, or destructive operation against CNetAI.heavy.
@@ -78,6 +84,8 @@ The initial structure will grow only as implementation needs become clear.
 - `docs/decisions/` — architecture decision records
 - `docs/research/` — standards, primitive, and library evaluations
 - `docs/security/` — threat model and security requirements
+- `docs/engineering/` — implementation and documentation standards
+- `docs/contracts/` — per-contract design journals
 
 ## Licensing
 
