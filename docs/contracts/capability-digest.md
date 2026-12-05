@@ -150,7 +150,7 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 | `NONCE_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
 | `VERIFYING_CONTRACT_IS_BOUND` | Passed | `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf` | Separate test file, alternate `--target-address`; run 47551423349 |
 | Manual runtime disassembly | Completed | Same | 372-byte runtime; no storage or external-call opcodes observed |
-| Independent maintained-library cross-check | Passed | `3e4644ddf059e6981f573cc4692b60b5d702dda3` | ethers 6.17.0; type hashes, domain separator, struct hash, chain/contract domains, equality boundary, and all eight field mutations agree |
+| Independent maintained-library cross-check | Passed | `12b5ee92e8dab0c595626b5c8a6037eeb05255b6` | ethers 6.17.0; type hashes, domain separator, struct hash, chain/contract domains, equality boundary, and all eight field mutations agree |
 | Independent security review | Not started | — | No production security claim |
 
 ## Open questions
@@ -174,11 +174,11 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 - Dependencies: None in the contract source.
 - Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
 - Native test commands: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`; `hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000`.
-- Independent reference command: `npm install --prefix test/reference --ignore-scripts --no-audit --no-fund --package-lock=true`; `node test/reference/capability-digest-reference.mjs`.
-- Source/test commit tested: `3e4644ddf059e6981f573cc4692b60b5d702dda3`.
-- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) passed the isolated verifying-contract test (1/1). Final [run 47551705527](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551705527) passed the Huff suites (19/19 + 1/1) and the ethers 6.17.0 reference script (18 assertions).
+- Independent reference command: `npm ci --prefix test/reference --ignore-scripts --no-audit --no-fund`; `node test/reference/capability-digest-reference.mjs`. The exact ethers 6.17.0 dependency graph is pinned in `test/reference/package-lock.json`.
+- Source/test commit tested: `12b5ee92e8dab0c595626b5c8a6037eeb05255b6`.
+- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) passed the isolated verifying-contract test (1/1). Final [run 47551983395](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551983395) passed the Huff suites (19/19 + 1/1) and the ethers 6.17.0 reference script (18 assertions), using the committed npm lockfile and `npm ci`.
 - Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28` (from the initial build run; same source bytecode).
-- Final CI artifact: [run 47551705527 artifact 15945459006](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551705527/artifacts/15945459006), 12,902 bytes; archive SHA-256 `53ee6b83cfd6819dfe98e9b14789c815edf1a6ce351f1b914b4fe14bef2d35f6`. Includes compiler logs, bytecode artifact, test logs, ethers package lock, and dependency tree.
+- Final CI artifact: [run 47551983395 artifact 15946301142](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551983395/artifacts/15946301142), 12,906 bytes; archive SHA-256 `bfe20cac97a80ef5beda3b52e4b63a2aaaeafb17f93aa34fa75083782839a270`. Includes compiler logs, bytecode artifact, test logs, committed ethers package lock, and dependency tree.
 - Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
 - Runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
 - Test gas: positive digest vector reports 3,456 gas in the Huff Neo native runner; this is a test-runner measurement, not a deployment benchmark.
