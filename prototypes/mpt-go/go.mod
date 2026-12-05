@@ -1,4 +1,4 @@
-module github.com/greywolf42069/solvernet-mpt-prototype
+module github.com/greywolf42069/CNetAI.solvernet/prototypes/mpt-go
 
 go 1.25.0
 
