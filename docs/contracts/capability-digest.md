@@ -38,7 +38,9 @@ No storage is touched. The contract is stateless and has no external calls.
 
 ### Compiled bytecode review
 
-Huff Neo 1.7.1 compiled the candidate for an explicit Cancun test/build baseline. The generated runtime is 372 bytes. A manual opcode disassembly confirmed the intended dispatcher and validation branches, eight argument-word loads, three Keccak operations (struct, domain, final EIP-712 envelope), and a 32-byte return. No storage opcodes or external-call opcodes appear in the runtime. The final hash covers exactly 66 bytes: the two-byte `0x1901` prefix followed by the domain and struct hashes. A second native test file runs at an alternate test-contract address and confirms that changing `ADDRESS` changes the digest.
+Huff Neo 1.7.1 compiled the candidate for an explicit Cancun test/build baseline. The unrelaxed generated runtime is 372 bytes. A manual opcode disassembly confirmed the intended dispatcher and validation branches, eight argument-word loads, three Keccak operations (struct, domain, final EIP-712 envelope), and a 32-byte return. No storage opcodes or external-call opcodes appear in the runtime. The final hash covers exactly 66 bytes: the two-byte `0x1901` prefix followed by the domain and struct hashes. A second native test file runs at an alternate test-contract address and confirms that changing `ADDRESS` changes the digest.
+
+A second build with Huff Neo's `--relax-jumps` option reduced creation bytecode from 382 to 375 bytes and runtime from 372 to 365 bytes (7 bytes, 1.88% runtime reduction). Both build variants passed all 19 base tests and the alternate-address domain test; the native runner reported the same 3,456 gas for the positive digest vector in both variants. This is a deployment-code-size improvement, not a runtime-gas improvement. The relaxed variant is the preferred candidate build profile; the unrelaxed artifact remains the comparison baseline.
 
 This is a manual review, not an independent bytecode audit or formal verification. Cancun is a reproducible compiler/test baseline, not a deployment-chain decision.
 
@@ -172,15 +174,18 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 
 - Huff compiler: Huff Neo `hnc 1.7.1 (rev: 2fe1d0c9)`.
 - Dependencies: None in the contract source.
-- Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
+- Baseline build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
+- Preferred candidate build: same command with `--relax-jumps --output-directory artifacts-relaxed`.
 - Native test commands: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`; `hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000`.
 - Independent reference command: `npm ci --prefix test/reference --ignore-scripts --no-audit --no-fund`; `node test/reference/capability-digest-reference.mjs`. The exact ethers 6.17.0 dependency graph is pinned in `test/reference/package-lock.json`.
 - Source/test commit tested: `12b5ee92e8dab0c595626b5c8a6037eeb05255b6`.
-- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) passed the isolated verifying-contract test (1/1). Final [run 47551983395](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551983395) passed the Huff suites (19/19 + 1/1) and the ethers 6.17.0 reference script (18 assertions), using the committed npm lockfile and `npm ci`.
+- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) passed the isolated verifying-contract test (1/1). Final [run 47551983395](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551983395) passed the Huff suites (19/19 + 1/1) and the ethers 6.17.0 reference script (18 assertions), using the committed npm lockfile and `npm ci`. Optimization [run 47552298890](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47552298890) repeated the full suites under both unrelaxed and relaxed builds and recorded the 7-byte runtime reduction.
 - Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28` (from the initial build run; same source bytecode).
-- Final CI artifact: [run 47551983395 artifact 15946301142](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551983395/artifacts/15946301142), 12,906 bytes; archive SHA-256 `bfe20cac97a80ef5beda3b52e4b63a2aaaeafb17f93aa34fa75083782839a270`. Includes compiler logs, bytecode artifact, test logs, committed ethers package lock, and dependency tree.
-- Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
-- Runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
+- Final CI artifact: [run 47552298890 artifact 15945649610](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47552298890/artifacts/15945649610), 19,988 bytes; archive SHA-256 `97ec6138089a9a3e0e94a1867743678e46e40070f6da2f1c5fa0967e2fc8aeac`. Includes baseline and relaxed bytecode artifacts, compiler logs, both test profiles, committed ethers package lock, and dependency tree.
+- Baseline creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
+- Baseline runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
+- Relaxed creation bytecode: 375 bytes; SHA-256 `d8265638a5e1d18df3d871bf42a368aea99796919083242aecbff9771c0a0b77`.
+- Relaxed runtime bytecode: 365 bytes; SHA-256 `7b92b2104f376e8d9fc0acf8f4fe8d320d98618e43999e6775ee840376637a51`.
 - Test gas: positive digest vector reports 3,456 gas in the Huff Neo native runner; this is a test-runner measurement, not a deployment benchmark.
 - EVM target: Cancun is pinned as the current reproducible build/test baseline only; target chain/fork is not selected.
 - Independent review status: Manual opcode disassembly and independent ethers 6.17.0 cross-check completed; independent security review remains pending.
