@@ -26,7 +26,7 @@ EIP-712 domain:
 - `verifyingContract`: `ADDRESS` of the executing contract
 - Digest: `keccak256(0x1901 || domainSeparator || structHash)`
 
-The function accepts the eight struct fields as standard ABI words. The candidate contract requires an exact calldata length, rejects non-canonical high bits in address and uint48 words, and rejects `validAfter > expiry`. It returns the EIP-712 digest and stores no state.
+The function accepts the nine struct fields as standard ABI words. The candidate contract requires an exact calldata length, rejects non-canonical high bits in address and uint48 words, and rejects `validAfter > expiry`. It returns the EIP-712 digest and stores no state.
 
 `applicationDomain` is a stable, opaque 32-byte namespace commitment for the consuming application. An integration must define one canonical derivation for its application identity and require the expected value when verifying a capability. The hash contract does not derive or authenticate this field.
 
@@ -67,7 +67,7 @@ The following constants were computed with Ethereum Keccak-256 (legacy Keccak pa
 - Version hash: `0xc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc6`
 - Capability type hash: `0xfc680be5131b6ab0d3bbad3504785a017a442d8707eb2173ae7b010e6f8a24d1`
 
-These values require independent cross-checking in the executable test suite before any release.
+These values were cross-checked in the pinned CI reference suite using ethers 6.17.0 at commit `9ce72699a6a0444f2e2ac50f32887e0b94242cfc`. This verifies typed-data arithmetic, not the semantic safety of the schema.
 
 ## Required falsification tests
 
@@ -94,4 +94,4 @@ Revisit the schema before downstream signature or state-machine work if:
 - a multi-chain capability intentionally needs a different domain model;
 - the project chooses a different typed-data signing convention.
 
-No signature, registry, or enforcement contract should assume this schema is final until this ADR is accepted and the cross-language test vectors pass.
+The current implementation and cross-language vectors are CI-verified, but no signature, registry, or enforcement contract should assume this schema is final until this ADR is accepted and the canonical preimage and time semantics are specified.
