@@ -246,9 +246,9 @@ The future vector corpus must include, at minimum:
 - Reject 0-, 31-, 191-, 193-, and oversized payload lengths.
 - Reject nonzero high bits in the `uint64` word.
 - Reject nonzero high 96 bits in each address word independently.
-- Reject zero chain ID, zero block hash, zero asset, and zero account.
+- Reject zero chain ID, zero chain trust-profile hash, zero block hash, zero asset, and zero account.
 - Accept zero balance and maximum uint256 balance.
-- Verify that field reordering and one-field mutations change the payload hash.
+- Verify that field reordering and one-field mutations change the payload hash, including a chain trust-profile hash mutation.\n- Same chain ID with a different pinned chain trust-profile hash must not reuse the capability applicationDomain.
 - Verify that Ethereum Keccak-256 is used, not FIPS SHA3-256.
 
 ### Commitment and opening
