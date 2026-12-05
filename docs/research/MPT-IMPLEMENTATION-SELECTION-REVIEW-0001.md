@@ -1,0 +1,218 @@
+# MPT implementation selection review 0001
+
+- Status: Provisional implementation selection; dependency not yet added
+- Date: 2026-12-05
+- Scope: Rust primary candidate and independent Go differential oracle
+- Reviewed candidates: alloy-trie 0.9.9; go-ethereum trie package v1.17.10 documentation/current source
+- Non-goal: This is not a security audit or a claim that either project is vulnerability-free
+
+## 1. Decision
+
+Select **alloy-trie 0.9.9** as the provisional Rust implementation candidate for the ordinary MPT verifier prototype.
+
+Select **go-ethereum v1.17.10 trie.VerifyProof** as an independent Go differential oracle in test-only tooling. Do not link or ship the Go implementation as a production dependency in SolverNet.
+
+This is a provisional engineering selection, not an assertion that either implementation is fully audited, formally verified, or safe for every untrusted-input context. Before adding dependencies, pin exact versions and commits, inspect transitive dependency licenses and advisories, and test the exact released source.
+
+The two implementations have different proof interfaces and acceptance semantics. The harness must preserve and test those differences instead of flattening them into one assumed contract.
+
+## 2. Candidate A — Rust alloy-trie
+
+Observed release metadata:
+- Crate: alloy-trie
+- Version: 0.9.9
+- Release date shown by docs.rs: 2026-10-27
+- Rust edition: 2024
+- Minimum Rust version: 1.85
+- License: MIT OR Apache-2.0
+- Repository: https://github.com/alloy-rs/trie
+- Source module: src/proof/verify.rs
+- Public API: proof::verify_proof
+
+The verifier accepts a 32-byte root, a Nibbles key, an optional expected value (Some for inclusion, None for exclusion), and an iterator over RLP-encoded proof nodes.
+
+The implementation walks the supplied proof sequence, checks each next node against the expected child reference, decodes trie nodes, handles embedded nodes recursively, and checks the final value or exclusion result. It explicitly rejects incomplete proofs and path growth beyond the 64-nibble key bound.
+
+### Strengths for this prototype
+
+- Native Rust integration and a small, focused trie crate.
+- Explicit inclusion and exclusion API.
+- Proof nodes are consumed as an ordered path rather than silently treated as an arbitrary key-value bag.
+- Source includes tests for empty trie, embedded nodes, inclusion, exclusion, divergent paths, and invalid proof behavior.
+- Recent release history shows active maintenance and fixes in exactly relevant parser/proof edge cases.
+- MIT/Apache dual licensing is compatible with a permissive public research repository, subject to normal dependency review.
+
+### Version 0.9.9 regression signals
+
+The 0.9.9 changelog records:
+- proof verifier rejects an in-place extension whose child is not a branch node (issue/PR #180);
+- node decoder rejects oversized leaf and extension keys (#192);
+- hash builder skips a hash-mask bit for inlined branch nodes (#199);
+- serde hash-builder value length validation (#182).
+
+These are concrete security-relevant correctness fixes. They do not by themselves establish that a security vulnerability was assigned, exploited, or fully remediated. We must preserve regression fixtures for the first three and inspect the corresponding patches before pinning.
+
+### Important API/semantic constraints
+
+- The key is supplied as nibbles. The caller must derive the correct Ethereum secure-trie key first and convert its bytes to nibbles exactly once.
+- The expected value is the raw trie leaf value. Account RLP and storage-value RLP decoding are separate layers above MPT verification.
+- The proof iterator order matters. The fixture adapter must preserve the node path order expected by the verifier.
+- None represents verified exclusion, not an implicit zero balance. The collateral layer must retain that distinction until the product semantics explicitly approve treating absence as zero.
+- The verifier's internal path checks do not establish execution-header authenticity, token code identity, Solidity storage layout, or finality.
+
+## 3. Candidate B — go-ethereum trie.VerifyProof
+
+Observed package documentation:
+- Module: github.com/ethereum/go-ethereum
+- Version shown by pkg.go.dev: v1.17.10
+- Package: trie
+- API: VerifyProof(rootHash, key, proofDb)
+- License metadata shown by pkg.go.dev: GPL-3.0 and LGPL-3.0
+- Repository: https://github.com/ethereum/go-ethereum
+
+The implementation accepts a root hash, raw key bytes, and a key-value proof database. It repeatedly retrieves the node identified by the expected hash, decodes it, follows the key path, and returns either the value or nil for a non-inclusion result.
+
+The generic verifier does not perform the caller's secure-key hashing. For Ethereum account/storage proofs, the harness must pass the already-derived 32-byte secure-trie key:
+- account key = keccak256(20-byte address);
+- storage key = keccak256(32-byte Solidity storage slot).
+
+The Go implementation is useful as an independent oracle because its proof lookup model differs from Alloy's ordered node iterator.
+
+### Strengths
+
+- Maintained, widely used Ethereum execution client implementation.
+- VerifyProof is a dedicated public proof-verification API.
+- Its tests include successful proofs, one-element proofs, corrupted proof-node mutation, and non-existent-key proofs.
+- The implementation and test suite are part of a major independent execution client rather than a wrapper around Alloy.
+
+### Constraints and risks
+
+- Its proof input is a key-value reader keyed by node hash, not an ordered proof sequence.
+- Extra unrelated entries in the proof database are not necessarily rejected by the lookup algorithm. The test harness must explicitly classify this as a policy-level difference rather than assuming the Go API enforces minimal/exact proof consumption.
+- Duplicate input nodes can collapse or conflict during map construction; fixture validation must detect duplicate and conflicting nodes before constructing the database.
+- It returns nil for non-inclusion. The wrapper must distinguish verified exclusion from missing proof nodes and malformed proof errors.
+- The package's reported licensing is GPL/LGPL. Keep it in isolated test-only tooling and conduct a proper license review before distributing any linked binary or derivative. Do not add it to the SolverNet runtime.
+- A current package version and active maintenance are not substitutes for a review of advisories, release notes, and the exact pinned source.
+
+## 4. Proof acceptance differences to test
+
+The differential harness must not assume identical proof containers or identical error taxonomies.
+
+| Dimension | alloy-trie 0.9.9 | go-ethereum v1.17.10 |
+|---|---|---|
+| Input form | Ordered RLP node iterator | Key-value reader indexed by Keccak node hash |
+| Key form | Nibbles; caller supplies secure key path | Bytes; caller supplies secure key path |
+| Inclusion | Expected raw value as Some | Returns raw value |
+| Exclusion | Expected value None | Returns nil value |
+| Embedded children | Decodes/processes in-place nodes while walking | Embedded nodes are decoded as part of parent; external hashed children loaded from DB |
+| Extra proof material | Ordered stream is checked against expected next node; trailing unrelated node should fail | Unused DB entries may be ignored by lookup |
+| Missing node | Verification error | Missing proof node error |
+| Error contract | Structured ProofVerificationError | Go error |
+| Role | Primary prototype library candidate | Independent differential oracle |
+
+The harness must include:
+1. Canonical valid inclusion proof.
+2. Canonical valid exclusion proof.
+3. Valid path with embedded child.
+4. Valid path with hashed child.
+5. Missing hashed child.
+6. Wrong root.
+7. Wrong key.
+8. Mutated RLP node.
+9. Extra unrelated node appended to Alloy's ordered stream.
+10. Extra unrelated node inserted into Geth's proof database.
+11. Duplicate identical node in input.
+12. Conflicting duplicate hash entry.
+13. Truncated proof.
+14. A proof with the correct path but wrong expected value.
+15. Non-canonical RLP and malformed compact path cases.
+
+Expected divergence:
+- A proof database containing valid path nodes plus unrelated unused entries may still verify in Geth because the lookup path never requests those entries.
+- The strict fixture/protocol layer must reject unused or duplicate supplied nodes according to the corpus policy.
+- This policy must be tested independently from each library's core result. Do not report Geth as incorrect merely because its generic database API has a looser container contract.
+
+## 5. Fixture adapter and normalization boundary
+
+The fixture corpus stores raw proof nodes in the order returned by the proof source, plus the expected secure key and provenance. The adapter may build two separate inputs:
+- ordered byte sequence for Alloy;
+- hash-indexed in-memory database for Geth.
+
+Normalization is allowed only for transport representation:
+- validate even-length hex and byte bounds;
+- reject duplicate raw nodes and conflicting node hashes;
+- compute Keccak-256 of each raw RLP node for the Geth database key;
+- preserve the original raw node bytes;
+- do not rewrite RLP, compact paths, child references, or node contents;
+- do not silently remove malformed or unrelated nodes from the canonical corpus.
+
+The test harness must retain both the original source order and the hash-indexed map. It must record any conversion loss or collision (which should be impossible for distinct nodes absent a cryptographic collision, but must still be detected as a duplicate-key condition).
+
+For strict proof minimality, implement a small independent path-consumption auditor or use Alloy's ordered verifier as a separate strict-policy check. Do not rely on Geth's database API to reject extra nodes. Do not treat Alloy's acceptance as independent confirmation of Alloy's own parser behavior.
+
+## 6. Security and maintenance review status
+
+Evidence reviewed:
+- Alloy 0.9.9 docs and crate metadata.
+- Alloy 0.9.9 changelog, including the proof/node fixes listed above.
+- Alloy proof verifier source and its in-tree tests.
+- go-ethereum trie package documentation for v1.17.10.
+- go-ethereum proof.go implementation and proof tests.
+- Ethereum execution-spec MPT structural test documentation and recent fixture expansion.
+
+Not established:
+- Complete CVE/advisory history for either project.
+- Formal verification of either verifier.
+- Independent audit coverage of every proof parser branch.
+- Whether all current upstream test vectors are imported by both packages.
+- Exact dependency graph and license obligations after pinning.
+- Fuzz corpus coverage and resource limits under our threat model.
+- Equivalence of all malformed-input acceptance behavior.
+
+No claim of “no known vulnerabilities” is made. The review found relevant correctness fixes in Alloy's recent release notes, but did not establish a complete vulnerability history. A separate advisory audit and patch inspection are mandatory before dependency pinning.
+
+## 7. Version pinning plan
+
+Provisional pins for the test spike:
+- Rust: alloy-trie = 0.9.9 (exact version, not caret range).
+- Go oracle: github.com/ethereum/go-ethereum v1.17.10 (exact module version).
+
+These are proposed pins only. Do not add them until:
+1. the relevant Alloy 0.9.9 release tag commit is confirmed;
+2. the Go v1.17.10 tag commit is confirmed;
+3. release source matches the inspected implementation;
+4. transitive dependencies and licenses are inventoried;
+5. relevant security advisories are checked;
+6. lockfiles and build metadata are committed;
+7. the fixture corpus is ready to exercise both.
+
+Do not use a floating latest, branch head, or semver-compatible range for security-critical verification.
+
+## 8. Next implementation sequence
+
+1. Inspect the exact Alloy patches for #180, #192, and #199 and turn each into a named regression fixture.
+2. Inspect the exact Geth v1.17.10 tag source and compare it with the currently fetched source.
+3. Build a tiny language-neutral corpus schema and hand-checked synthetic vectors before adding code.
+4. Implement the Rust adapter around Alloy's verifier without adding custom MPT parsing.
+5. Build the Go oracle as a separate test-only executable or CI job, not a production library dependency.
+6. Run both against the same canonical proof cases using their native input forms.
+7. Add malformed proof mutation and fuzzing before expanding to real EIP-1186 fixtures.
+8. Only then decide whether a custom strict proof-container auditor is required beyond Alloy's ordered path verifier.
+
+The first Rust milestone should use upstream verifier logic. We should not write our own MPT decoder merely to reproduce a maintained implementation; custom parsing is justified only by a demonstrated gap and must receive independent review.
+
+## 9. References
+
+- Alloy crate docs: https://docs.rs/alloy-trie/0.9.9/alloy_trie/
+- Alloy 0.9.9 changelog: https://docs.rs/crate/alloy-trie/0.9.9/source/CHANGELOG.md
+- Alloy source repository: https://github.com/alloy-rs/trie
+- go-ethereum trie package: https://pkg.go.dev/github.com/ethereum/go-ethereum/trie
+- go-ethereum proof implementation: https://github.com/ethereum/go-ethereum/blob/master/trie/proof.go
+- go-ethereum proof tests: https://github.com/ethereum/go-ethereum/blob/master/trie/proof_test.go
+- Ethereum execution-spec MPT tests: https://steel.ethereum.foundation/docs/execution-specs/tests/mpt/
+
+These sources support the implementation and maintenance observations above. They do not constitute an independent security audit.
+
+## 10. Status
+
+Provisional selection: Alloy Rust verifier candidate plus Geth Go differential oracle. No dependency has been added, no fixture corpus has been committed, and no tests or benchmarks have run in SolverNet. The next gate is exact patch/advisory inspection and a language-neutral synthetic corpus.
