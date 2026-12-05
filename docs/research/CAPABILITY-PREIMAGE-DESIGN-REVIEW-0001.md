@@ -54,7 +54,7 @@ The uint32 namespace version is a deliberate refinement over the earlier bytes32
 - Keep a human-readable registry record mapping the identifier to owner, display name, documentation, status, and supported namespace versions. Registry metadata is discoverability/governance data; the identifier itself remains the cryptographic identity.
 - A consumer pins the expected resulting applicationDomain. It must not accept an arbitrary application domain supplied by the capability issuer.
 
-- For a chain-bound application, derive the domain with the authenticated network identity included: `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. This is necessary because the existing CapabilityDigest EIP-712 domain binds `chainId` and `verifyingContract`, but not the chain trust-profile hash. A claim's genesis hash being public in a ZK statement is not enough to prevent replay of a capability signature across two networks that reuse the same chain ID and verifier address.
+- For a chain-bound application, derive the domain with the authenticated network identity included: `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. This is necessary because the existing CapabilityDigest EIP-712 domain binds `chainId` and `verifyingContract`, but not the chain trust-profile hash. A claim's chain trust-profile hash being public in a ZK statement is not enough to prevent replay of a capability signature across two networks that reuse the same chain ID and verifier address.
 - The consumer must pin the expected applicationDomain derived for its configured chain trust-profile identity and reject any mismatch. The capability's applicationDomain field then carries that network binding inside the already-hashed capability struct without changing CapabilityDigest's nine-field ABI. If a future design chooses to extend the EIP-712 domain with a salt instead, that is a separate digest-schema revision and must not be mixed with this profile.
 
 The 32-byte random identifier makes accidental collision negligible; it does not prove who owns the application. Ownership and authorization are separate registry or signature questions.
@@ -251,7 +251,7 @@ For stronger composability, revise the candidate to:
         bytes32 executionProfileHash
     )
 
-The operation hash is then independently scoped to the application namespace. The outer capability continues to bind applicationDomain separately; this deliberate redundancy makes cross-application reuse harder to do accidentally and gives independent components a self-contained operation identity. For chain separation, applicationDomain must itself be derived with the trusted chain trust-profile hash; the outer EIP-712 domain currently includes chainId and verifyingContract but not genesis hash.
+The operation hash is then independently scoped to the application namespace. The outer capability continues to bind applicationDomain separately; this deliberate redundancy makes cross-application reuse harder to do accidentally and gives independent components a self-contained operation identity. For chain separation, applicationDomain must itself be derived with the trusted chain trust-profile hash; the outer EIP-712 domain currently includes chainId and verifyingContract but not the chain trust-profile hash.
 
 Likewise, schemaHash must commit to both:
 - the semantic schema definition; and
