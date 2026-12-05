@@ -199,3 +199,21 @@ func TestRejectWrongTokenCodeHash(t *testing.T) {
 		t.Fatalf("error = %v, want ErrCodeHashMismatch", err)
 	}
 }
+
+func TestMappingClaimPreservesMissingAccountNodeCategory(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	claim := fixtureClaim(t, f, big.NewInt(42))
+	_, err := VerifyMappingBalance(claim, nil, decodeNodes(t, f.StorageProof))
+	if !errors.Is(err, ErrAccountProof) || !errors.Is(err, ErrMissingNode) {
+		t.Fatalf("error = %v, want ErrAccountProof and ErrMissingNode", err)
+	}
+}
+
+func TestMappingClaimPreservesMissingStorageNodeCategory(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	claim := fixtureClaim(t, f, big.NewInt(42))
+	_, err := VerifyMappingBalance(claim, decodeNodes(t, f.AccountProof), nil)
+	if !errors.Is(err, ErrStorageValue) || !errors.Is(err, ErrMissingNode) {
+		t.Fatalf("error = %v, want ErrStorageValue and ErrMissingNode", err)
+	}
+}
