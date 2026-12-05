@@ -26,7 +26,7 @@ The claim-predicate prototype may proceed after schema correction. It must be la
 
 **Severity:** High design risk
 
-The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID.
+The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no genesis-hash field, so merely adding genesisHash to a public proof input does not bind the issuer's capability signature to that network.
 
 **Required change:** Add `chainGenesisHash: bytes32` to the claim, or define an equally strong immutable `chainIdentity` resolved through a trusted registry. For the first schema, prefer the explicit genesis hash because it is straightforward to encode and compare. The trusted header source must be configured under the same identity; merely proving a claimant-supplied genesis hash is not sufficient.
 
@@ -35,6 +35,8 @@ The public proof statement must bind:
 - genesis hash / chain identity;
 - capability EIP-712 chain context;
 - the selected header/finality source profile.
+
+**Additional signature-replay requirement:** The genesis identity must be bound into the capability digest itself, not merely supplied as a public proof input. CapabilityDigest's current EIP-712 domain includes `chainId` and `verifyingContract`, but not genesis hash. For the current nine-field struct, the proposed no-ABI-change route is to derive the expected `applicationDomain` as `keccak256(abi.encode(APP_DOMAIN_TYPEHASH, applicationId, namespaceVersion, chainGenesisHash))`, then require the consumer to compare the capability's applicationDomain against that configured expected value. The candidate type string is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. Extending the EIP-712 domain with a genesis salt is an alternative, but would be a separate digest-schema revision. A claim's public genesis hash alone does not prevent signature replay.
 
 A verifier must reject a mismatch between the capability's authorized network, the configured chain identity, and the claim. If a deployment intentionally authorizes multiple networks, that must be an explicit multi-domain authorization rule, not an implicit acceptance of arbitrary `chainId` values.
 
