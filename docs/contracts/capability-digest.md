@@ -1,6 +1,6 @@
 # CapabilityDigest
 
-> **Status:** Candidate source authored; compiler and tests not yet run  
+> **Status:** Candidate source compiled; 19/19 native tests pass; independent review pending  
 > **Canonical source:** `contracts/huff/CapabilityDigest.huff`  
 > **Design decision:** Proposed in ADR-0006  
 > **Last updated:** 2026-12-05
@@ -35,6 +35,12 @@ The implementation rejects:
 - a validity interval whose start is later than its expiry.
 
 No storage is touched. The contract is stateless and has no external calls.
+
+### Compiled bytecode review
+
+Huff Neo 1.7.1 compiled the candidate for an explicit Cancun test/build baseline. The generated runtime is 372 bytes. A manual opcode disassembly confirmed the intended dispatcher and validation branches, eight argument-word loads, three Keccak operations (struct, domain, final EIP-712 envelope), and a 32-byte return. No storage opcodes or external-call opcodes appear in the runtime. The final hash covers exactly 66 bytes: the two-byte `0x1901` prefix followed by the domain and struct hashes.
+
+This is a manual review, not an independent bytecode audit or formal verification. Cancun is a reproducible compiler/test baseline, not a deployment-chain decision.
 
 ## Adversarial inspiration
 
@@ -122,12 +128,29 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 
 | Test / review | Status | Source commit | Evidence / result |
 |---|---|---|---|
-| Huff syntax/compiler check | Not run | — | hnc 1.7.1 binary not executable in current sandbox |
-| Exact ABI length and selector cases | Designed, not run | — | See ADR-0006 test list |
-| Canonical address/uint48 mutation tests | Designed, not run | — | See ADR-0006 test list |
-| Field/domain differential tests | Designed, not run | — | Independent EIP-712 reference still to be added |
-| Bytecode/disassembly review | Not run | — | Requires compiler output |
-| Independent security review | Not started | — | No security claim |
+| Huff Neo 1.7.1 compilation | Passed | `24246d85b0ecc61e52345d4054b532620ea72c62` | GitHub Actions run 47551078253; explicit Cancun baseline |
+| `MATCHES_EIP712_REFERENCE_VECTOR` | Passed | Same | Fixed chain-1 vector; 3,456 gas reported by native runner |
+| `CHAIN_ID_IS_BOUND_IN_DOMAIN` | Passed | Same | Same struct, chain ID 2, distinct expected digest |
+| `UNKNOWN_SELECTOR_REVERTS` | Passed | Same | Empty revert |
+| `NONCANONICAL_ISSUER_REVERTS` | Passed | Same | Dirty upper address bits rejected |
+| `NONCANONICAL_SUBJECT_REVERTS` | Passed | Same | Dirty upper address bits rejected |
+| `NONCANONICAL_VALID_AFTER_REVERTS` | Passed | Same | Dirty upper uint48 bits rejected |
+| `NONCANONICAL_EXPIRY_REVERTS` | Passed | Same | Dirty upper uint48 bits rejected |
+| `REVERSED_VALIDITY_INTERVAL_REVERTS` | Passed | Same | validAfter greater than expiry rejected |
+| `SHORT_CALLDATA_REVERTS` | Passed | Same | Truncated static ABI rejected |
+| `TRAILING_CALLDATA_REVERTS` | Passed | Same | Extra ABI word rejected |
+| `EQUAL_VALIDITY_BOUNDARIES_ARE_ACCEPTED` | Passed | Same | Equality boundary accepted |
+| `ISSUER_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `SUBJECT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `OPERATION_HASH_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `DATA_COMMITMENT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `POLICY_COMMITMENT_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `VALID_AFTER_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `EXPIRY_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| `NONCE_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
+| Manual runtime disassembly | Completed | Same | 372-byte runtime; no storage or external-call opcodes observed |
+| Independent maintained-library cross-check | Pending | — | Hardcoded vectors currently originate from a separate Python Keccak implementation; external-library/wallet cross-check still required |
+| Independent security review | Not started | — | No production security claim |
 
 ## Open questions
 
@@ -146,12 +169,16 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 
 ## Build and provenance record
 
-- Huff compiler: Huff Neo `hnc` 1.7.1 selected; execution not verified.
+- Huff compiler: Huff Neo `hnc 1.7.1 (rev: 2fe1d0c9)`.
 - Dependencies: None in the contract source.
-- Build command/configuration: Not yet pinned for this contract.
-- Source commit and working-tree state: Pending first implementation commit.
-- Creation bytecode hash: Not produced.
-- Runtime bytecode hash: Not produced.
-- Test command and environment: Not run.
-- Independent review status: Not started.
-- Known limitations: Candidate source is uncompiled and untested; hash constants require independent executable cross-check; schema remains proposed.
+- Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
+- Native test command: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`.
+- Source commit tested: `24246d85b0ecc61e52345d4054b532620ea72c62`.
+- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — completed successfully; 19 passed, 0 failed.
+- Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28`.
+- Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
+- Runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
+- Test gas: positive digest vector reports 3,456 gas in the Huff Neo native runner; this is a test-runner measurement, not a deployment benchmark.
+- EVM target: Cancun is pinned as the current reproducible build/test baseline only; target chain/fork is not selected.
+- Independent review status: Manual opcode disassembly completed; independent maintained-library cross-check and security review remain pending.
+- Known limitations: Schema remains proposed; no signature verification, state, replay prevention, delegation, revocation, evaluator enforcement, or disclosure control.
