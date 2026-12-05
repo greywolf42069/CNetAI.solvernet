@@ -328,3 +328,21 @@ The fixture's block hash is a placeholder, its token code hash is synthetic, and
 
 The JSON schema intentionally does not impose a proof-node count cap. Runtime byte/node/depth limits must be selected from corpus evidence and hostile-input analysis, not hidden inside a transport schema.
 
+
+
+## 15. Empty-trie exclusion semantics and current oracle exception
+
+The corpus now contains:
+- a balance-inclusion fixture with a one-leaf storage trie;
+- a state-exclusion-only fixture whose authenticated-by-fixture account storageRoot is the canonical empty trie root and whose storage proof array is empty.
+
+The empty trie root is:
+
+    0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421
+
+For MPT semantics, an empty trie proves exclusion for every key without requiring a node. The verifier result must be an explicit exclusion outcome. It must not be converted into a scalar zero or a balance claim by the MPT layer.
+
+The Geth v1.17.11 oracle currently rejects this case because VerifyProof requests a root node from the proof database even though the empty trie has no nodes. Upstream PR #36322 proposes returning successful nil for the empty root and was open/in triage on 2026-12-05. Record this as a known version-specific Geth gap; do not change expected protocol semantics to match it.
+
+The JSON fixture schema permits an empty proof array and nullable expectedBalance/storageScalarRlp for state-exclusion-only cases. Runtime code must keep the claim mode explicit and reject attempts to treat state-exclusion-only fixtures as balance-inclusion claims.
+
