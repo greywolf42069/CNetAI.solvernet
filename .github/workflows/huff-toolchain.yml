@@ -75,6 +75,7 @@ jobs:
           set -euo pipefail
           mkdir -p toolchain-evidence
           hnc --evm-version cancun test/CapabilityDigest.t.huff test 2>&1 | tee toolchain-evidence/capability-digest-tests.log
+          hnc --evm-version cancun test/CapabilityDigest.t.huff test --match VERIFYING_CONTRACT_IS_BOUND --target-address 0x1111222233334444555566667777888899990000 2>&1 | tee toolchain-evidence/capability-digest-verifying-contract-test.log
 
       - name: Preserve compiler and build evidence
         if: always()
