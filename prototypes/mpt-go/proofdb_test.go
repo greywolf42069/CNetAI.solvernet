@@ -48,7 +48,7 @@ func TestRejectUnusedExtraNode(t *testing.T) {
 
 func TestEmptyTrieExclusionCompatibility(t *testing.T) {
 	key := make([]byte, common.HashLength)
-	got, err := VerifyProof(EmptyTrieRoot, key, nil, false)
+	got, err := VerifyProof(emptyTrieRoot, key, nil, false)
 	if err != nil {
 		t.Fatalf("empty trie exclusion: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestEmptyTrieExclusionCompatibility(t *testing.T) {
 
 func TestEmptyTrieCannotSatisfyInclusion(t *testing.T) {
 	key := make([]byte, common.HashLength)
-	_, err := VerifyProof(EmptyTrieRoot, key, nil, true)
+	_, err := VerifyProof(emptyTrieRoot, key, nil, true)
 	if !errors.Is(err, ErrExpectedPresent) {
 		t.Fatalf("error = %v, want ErrExpectedPresent", err)
 	}
@@ -80,5 +80,13 @@ func TestRejectProofBounds(t *testing.T) {
 	_, err := VerifyProof(common.HexToHash("0x01"), key, tooMany, false)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
+	}
+}
+
+func TestEmptyTrieRejectsNonEmptyProof(t *testing.T) {
+	key := make([]byte, common.HashLength)
+	_, err := VerifyProof(emptyTrieRoot, key, [][]byte{{0xc0}}, false)
+	if !errors.Is(err, ErrUnusedNode) {
+		t.Fatalf("error = %v, want ErrUnusedNode", err)
 	}
 }
