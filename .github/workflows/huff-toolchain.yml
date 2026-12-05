@@ -1,0 +1,52 @@
+name: Huff Neo toolchain bootstrap
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/huff-toolchain.yml"
+      - "toolchain/huff-neo/**"
+      - "src/**/*.huff"
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    name: Verify pinned Huff Neo on Linux x86-64
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout SolverNet
+        uses: actions/checkout@v4
+
+      - name: Install pinned Huff Neo
+        uses: cakevm/huff-neo-toolchain@65b08ca4fdef76e097484d376b4621ae8cc77b21
+        with:
+          version: "1.7.1"
+          platform: "unknown-linux-gnu"
+
+      - name: Identify compiler and capture CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p toolchain-evidence
+          {
+            echo "runner=$(uname -a)"
+            echo "arch=$(uname -m)"
+            echo "PATH=$PATH"
+            echo "--- candidate executables ---"
+            command -v hnc || true
+            command -v huff-neo || true
+            echo "--- hnc version ---"
+            hnc --version
+            echo "--- hnc help ---"
+            hnc --help
+          } 2>&1 | tee toolchain-evidence/bootstrap.log
+
+      - name: Preserve bootstrap evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: huff-neo-1.7.1-bootstrap
+          path: toolchain-evidence/
+          if-no-files-found: warn
