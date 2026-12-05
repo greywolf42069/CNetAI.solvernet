@@ -17,7 +17,7 @@ It contains exactly seven fields:
 | Order | Field | Solidity ABI type | Meaning |
 |---:|---|---|---|
 | 1 | `chainId` | `uint256` | EVM chain identifier claimed by the data provider |
-| 2 | `chainGenesisHash` | `bytes32` | Genesis block hash identifying the network under the configured trust profile |
+| 2 | `chainTrustProfileHash` | `bytes32` | Versioned chain trust-profile hash binding chain identity, fork checkpoint, consensus, and finality rules |
 | 3 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
 | 4 | `blockHash` | `bytes32` | Claimed block hash; disambiguates the height across forks |
 | 5 | `asset` | `address` | ERC-20 contract address |
@@ -30,7 +30,7 @@ Canonical payload bytes are exactly:
 
 in the field order above: seven 32-byte ABI words, exactly 224 bytes. No selector, dynamic offsets, trailing bytes, strings, decimals, symbols, token metadata, floating-point values, or optional fields are present.
 
-This is a **claim schema**, not a state-proof schema. It is sufficient to develop commitment, opening, and private range-predicate machinery without pretending that the source of the claim is already authenticated. The first proof interface is **balance-private, context-public**: chain identity, block, asset, account, threshold, and capability context are public inputs constrained to the committed payload and authorization. They must not be unconstrained private witness fields.
+This is a **claim schema**, not a state-proof schema. It is sufficient to develop commitment, opening, and private range-predicate machinery without pretending that the source of the claim is already authenticated. The first proof interface is **balance-private, context-public**: chain trust profile, block, asset, account, threshold, and capability context are public inputs constrained to the committed payload and authorization. They must not be unconstrained private witness fields.
 
 ## 2. Why this is the right first slice
 
@@ -73,7 +73,7 @@ A structurally valid encoding additionally requires:
 6. `account != address(0)`.
 7. `balance` is any uint256 value, including zero and the maximum value.
 
-These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value. The genesis hash must match a configured chain trust profile, and the block number/hash pair must match an authenticated header; payload values alone establish neither.
+These checks establish only that the claim is well-formed. They do not establish that the block exists, that the block is canonical/finalized, that the asset is a genuine ERC-20, or that the account's balance mapping contains the claimed value. The chain trust-profile hash must match the verifier's pinned profile, and the block number/hash pair must match an authenticated header; payload values alone establish neither.
 
 No assumption is made about token decimals. A threshold MUST be expressed in the same raw unit as `balance`. Any conversion to human display units is outside the consensus payload and must not affect the predicate.
 
@@ -161,7 +161,7 @@ The proof relation must establish all of the following, not merely compare two p
 4. The data commitment recomputes to the public commitment using the secret factor.
 5. The predicate `balance >= minimumBalance` holds.
 6. The claim's `blockNumber` and `blockHash` equal the authenticated header context; its `asset` and `account` equal the public request context.
-7. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses. The expected `applicationDomain` must also be derived from the configured application ID, namespace version, and this same `chainGenesisHash`, and the consumer must reject a mismatch. This binds genesis identity into the capability struct because CapabilityDigest's current EIP-712 domain contains chain ID and verifying contract but not genesis hash.
+7. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainTrustProfileHash` equals the verifier-pinned chain trust-profile identity. It is not enough to prove claimant-supplied network identifiers as private witnesses. The expected `applicationDomain` must also be derived from the configured application ID, namespace version, and this same `chainTrustProfileHash`, and the consumer must reject a mismatch. This binds genesis identity into the capability struct because CapabilityDigest's current EIP-712 domain contains chain ID and verifying contract but not genesis hash.
 8. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
 9. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
 
@@ -209,7 +209,7 @@ A token allowlist is not a substitute for proof: it is a bounded support policy 
 
 This restriction belongs to the provenance profile, not to the seven-field claim encoding. The claim schema can represent an address without asserting that SolverNet knows how to authenticate its balance.
 
-The capability's `applicationDomain` must be chain-specific for this profile. Its proposed preimage is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainGenesisHash)`. The consumer pins the expected result for its configured network; a caller-supplied domain is never accepted without comparison. This adds genesis binding to the already-hashed capability struct without changing CapabilityDigest's nine-field ABI.
+The capability's `applicationDomain` must be chain-specific for this profile. Its proposed preimage is `ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)`. The chain trust-profile descriptor must itself bind chain ID, genesis hash, a fork-discriminating authenticated checkpoint, consensus/header authentication, and finality policy; the profile hash is pinned by the verifier and versioned when those assumptions change. The consumer pins the expected result for its configured network; a caller-supplied domain is never accepted without comparison. This adds genesis binding to the already-hashed capability struct without changing CapabilityDigest's nine-field ABI.
 
 The future state-evidence design must select its trust model explicitly: for example, an on-chain light client/finality oracle, a separately governed header attestation, or another independently verifiable source. These choices have materially different security and liveness properties. They are not silently assumed by this schema.
 
