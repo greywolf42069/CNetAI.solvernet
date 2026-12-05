@@ -108,6 +108,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	accountKey, storageKey := DeriveSecureTrieKeys(
+		fixtureAddress(t, f.Token.Address),
 		fixtureAddress(t, f.Account),
 		common.BigToHash(slot),
 	)
@@ -127,6 +128,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	}
 	result, err := VerifyMappingBalance(
 		fixtureHash(t, f.ExecutionHeader.StateRoot),
+		fixtureAddress(t, f.Token.Address),
 		fixtureAddress(t, f.Account),
 		common.BigToHash(slot),
 		decodeNodes(t, f.AccountProof),
