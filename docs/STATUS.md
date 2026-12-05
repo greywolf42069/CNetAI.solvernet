@@ -22,7 +22,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | Privacy-preserving networking | Architecture/research baseline committed; implementation not started | Per-traffic-class identities, overlay isolation, host-level egress enforcement, Dandelion adversary evaluation, and packet-level leak tests reviewed |
 | Cryptographic standards review | Initial PQC research baseline committed; suite selection not started | ML-KEM, ML-DSA, SLH-DSA, FN-DSA status, AEAD, crypto agility, and EVM verification boundaries evaluated against current standards |
 | FHE backend evaluation | Not started | Reproducible benchmark and security/maturity assessment |
-| Functional/capability enforcement research | Initial threat/property baseline committed; enforcement model not selected | Workload-specific enforcement matrix, collusion threshold, output leakage controls, and independently reviewed evidence model |
+| Functional/capability enforcement research | Initial threat/property baseline committed; enforcement model not selected | Workload-specific enforcement matrix, collusion threshold, output leakage controls, and independently reviewed evidence model |\n| ERC-8525 standards review | Specification-level review committed; implementation audit not performed | Review reference code, tests, release liveness, authorizer trust, key-share robustness, and conformance boundaries |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
 | Threshold model | Not started | Explicit corruption threshold and liveness assumptions |
 | EVM interface | Not implemented | Versioned interface, domain separation, replay rules, and tests |
@@ -35,7 +35,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
 - `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
-- `docs/research/CRYPTOGRAPHY-RESEARCH-0001.md` — PQC standards baseline, crypto agility, signature/KEM choices, AEAD, and EVM verification boundaries.\n- `docs/research/CAPABILITY-ENFORCEMENT-AND-RESOURCE-ECONOMY-0001.md` — property separation, ERC-8525 draft review, candidate enforcement compositions, and buyer-funded resource-market hypotheses.
+- `docs/research/CRYPTOGRAPHY-RESEARCH-0001.md` — PQC standards baseline, crypto agility, signature/KEM choices, AEAD, and EVM verification boundaries.\n- `docs/research/CAPABILITY-ENFORCEMENT-AND-RESOURCE-ECONOMY-0001.md` — property separation, ERC-8525 draft review, candidate enforcement compositions, and buyer-funded resource-market hypotheses.\n- `docs/research/ERC-8525-SPECIFICATION-REVIEW-0001.md` — specification-level review, release-quorum liveness questions, authorizer trust, evidence boundaries, and adversarial test requirements.
 
 These are architecture decisions and research requirements, not implementation evidence or production security claims.
 
