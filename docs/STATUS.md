@@ -26,7 +26,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | ERC-8525 standards review | Specification review and first-pass reference-code review committed; full audit not performed | Complete state-machine/backend audit, adversarial tests, authorizer trust review, key-share robustness, and conformance boundaries |
 | ZK proof system evaluation | Not started | Soundness, setup, verifier cost, proof size, and circuit constraints measured |
 | Threshold model | Not started | Explicit corruption threshold and liveness assumptions |
-| EVM interface | Candidate CapabilityDigest compiled; 19/19 native Huff tests pass; manual runtime disassembly completed | Cross-check against an independent maintained EIP-712 library, test verifying-contract separation, obtain independent review, then decide stateful replay/authorization interfaces |
+| EVM interface | Candidate CapabilityDigest compiled; 19/19 base tests plus 1/1 verifying-contract domain test pass; manual runtime disassembly completed | Cross-check against an independent maintained EIP-712 library, obtain independent review, then decide stateful replay/authorization interfaces |
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented | End-to-end adversarial acceptance tests pass |
@@ -53,8 +53,8 @@ These are architecture decisions and research requirements, not implementation e
 ## Immediate next actions
 
 1. Cross-check the EIP-712 type hashes and fixed digests against an independent maintained Ethereum library or wallet implementation.
-2. Add a verifying-contract differential test so the EIP-712 address(this) domain binding is falsified directly, not inferred from source inspection.
-3. Obtain an independent source and bytecode review of CapabilityDigest; review stack/memory assumptions and compiler output.
+2. Obtain an independent source and bytecode review of CapabilityDigest; review stack/memory assumptions and compiler output.
+3. Cross-check the type hashes and fixed digests against an independent maintained Ethereum library or wallet implementation.
 4. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
 5. Accept or revise ADR-0006 before designing signature verification, nonce consumption, delegation, or revocation state.
 6. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
