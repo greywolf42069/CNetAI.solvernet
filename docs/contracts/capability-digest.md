@@ -150,7 +150,7 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 | `NONCE_MUTATION_CHANGES_DIGEST` | Passed | Same | One-field mutation vector |
 | `VERIFYING_CONTRACT_IS_BOUND` | Passed | `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf` | Separate test file, alternate `--target-address`; run 47551423349 |
 | Manual runtime disassembly | Completed | Same | 372-byte runtime; no storage or external-call opcodes observed |
-| Independent maintained-library cross-check | Pending | — | Hardcoded vectors currently originate from a separate Python Keccak implementation; external-library/wallet cross-check still required |
+| Independent maintained-library cross-check | Passed | `3e4644ddf059e6981f573cc4692b60b5d702dda3` | ethers 6.17.0; type hashes, domain separator, struct hash, chain/contract domains, equality boundary, and all eight field mutations agree |
 | Independent security review | Not started | — | No production security claim |
 
 ## Open questions
@@ -174,12 +174,14 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 - Dependencies: None in the contract source.
 - Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
 - Native test commands: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`; `hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000`.
-- Source commit tested: `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf`.
-- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) also passed the isolated verifying-contract test (1/1).
-- Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28`.
+- Independent reference command: `npm install --prefix test/reference --ignore-scripts --no-audit --no-fund --package-lock=true`; `node test/reference/capability-digest-reference.mjs`.
+- Source/test commit tested: `3e4644ddf059e6981f573cc4692b60b5d702dda3`.
+- GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) passed the isolated verifying-contract test (1/1). Final [run 47551705527](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551705527) passed the Huff suites (19/19 + 1/1) and the ethers 6.17.0 reference script (18 assertions).
+- Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28` (from the initial build run; same source bytecode).
+- Final CI artifact: [run 47551705527 artifact 15945459006](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551705527/artifacts/15945459006), 12,902 bytes; archive SHA-256 `53ee6b83cfd6819dfe98e9b14789c815edf1a6ce351f1b914b4fe14bef2d35f6`. Includes compiler logs, bytecode artifact, test logs, ethers package lock, and dependency tree.
 - Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
 - Runtime bytecode: 372 bytes; SHA-256 `afe5c56d01fd24b6f06117e417d49a63fe2ef359c8a456bbdcac86d935e4e8ed`.
 - Test gas: positive digest vector reports 3,456 gas in the Huff Neo native runner; this is a test-runner measurement, not a deployment benchmark.
 - EVM target: Cancun is pinned as the current reproducible build/test baseline only; target chain/fork is not selected.
-- Independent review status: Manual opcode disassembly completed; independent maintained-library cross-check and security review remain pending.
+- Independent review status: Manual opcode disassembly and independent ethers 6.17.0 cross-check completed; independent security review remains pending.
 - Known limitations: Schema remains proposed; no signature verification, state, replay prevention, delegation, revocation, evaluator enforcement, or disclosure control.
