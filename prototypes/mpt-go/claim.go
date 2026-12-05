@@ -24,6 +24,25 @@ type accountValue struct {
 	CodeHash    common.Hash
 }
 
+func validateClaimProofBounds(accountProof, storageProof [][]byte) error {
+	if len(accountProof)+len(storageProof) > MaxProofNodes {
+		return fmt.Errorf("%w: combined proof node count exceeds %d", ErrBounds, MaxProofNodes)
+	}
+	total := 0
+	for _, proof := range [][][]byte{accountProof, storageProof} {
+		for _, node := range proof {
+			if len(node) == 0 || len(node) > MaxNodeBytes {
+				return fmt.Errorf("%w: proof node size %d", ErrBounds, len(node))
+			}
+			if len(node) > MaxTotalProofSize-total {
+				return fmt.Errorf("%w: combined proof bytes exceed %d", ErrBounds, MaxTotalProofSize)
+			}
+			total += len(node)
+		}
+	}
+	return nil
+}
+
 type ClaimStatus string
 
 const (
@@ -64,8 +83,16 @@ func VerifyMappingBalance(
 	storageProof [][]byte,
 	expectedBalance *big.Int,
 ) (ClaimResult, error) {
-	if expectedBalance != nil && expectedBalance.Sign() <= 0 {
-		return ClaimResult{}, ErrClaimMode
+	if expectedBalance != nil {
+		if expectedBalance.Sign() <= 0 {
+			return ClaimResult{}, ErrClaimMode
+		}
+		if expectedBalance.BitLen() > 256 {
+			return ClaimResult{}, fmt.Errorf("%w: expected balance exceeds uint256", ErrBounds)
+		}
+	}
+	if err := validateClaimProofBounds(accountProof, storageProof); err != nil {
+		return ClaimResult{}, err
 	}
 	accountKey, storageKey := DeriveSecureTrieKeys(tokenAddress, account, mappingSlot)
 	accountResult, err := VerifyProof(stateRoot, accountKey[:], accountProof, true)
@@ -76,6 +103,9 @@ func VerifyMappingBalance(
 	var authenticated accountValue
 	if err := rlp.DecodeBytes(accountResult.Value, &authenticated); err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrAccountRLP, err)
+	}
+	if authenticated.Balance == nil || authenticated.Balance.BitLen() > 256 {
+		return ClaimResult{}, fmt.Errorf("%w: account balance is not uint256", ErrAccountRLP)
 	}
 
 	if expectedBalance == nil {
@@ -100,7 +130,7 @@ func VerifyMappingBalance(
 	if err := rlp.DecodeBytes(storageResult.Value, &actual); err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: non-canonical storage scalar: %v", ErrStorageValue, err)
 	}
-	if actual.Sign() <= 0 || actual.Cmp(expectedBalance) != 0 {
+	if actual.Sign() <= 0 || actual.BitLen() > 256 || actual.Cmp(expectedBalance) != 0 {
 		return ClaimResult{}, fmt.Errorf("%w: got %s, expected %s", ErrStorageValue, actual.String(), expectedBalance.String())
 	}
 	return ClaimResult{
