@@ -136,6 +136,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		fixtureAddress(t, f.Token.Address),
 		fixtureAddress(t, f.Account),
 		common.BigToHash(slot),
+		fixtureHash(t, f.Token.RuntimeCodeHash),
 		decodeNodes(t, f.AccountProof),
 		decodeNodes(t, f.StorageProof),
 		expected,
@@ -178,7 +179,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 }
 
 func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, nil, nil, new(big.Int))
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, nil, nil, new(big.Int))
 	if err != ErrClaimMode {
 		t.Fatalf("error = %v, want ErrClaimMode", err)
 	}
@@ -186,7 +187,7 @@ func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
 
 func TestRejectCombinedClaimProofBounds(t *testing.T) {
 	accountProof := make([][]byte, MaxProofNodes+1)
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, accountProof, nil, nil)
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, accountProof, nil, nil)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
 	}
@@ -194,8 +195,30 @@ func TestRejectCombinedClaimProofBounds(t *testing.T) {
 
 func TestRejectExpectedBalanceAboveUint256(t *testing.T) {
 	tooLarge := new(big.Int).Lsh(big.NewInt(1), 256)
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, nil, nil, tooLarge)
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, common.Hash{}, nil, nil, tooLarge)
 	if !errors.Is(err, ErrBounds) {
 		t.Fatalf("error = %v, want ErrBounds", err)
+	}
+}
+
+func TestRejectWrongTokenCodeHash(t *testing.T) {
+	f := readFixture(t, "synthetic-single-leaf-token-balance-42-v1.json")
+	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongCodeHash := common.HexToHash("0x01")
+	_, err = VerifyMappingBalance(
+		fixtureHash(t, f.ExecutionHeader.StateRoot),
+		fixtureAddress(t, f.Token.Address),
+		fixtureAddress(t, f.Account),
+		common.BigToHash(slot),
+		wrongCodeHash,
+		decodeNodes(t, f.AccountProof),
+		decodeNodes(t, f.StorageProof),
+		big.NewInt(42),
+	)
+	if !errors.Is(err, ErrCodeHashMismatch) {
+		t.Fatalf("error = %v, want ErrCodeHashMismatch", err)
 	}
 }
