@@ -1,0 +1,15 @@
+// Canonical upstream-style smoke fixture for the legacy huffc compiler.
+// This is deliberately not a production contract.
+//
+// MAIN has no stack inputs or outputs.
+// The first word is the 26-byte ASCII string "Hello, World!" right-aligned
+// in a 32-byte EVM word. MSTORE writes the word at memory offset 0.
+// RETURN exposes exactly the first 26 bytes.
+//
+// Expected returned bytes (hex):
+// 0x48656c6c6f2c20776f726c6421
+
+#define macro MAIN() = takes (0) returns (0) {
+    0x48656c6c6f2c20776f726c6421 0x00 mstore
+    0x1a 0x00 return
+}
