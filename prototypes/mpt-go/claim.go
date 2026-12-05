@@ -46,7 +46,7 @@ func validateClaimProofBounds(accountProof, storageProof [][]byte) error {
 type ClaimStatus string
 
 const (
-	ClaimBalanceIncluded ClaimStatus = "BalanceIncluded"
+	ClaimBalanceIncluded    ClaimStatus = "BalanceIncluded"
 	ClaimStateExclusionOnly ClaimStatus = "StateExclusionOnly"
 )
 
@@ -118,8 +118,8 @@ func VerifyMappingBalance(
 		}
 		return ClaimResult{
 			StorageRoot: authenticated.StorageRoot,
-			CodeHash: authenticated.CodeHash,
-			Status: ClaimStateExclusionOnly,
+			CodeHash:    authenticated.CodeHash,
+			Status:      ClaimStateExclusionOnly,
 		}, nil
 	}
 	storageResult, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, true)
@@ -135,8 +135,8 @@ func VerifyMappingBalance(
 	}
 	return ClaimResult{
 		StorageRoot: authenticated.StorageRoot,
-		CodeHash: authenticated.CodeHash,
-		Status: ClaimBalanceIncluded,
-		Balance: new(big.Int).Set(&actual),
+		CodeHash:    authenticated.CodeHash,
+		Status:      ClaimBalanceIncluded,
+		Balance:     new(big.Int).Set(&actual),
 	}, nil
 }

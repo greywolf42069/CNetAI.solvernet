@@ -2,9 +2,9 @@ package mpt
 
 import (
 	"errors"
-			"math/big"
+	"math/big"
 	"os"
-			"testing"
+	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -12,49 +12,49 @@ import (
 
 type fixture struct {
 	FixtureVersion string `json:"fixtureVersion"`
-	FixtureID string `json:"fixtureId"`
-	ClaimMode string `json:"claimMode"`
-	Provenance struct {
-		Kind string `json:"kind"`
-		Generator string `json:"generator"`
-		GeneratorPurpose string `json:"generatorPurpose"`
-		KeccakVariant string `json:"keccakVariant"`
+	FixtureID      string `json:"fixtureId"`
+	ClaimMode      string `json:"claimMode"`
+	Provenance     struct {
+		Kind               string `json:"kind"`
+		Generator          string `json:"generator"`
+		GeneratorPurpose   string `json:"generatorPurpose"`
+		KeccakVariant      string `json:"keccakVariant"`
 		VerificationStatus string `json:"verificationStatus"`
-		TrustLabel string `json:"trustLabel"`
-		Notes string `json:"notes"`
+		TrustLabel         string `json:"trustLabel"`
+		Notes              string `json:"notes"`
 	} `json:"provenance"`
 	ExecutionHeader struct {
-		BlockNumber string `json:"blockNumber"`
-		BlockHash string `json:"blockHash"`
-		StateRoot string `json:"stateRoot"`
+		BlockNumber      string `json:"blockNumber"`
+		BlockHash        string `json:"blockHash"`
+		StateRoot        string `json:"stateRoot"`
 		HeaderValidation string `json:"headerValidation"`
 	} `json:"executionHeader"`
 	Token struct {
-		Address string `json:"address"`
+		Address         string `json:"address"`
 		RuntimeCodeHash string `json:"runtimeCodeHash"`
-		LayoutProfile struct {
-			ProfileID string `json:"profileId"`
-			Kind string `json:"kind"`
+		LayoutProfile   struct {
+			ProfileID   string `json:"profileId"`
+			Kind        string `json:"kind"`
 			MappingSlot string `json:"mappingSlot"`
-			Evidence string `json:"evidence"`
+			Evidence    string `json:"evidence"`
 		} `json:"layoutProfile"`
 	} `json:"token"`
-	Account string `json:"account"`
+	Account         string  `json:"account"`
 	ExpectedBalance *string `json:"expectedBalance"`
-	Derived struct {
-		AccountTrieKey string `json:"accountTrieKey"`
-		MappingSlot string `json:"mappingSlot"`
-		StorageTrieKey string `json:"storageTrieKey"`
-		AccountRLP string `json:"accountRlp"`
+	Derived         struct {
+		AccountTrieKey   string  `json:"accountTrieKey"`
+		MappingSlot      string  `json:"mappingSlot"`
+		StorageTrieKey   string  `json:"storageTrieKey"`
+		AccountRLP       string  `json:"accountRlp"`
 		StorageScalarRLP *string `json:"storageScalarRlp"`
-		StorageRoot string `json:"storageRoot"`
+		StorageRoot      string  `json:"storageRoot"`
 	} `json:"derived"`
 	AccountProof []string `json:"accountProof"`
 	StorageProof []string `json:"storageProof"`
-	Expectation struct {
-		Result string `json:"result"`
+	Expectation  struct {
+		Result        string  `json:"result"`
 		ExpectedValue *string `json:"expectedValue"`
-		ExpectedError string `json:"expectedError"`
+		ExpectedError string  `json:"expectedError"`
 	} `json:"expectation"`
 }
 
@@ -87,14 +87,18 @@ func decodeNodes(t *testing.T, encoded []string) [][]byte {
 func fixtureHash(t *testing.T, value string) common.Hash {
 	t.Helper()
 	b, err := DecodeFixedHex(value, common.HashLength)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return common.BytesToHash(b)
 }
 
 func fixtureAddress(t *testing.T, value string) common.Address {
 	t.Helper()
 	b, err := DecodeFixedHex(value, common.AddressLength)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return common.BytesToAddress(b)
 }
 

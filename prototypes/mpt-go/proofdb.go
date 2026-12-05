@@ -41,7 +41,7 @@ type Result struct {
 }
 
 type proofDB struct {
-	nodes map[common.Hash][]byte
+	nodes   map[common.Hash][]byte
 	used    map[common.Hash]struct{}
 	missing map[common.Hash]struct{}
 }
@@ -51,7 +51,7 @@ func newProofDB(rawNodes [][]byte) (*proofDB, error) {
 		return nil, fmt.Errorf("%w: node count %d > %d", ErrBounds, len(rawNodes), MaxProofNodes)
 	}
 	db := &proofDB{
-		nodes: make(map[common.Hash][]byte, len(rawNodes)),
+		nodes:   make(map[common.Hash][]byte, len(rawNodes)),
 		used:    make(map[common.Hash]struct{}, len(rawNodes)),
 		missing: make(map[common.Hash]struct{}),
 	}
