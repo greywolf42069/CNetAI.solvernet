@@ -51,6 +51,8 @@ jobs:
           fi
       - name: Test adapter
         run: go test -race -count=1 ./...
+      - name: Fuzz proof adapter
+        run: go test -run=^$ -fuzz=FuzzVerifyProofNoPanic -fuzztime=5s .
       - name: Build and measure
         run: |
           go build -trimpath -o /tmp/mpt-go-smoke ./cmd/mpt-smoke
