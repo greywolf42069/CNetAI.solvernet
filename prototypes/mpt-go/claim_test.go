@@ -173,7 +173,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 }
 
 func TestRejectZeroAsAnInclusionClaim(t *testing.T) {
-	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Hash{}, nil, nil, new(big.Int))
+	_, err := VerifyMappingBalance(common.Hash{}, common.Address{}, common.Address{}, common.Hash{}, nil, nil, new(big.Int))
 	if err != ErrClaimMode {
 		t.Fatalf("error = %v, want ErrClaimMode", err)
 	}
