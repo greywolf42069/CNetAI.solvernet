@@ -17,7 +17,8 @@ It contains exactly seven fields:
 | Order | Field | Solidity ABI type | Meaning |
 |---:|---|---|---|
 | 1 | `chainId` | `uint256` | EVM chain identifier claimed by the data provider |
-| 2 | `chainGenesisHash` | `bytes32` | Genesis block hash identifying the network under the configured trust profile |\n| 3 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
+| 2 | `chainGenesisHash` | `bytes32` | Genesis block hash identifying the network under the configured trust profile |
+| 3 | `blockNumber` | `uint64` | Block height at which the balance is claimed |
 | 4 | `blockHash` | `bytes32` | Claimed block hash; disambiguates the height across forks |
 | 5 | `asset` | `address` | ERC-20 contract address |
 | 6 | `account` | `address` | Account whose balance is claimed |
