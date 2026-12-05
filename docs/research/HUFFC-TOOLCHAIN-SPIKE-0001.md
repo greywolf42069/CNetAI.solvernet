@@ -1,6 +1,6 @@
 # Huff Neo Toolchain Spike 0001
 
-**Status:** Prepared; execution pending  
+**Status:** Initial candidate compile and native test spike passed on hosted Linux; broader compiler fixture matrix and Apple Silicon validation pending  
 **Compiler:** Huff Neo hnc 1.7.1  
 **Pinned source commit:** 2fe1d0c99a6cebd085342ad90415ab09bb71bf7a
 
@@ -46,4 +46,6 @@ For each fixture, define semantic expectations before compiling. Capture source,
 
 ## Current evidence state
 
-Research and repository configuration only. The pinned binary has not been downloaded, verified, or executed in this environment. No compiler test has passed yet.
+Huff Neo 1.7.1 has been installed and executed on a hosted Ubuntu 24.04 x86-64 runner through the pinned toolchain action. `contracts/huff/CapabilityDigest.huff` compiled for an explicit Cancun baseline; 19 native Huff tests and a separate verifying-contract domain test passed. An ethers 6.17.0 reference script passed 18 assertions using a committed npm lockfile. Creation/runtime bytecode and hashes are recorded in the contract journal and `docs/research/HUFF-NEO-SANDBOX-EXECUTION-RECORD-0001.md`.
+
+Still pending: Apple Silicon artifact verification, the broader compiler fixture matrix, Foundry integration, and independent contract security review. The local ChatGPT sandbox still cannot download the release asset directly because outbound DNS resolution fails.
