@@ -9,7 +9,7 @@ This module is a narrow policy adapter around **go-ethereum v1.17.11**. It reuse
 - Proof-node count/size bounds, duplicate rejection, immutable copies, and exact node-consumption checks
 - Missing-node versus malformed-proof classification
 - Account-first verification of the token contract's state-trie account before trusting its authenticated storage root
-- Correct separation of keccak256(tokenAddress[20]) from keccak256(abi.encode(userAccount, mappingSlot))
+- Correct separation of keccak256(tokenAddress[20]) from keccak256(abi.encode(userAccount, mappingBaseSlot))
 - Explicit StateExclusionOnly; absence is never silently promoted to a zero-balance claim
 - Typed policy outcomes and adversarial/fuzz tests
 
@@ -37,6 +37,6 @@ CI pins Go 1.27.4 (the supported build toolchain) and Geth v1.17.11; go.mod reta
 
 ## Explicit non-claims
 
-This prototype does not authenticate execution headers or finality, approve token code hashes or storage layouts, bind a claim to a production ChainTrustProfile/capability, or provide operator privacy. Ordinary MPT verification exposes the authenticated storage value to the verifier. A production privacy-preserving design must keep the balance and proof witness inside an appropriate ZK relation or select and document a different trusted-computation model.
+This prototype does not authenticate execution headers or finality, maintain a trusted token code-hash/storage-layout registry, bind a claim to a production ChainTrustProfile/capability, or provide operator privacy. Ordinary MPT verification exposes the authenticated storage value to the verifier. A production privacy-preserving design must keep the balance and proof witness inside an appropriate ZK relation or select and document a different trusted-computation model.
 
 No real-chain fixture, independent Alloy differential run, full dependency license inventory, vulnerability scan, or independent security review has been completed.
