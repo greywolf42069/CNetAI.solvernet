@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  id,
   keccak256,
   toUtf8Bytes,
   TypedDataEncoder
@@ -11,6 +12,8 @@ import {
 
 const DOMAIN_TYPE =
   "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+const FUNCTION_SIGNATURE =
+  "hashCapability(address,address,bytes32,bytes32,bytes32,bytes32,uint48,uint48,uint256)";
 const CAPABILITY_TYPE =
   "Capability(address issuer,address subject,bytes32 applicationDomain,bytes32 operationHash,bytes32 dataCommitment,bytes32 policyCommitment,uint48 validAfter,uint48 expiry,uint256 nonce)";
 
@@ -67,7 +70,8 @@ function check(label, actual, expected) {
   process.stdout.write(`PASS ${label}: ${actual}\n`);
 }
 
-// Independently validate literal type/name/version hashes.
+// Independently validate the ABI selector and EIP-712 type/domain hashes.
+check("function selector", id(FUNCTION_SIGNATURE).slice(0, 10), "0x3a507b61");
 check("domain type hash", keccak256(toUtf8Bytes(DOMAIN_TYPE)), DOMAIN_TYPEHASH);
 check("name hash", keccak256(toUtf8Bytes(NAME)), NAME_HASH);
 check("version hash", keccak256(toUtf8Bytes(VERSION)), VERSION_HASH);
