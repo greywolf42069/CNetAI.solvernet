@@ -67,6 +67,7 @@ The payload is not Solidity function calldata. It has no four-byte selector.
 A structurally valid encoding additionally requires:
 
 1. `chainId != 0`.
+2. `chainTrustProfileHash != bytes32(0)`.
 3. `blockNumber` is within uint64 by construction.
 4. `blockHash != bytes32(0)`.
 5. `asset != address(0)`.
