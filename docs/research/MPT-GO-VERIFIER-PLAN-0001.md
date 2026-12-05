@@ -4,7 +4,7 @@
 - Date: 2026-12-05
 - Primary language: Go
 - Initial verifier candidate: go-ethereum v1.17.11 `trie.VerifyProof`, behind a strict SolverNet adapter
-- Test oracle: Alloy 0.9.9 source/API remains a possible independent differential reference, not a required production dependency
+- Test oracle: EthereumJS MPT v10.1.3 is selected as an independent test-only differential oracle; Alloy 0.9.9 remains optional research, not a production dependency
 - Non-goal: Production light client, header/finality verifier, token-layout registry, or ZK circuit
 
 ## 1. Decision
@@ -231,4 +231,4 @@ Verified hosted run:
 
 The address roles are explicit: the state-trie account proof uses `keccak256(tokenAddress[20])`, because the authenticated account is the token contract whose account value contains the storageRoot and codeHash. The storage mapping preimage separately uses `abi.encode(userAccount,uint256(mappingBaseSlot))`, then Keccak-hashes the resulting 32-byte mapping entry to form the secure storage-trie key. The original synthetic fixtures were correct; the first Go orchestration draft had conflated the token contract and mapping-owner addresses. The verifier API and tests now keep them separate.
 
-Current provisional bounds are 256 nodes combined, 4 KiB per node, 512 KiB combined proof bytes, and 4 MiB JSON input. These are not production limits; real proof distributions and hostile-input measurements are still required. The adapter requires an expected token code hash and checks it against the authenticated token account, but the trusted registry that supplies that hash and mapping base slot remains outside this prototype. No production header/finality verification, authenticated real-chain fixture, independent Alloy differential corpus, ZK privacy proof, operator privacy guarantee, independent security review, or final license decision has been completed.
+Current provisional bounds are 256 nodes combined, 4 KiB per node, 512 KiB combined proof bytes, and 4 MiB JSON input. These are not production limits; real proof distributions and hostile-input measurements are still required. The adapter requires an expected token code hash and checks it against the authenticated token account, but the trusted registry that supplies that hash and mapping base slot remains outside this prototype. No production header/finality verification, authenticated real-chain fixture, expanded real-chain differential corpus, ZK privacy proof, operator privacy guarantee, independent security review, or final license decision has been completed. The EthereumJS oracle currently covers the two synthetic fixtures and mutation controls only.
