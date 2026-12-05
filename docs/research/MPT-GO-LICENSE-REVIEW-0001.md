@@ -7,7 +7,7 @@
 - Scanner: google/go-licenses v2.0.1
 - Build toolchain: Go 1.27.4
 - Module path: github.com/greywolf42069/CNetAI.solvernet/prototypes/mpt-go
-- Evidence run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579096763
+- Evidence run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579295012
 - Artifact: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47577923061/artifacts/15956652529
 
 ## Summary
