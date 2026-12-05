@@ -106,30 +106,25 @@ The fixture's precomputed derived values are assertions to recompute, not truste
 
 ## 6. Geth dependency size and licensing gate
 
-The upstream Geth v1.17.11 module declares Go 1.25.0 and a broad repository-wide dependency graph. Its `go.mod` includes many unrelated node/runtime packages. Go's lazy module loading may avoid building every package, but we have not yet measured the actual dependency closure, compile time, binary size, or license inventory for importing `trie`, `crypto`, `common`, `ethdb`, and `rlp`.
+The upstream Geth v1.17.11 module declares Go 1.25.0 as its minimum and has a broad repository-wide dependency graph. The pinned Go 1.27.4 CI run measured 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, 64 go.sum lines, a 7,863,872-byte smoke executable, and a 9,568,672-byte test binary. The 179-module graph includes Geth's broad root go.mod requirements; it is not the set of modules all linked into the smoke binary. Compile time has not yet been recorded.
 
-Before accepting this as the long-term production dependency:
-- build the isolated module with exact Geth version and a committed `go.sum`;
-- record actual downloaded modules and compiled package graph;
-- record build time and binary size on hosted Linux;
-- inventory licenses and notices for the actual transitive graph;
-- run dependency vulnerability scanning;
-- review the Geth proof decoder and its security fixes at the pinned tag;
-- fuzz the adapter and proof verifier with malformed nodes.
+The initial go-licenses v2.0.1 report is preserved as a CI artifact. It classifies the Geth module root as GPL-3.0 because it selects COPYING, while the exact imported library source paths outside cmd carry LGPL-3.0 headers and Geth's README states the library/non-cmd boundary is LGPL-3.0. The report also marks the SolverNet module Unknown because the repository has no LICENSE file. This discrepancy and the unresolved project license are documented in docs/research/MPT-GO-LICENSE-REVIEW-0001.md.
 
-If the actual dependency closure is too broad, or its licensing/build footprint is unsuitable, do not switch back to Rust automatically. Evaluate a small standalone Go verifier against the Ethereum execution specifications and Geth differential tests, with an explicit security-review gate. Do not copy Geth code without preserving its license obligations.
+Govulncheck v1.10.0 source mode and built-binary mode both reported no known vulnerabilities for the pinned Go 1.27.4 build. The scan is point-in-time evidence and must be rerun after dependency/toolchain changes. The adapter has 27 passing unit tests, race detection, go vet, schema validation, and a short fuzz smoke; these do not replace independent review.
+
+The remaining long-term gates are to finalize licensing/notices, review Geth's proof decoder and security-fix history, measure real proof distributions, and maintain the source/binary vulnerability scans. If the dependency or license footprint becomes unsuitable, first seek a narrower supported way to consume established Go primitives. A custom trie verifier is an exception requiring a concrete unmet requirement, independent vectors, differential testing, and explicit security review. Do not copy Geth code without preserving its license obligations.
 
 ## 7. Required tests
 
 Positive:
-- current single-leaf account inclusion;
+- current single-leaf token-contract account inclusion;
 - current single-leaf storage inclusion returning raw scalar RLP `0x2a`;
 - account inclusion followed by canonical empty-storage exclusion;
 - non-empty trie exclusion once that fixture is added.
 
 Negative:
 - wrong state root;
-- wrong account key;
+- wrong token-contract account key;
 - wrong expected account RLP;
 - mutated account node;
 - wrong authenticated storage root;
