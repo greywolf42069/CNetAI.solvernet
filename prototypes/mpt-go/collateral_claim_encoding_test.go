@@ -16,20 +16,20 @@ import (
 )
 
 type collateralClaimVector struct {
-	Schema string `json:"schema"`
+	Schema     string `json:"schema"`
 	Provenance string `json:"provenance"`
-	Fields struct {
-		ChainID string `json:"chainId"`
+	Fields     struct {
+		ChainID               string `json:"chainId"`
 		ChainTrustProfileHash string `json:"chainTrustProfileHash"`
-		BlockNumber string `json:"blockNumber"`
-		BlockHash string `json:"blockHash"`
-		Asset string `json:"asset"`
-		Account string `json:"account"`
-		Balance string `json:"balance"`
+		BlockNumber           string `json:"blockNumber"`
+		BlockHash             string `json:"blockHash"`
+		Asset                 string `json:"asset"`
+		Account               string `json:"account"`
+		Balance               string `json:"balance"`
 	} `json:"fields"`
-	CanonicalPayloadLength int `json:"canonicalPayloadLength"`
-	CanonicalPayloadBytes string `json:"canonicalPayloadBytes"`
-	PayloadHash string `json:"payloadHash"`
+	CanonicalPayloadLength int    `json:"canonicalPayloadLength"`
+	CanonicalPayloadBytes  string `json:"canonicalPayloadBytes"`
+	PayloadHash            string `json:"payloadHash"`
 }
 
 // This Go implementation uses Geth's ABI encoder and Keccak implementation.
