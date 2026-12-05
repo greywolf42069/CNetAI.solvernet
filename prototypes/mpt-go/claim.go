@@ -61,10 +61,10 @@ type ClaimResult struct {
 // account and the secure storage-trie key for the user's mapping entry. The
 // contract account key hashes tokenAddress[20]. The mapping slot hashes
 // abi.encode(account, mappingSlot), then the storage key hashes that 32-byte slot.
-func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingSlot common.Hash) (common.Hash, common.Hash) {
+func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingBaseSlot common.Hash) (common.Hash, common.Hash) {
 	var accountWord [32]byte
 	copy(accountWord[12:], account[:])
-	mappingEntry := crypto.Keccak256Hash(accountWord[:], mappingSlot[:])
+	mappingEntry := crypto.Keccak256Hash(accountWord[:], mappingBaseSlot[:])
 	return crypto.Keccak256Hash(tokenAddress[:]), crypto.Keccak256Hash(mappingEntry[:])
 }
 
@@ -78,7 +78,8 @@ func VerifyMappingBalance(
 	stateRoot common.Hash,
 	tokenAddress common.Address,
 	account common.Address,
-	mappingSlot common.Hash,
+	mappingBaseSlot common.Hash,
+	expectedCodeHash common.Hash,
 	accountProof [][]byte,
 	storageProof [][]byte,
 	expectedBalance *big.Int,
@@ -94,7 +95,7 @@ func VerifyMappingBalance(
 	if err := validateClaimProofBounds(accountProof, storageProof); err != nil {
 		return ClaimResult{}, err
 	}
-	accountKey, storageKey := DeriveSecureTrieKeys(tokenAddress, account, mappingSlot)
+	accountKey, storageKey := DeriveSecureTrieKeys(tokenAddress, account, mappingBaseSlot)
 	accountResult, err := VerifyProof(stateRoot, accountKey[:], accountProof, true)
 	if err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrAccountProof, err)
@@ -106,6 +107,9 @@ func VerifyMappingBalance(
 	}
 	if authenticated.Balance == nil || authenticated.Balance.BitLen() > 256 {
 		return ClaimResult{}, fmt.Errorf("%w: account balance is not uint256", ErrAccountRLP)
+	}
+	if expectedCodeHash == (common.Hash{}) || authenticated.CodeHash != expectedCodeHash {
+		return ClaimResult{}, ErrCodeHashMismatch
 	}
 
 	if expectedBalance == nil {
