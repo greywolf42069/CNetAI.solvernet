@@ -106,4 +106,5 @@ jobs:
             prototypes/mpt-go/license-report.csv
             prototypes/mpt-go/govulncheck-report.txt
             prototypes/mpt-go/govulncheck-binary-report.txt
+            prototypes/mpt-go/testdata/fuzz/**
           if-no-files-found: error
