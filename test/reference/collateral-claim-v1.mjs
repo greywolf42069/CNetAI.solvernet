@@ -68,7 +68,7 @@ assert.equal(getBytes(abiBytes).length, 224, "payload must be exactly 224 bytes"
 
 // Negative shape checks: no selector, dynamic offsets, truncation, or suffix.
 assert.equal(abiBytes.length, 2 + 224 * 2);
-assert.notEqual(abiBytes.slice(0, 10), "0x00000000");
+assert.equal(abiBytes.slice(0, 66), "0x" + "0".repeat(63) + "1");
 assert.throws(() => {
   const short = getBytes(abiBytes).slice(0, 223);
   assert.equal(short.length, 224);
