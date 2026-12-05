@@ -99,7 +99,7 @@ where:
 
 - `schemaId` is a fixed, opaque, project-assigned bytes32 identifier for this schema family; it is never recycled.
 - `schemaVersion` is exactly 1 for this profile.
-- `serializationProfileHash` identifies the six-field, 192-byte static ABI encoding rules in §3.
+- `serializationProfileHash` identifies the seven-field, 224-byte static ABI encoding rules in §3.
 - `semanticsHash` identifies the normative field meanings and validity rules in §§1–3.
 
 Candidate derivation:
@@ -145,22 +145,22 @@ The public statement should bind at least:
 - the `dataCommitment`;
 - the `applicationDomain`;
 - the `operationHash`;
-- the public `minimumBalance` threshold;
+- the public chain ID, genesis hash, block number, and block hash;\n- the public asset and account;\n- the public `minimumBalance` threshold;
 - the relevant capability digest or an unambiguous capability identifier;
 - the proof-system/profile identifier once one is selected.
 
-The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor.
+The private witness includes the seven decoded claim fields, canonical payload bytes or their constrained equivalent, and the data blinding factor. The first proof's public inputs include chain ID, genesis hash, block number/hash, asset, account, threshold, schema hash, data commitment, application/operation context, capability identifier, policy commitment/reference, and proof-profile identifier. The proof constrains every public context field to the corresponding committed claim field and authorized capability context. Only balance and the blinding factor are private in this initial profile.
 
 The proof relation must establish all of the following, not merely compare two private integers:
 
 1. The witness encodes a structurally valid `CollateralBalanceClaimV1`.
 2. The witness's schema identity is the expected v1 schema.
-3. The payload hash is computed over the exact canonical 192 bytes.
+3. The payload hash is computed over the exact canonical 224 bytes.
 4. The data commitment recomputes to the public commitment using the secret factor.
 5. The predicate `balance >= minimumBalance` holds.
-6. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses.
-7. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
-8. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
+6. The claim's `blockNumber` and `blockHash` equal the authenticated header context; its `asset` and `account` equal the public request context.\n7. The claim's `chainId` equals the chain context authenticated by the capability's EIP-712 domain, and `chainGenesisHash` equals the genesis identity in the configured header/finality trust profile. It is not enough to prove claimant-supplied network identifiers as private witnesses.
+8. All public context values are bound into the proof statement so a proof cannot be transplanted to another app, operation, policy, or capability.
+9. The threshold is authorized by the committed policy: either the policy opening is checked, or a separate proof establishes that the public threshold is the one committed/authorized. Merely supplying `minimumBalance` as a public proof input does not authorize that threshold.
 
 Whether `minimumBalance` should be public is a deliberate v1 choice: make it public initially. Hiding the threshold as well would add another private input and could leak through repeated adaptive queries. A future output policy must rate-limit or otherwise account for repeated threshold queries; a proof system alone does not prevent inference from many accepted queries.
 
@@ -194,10 +194,10 @@ The phrase “ERC-20 balance” is an interface-level description, not a univers
 Therefore, the first authenticated-provenance implementation MUST be limited to explicitly supported token implementations whose balance storage layout has been independently established. The support record must bind at least:
 
 - chain ID and token contract address;
-- token runtime code hash at the proven block, or a separately authenticated implementation identity;
+- token runtime code hash at the proven block;
 - the balance mapping slot and exact key-derivation rule;
 - proxy type and implementation-resolution rule, if the token is proxied;
-- upgrade/fork handling and the block range over which the layout assertion is valid.
+- a fixed reviewed code/layout profile and the block range over which the assertion is valid;
 
 For a conventional Solidity mapping, the storage location is derived from the account key and the mapping's declared slot using the Solidity storage-layout rules. That formula MUST NOT be assumed for every token merely because it exposes `balanceOf(address)`.
 
