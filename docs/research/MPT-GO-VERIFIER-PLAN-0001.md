@@ -211,23 +211,26 @@ If Geth does not expose a needed property, first determine whether it belongs in
 
 ## 11. Initial implementation evidence (2026-12-05)
 
-The first Go prototype now lives in `prototypes/mpt-go/`:
-- `proofdb.go`: bounded, immutable proof-node database implementing Geth's `ethdb.KeyValueReader`; duplicate rejection; Keccak-addressed lookup; consumed-node accounting; unused-node rejection; explicit canonical empty-trie exclusion compatibility.
-- `claim.go`: account-first verification, Geth RLP account decoding, Solidity mapping-slot derivation, storage-proof verification, positive-balance inclusion, and an explicit `StateExclusionOnly` result for absence.
-- `proofdb_test.go`, `proofdb_adversarial_test.go`, `claim_test.go`: inclusion, non-empty exclusion, empty-root exclusion, malformed node, duplicate/unused nodes, bounds, zero-claim rejection, and both end-to-end synthetic fixtures.
-- `proofdb_fuzz_test.go`: fuzzes the Geth-backed proof boundary for panic resistance.
-- `.github/workflows/mpt-go.yml`: Go 1.25.0 hosted CI, race-enabled tests, 5-second fuzz smoke, dependency graph capture, module lock generation, and binary/package measurements.
+The Go prototype lives in `prototypes/mpt-go/`:
+- `proofdb.go`: bounded, immutable proof-node database implementing Geth's `ethdb.KeyValueReader`; duplicate rejection; Keccak-addressed lookup; consumed-node accounting; unused-node rejection; missing-child classification; exact canonical empty-trie exclusion compatibility.
+- `claim.go`: token-contract account inclusion first, Geth RLP account decoding, authenticated code-hash comparison against a caller-pinned expected hash, user mapping-slot derivation, storage inclusion/exclusion, typed claim statuses, combined proof bounds, and uint256 checks.
+- `strict_json.go` and `encoding.go`: bounded JSON parsing with duplicate-key/unknown-field/trailing-value/non-object-root rejection, plus canonical lowercase hex and unsigned-decimal parsing.
+- Tests: 27 unit tests across proof, adversarial, claim, JSON, and encoding paths; one proof-adapter fuzz target.
+- `.github/workflows/mpt-go.yml`: pinned Go/Geth, gofmt, race tests, go vet, fixture JSON Schema validation, license inventory, source and binary vulnerability scans, fuzz smoke, and dependency/build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47576617410
-- Source commit: `bcffddcadec9a2529d41acd0356d8dea1016e631`
-- Runner: Ubuntu 24.04.5, Go 1.25.0, linux/amd64, CGO_ENABLED=1.
-- Unit tests: pass under `go test -race -count=1 ./...`.
-- Fuzz smoke: pass; 273,283 executions in approximately 6 seconds, 3 newly interesting inputs (6 total corpus entries).
-- Build: pass; smoke executable 6,902,824 bytes; root test binary 8,541,144 bytes.
-- Dependency evidence: 221 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements in the tidied module file, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; this count is not a claim that every listed module is compiled into the smoke executable.
-- `go.mod` and `go.sum` are committed and pin Geth v1.17.11 plus the resolved dependency checksums.
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47578523479
+- Source commit: `746913ac9cdae5094ad96488f4f16142912a18d1`
+- Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1.
+- Unit tests: 27/27 pass under `go test -race -count=1 ./...`.
+- `go vet ./...`: pass.
+- Both synthetic fixture files: Draft 2020-12 JSON Schema validation pass; strict fixture decoding and end-to-end tests pass.
+- Fuzz smoke: pass; 17,043 executions in approximately 6 seconds, 0 newly interesting inputs in this run, 9 corpus entries total.
+- Build: pass; smoke executable 7,863,728 bytes; root test binary 9,567,440 bytes.
+- Dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 64 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
+- License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
+- Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build. This is a point-in-time scan, not a security guarantee.
 
-The end-to-end review caught and corrected an address-role bug in the first verifier orchestration draft. The state-trie account proof must use `keccak256(tokenAddress[20])`, because the authenticated account is the token contract whose account value contains the storageRoot and codeHash. The storage mapping preimage separately uses `abi.encode(userAccount,uint256(mappingSlot))`, followed by Keccak of the resulting 32-byte slot. The original fixtures were correct; the verifier API and tests now take token contract address and mapping owner as separate inputs. This distinction is documented in `test/fixtures/mpt/README.md`.
+The address roles are explicit: the state-trie account proof uses `keccak256(tokenAddress[20])`, because the authenticated account is the token contract whose account value contains the storageRoot and codeHash. The storage mapping preimage separately uses `abi.encode(userAccount,uint256(mappingBaseSlot))`, then Keccak-hashes the resulting 32-byte mapping entry to form the secure storage-trie key. The original synthetic fixtures were correct; the first Go orchestration draft had conflated the token contract and mapping-owner addresses. The verifier API and tests now keep them separate.
 
-Current prototype bounds are deliberately provisional: 256 nodes, 4 KiB per node, 512 KiB combined proof bytes. They are not production limits. The adapter now requires a caller-supplied expected token code hash and rejects a mismatch against the authenticated token account. The trusted registry that supplies that code hash and mapping base slot, plus authenticated ChainTrustProfile binding, remain outside this prototype. No production header/finality verification, real-chain fixture, ZK privacy proof, operator privacy guarantee, independent Alloy differential run, license inventory, or vulnerability scan has been completed. The test harness now uses bounded strict JSON decoding (duplicate-key, unknown-field, non-object-root, and trailing-value rejection), canonical hex/decimal parsing, and hosted JSON Schema validation. This is fixture/test infrastructure, not yet a complete production request API.
+Current provisional bounds are 256 nodes combined, 4 KiB per node, 512 KiB combined proof bytes, and 4 MiB JSON input. These are not production limits; real proof distributions and hostile-input measurements are still required. The adapter requires an expected token code hash and checks it against the authenticated token account, but the trusted registry that supplies that hash and mapping base slot remains outside this prototype. No production header/finality verification, authenticated real-chain fixture, independent Alloy differential corpus, ZK privacy proof, operator privacy guarantee, independent security review, or final license decision has been completed.
