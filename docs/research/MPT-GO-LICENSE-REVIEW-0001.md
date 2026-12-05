@@ -5,7 +5,8 @@
 - Prototype: prototypes/mpt-go
 - Geth: v1.17.11
 - Scanner: google/go-licenses v2.0.1
-- Evidence run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47577923061
+- Build toolchain: Go 1.27.4
+- Evidence run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47578523479
 - Artifact: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47577923061/artifacts/15956652529
 
 ## Summary
@@ -72,3 +73,8 @@ This is the scanner's imported-package report, not a complete inventory of every
 - Include applicable third-party notices and license texts for redistributed source/binaries.
 - Re-run the report on the supported Go toolchain and after any Geth/dependency upgrade.
 - Complete the vulnerability scan separately; a clean symbol-reachability result does not mean every required module has zero advisories.
+
+## Vulnerability scan evidence
+
+The same Go 1.27.4 hosted run executed govulncheck v1.10.0 in both source mode and built-binary mode. Both reports state: **No vulnerabilities found.** The scan covers the current imported package graph and the built smoke binary at that commit; it is point-in-time evidence, not proof that the entire 179-module Geth module graph has no advisories or that the code is secure. Re-run after every dependency/toolchain update.
+
