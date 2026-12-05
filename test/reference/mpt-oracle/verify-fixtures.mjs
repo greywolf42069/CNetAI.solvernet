@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { MerklePatriciaTrie, verifyMPTWithMerkleProof } from '@ethereumjs/mpt'
+
+const fixturesDir = fileURLToPath(new URL('../../fixtures/mpt/', import.meta.url))
+
+function decodeHex(value, label) {
+  assert.equal(typeof value, 'string', label + ' must be a string')
+  assert.match(value, /^0x(?:[0-9a-f]{2})*$/, label + ' must be canonical lowercase hex')
+  return Uint8Array.from(Buffer.from(value.slice(2), 'hex'))
+}
+
+function sameBytes(actual, expected, label) {
+  assert.notEqual(actual, null, label + ' unexpectedly proved absence')
+  assert.deepEqual(Buffer.from(actual), Buffer.from(expected), label + ' differs')
+}
+
+async function verifyFixture(fileName) {
+  const fixture = JSON.parse(await readFile(path.join(fixturesDir, fileName), 'utf8'))
+  const trie = new MerklePatriciaTrie({ useKeyHashing: false })
+
+  const stateRoot = decodeHex(fixture.executionHeader.stateRoot, 'stateRoot')
+  const tokenAccountKey = decodeHex(fixture.derived.accountTrieKey, 'accountTrieKey')
+  const accountProof = fixture.accountProof.map((node, i) => decodeHex(node, 'accountProof[' + i + ']'))
+
+  const accountValue = await verifyMPTWithMerkleProof(
+    trie,
+    stateRoot,
+    tokenAccountKey,
+    accountProof,
+  )
+  sameBytes(accountValue, decodeHex(fixture.derived.accountRlp, 'accountRlp'), 'account proof')
+
+  const storageRoot = decodeHex(fixture.derived.storageRoot, 'storageRoot')
+  const storageKey = decodeHex(fixture.derived.storageTrieKey, 'storageTrieKey')
+  const storageProof = fixture.storageProof.map((node, i) => decodeHex(node, 'storageProof[' + i + ']'))
+  const storageValue = await verifyMPTWithMerkleProof(trie, storageRoot, storageKey, storageProof)
+
+  if (fixture.claimMode === 'balance-inclusion') {
+    sameBytes(
+      storageValue,
+      decodeHex(fixture.derived.storageScalarRlp, 'storageScalarRlp'),
+      'storage inclusion proof',
+    )
+  } else if (fixture.claimMode === 'state-exclusion-only') {
+    assert.equal(storageValue, null, 'storage exclusion proof unexpectedly included a value')
+  } else {
+    throw new Error('unsupported fixture claimMode: ' + fixture.claimMode)
+  }
+
+  // Independent negative control: a changed root must not verify against the original proof.
+  const wrongRoot = Uint8Array.from(stateRoot)
+  wrongRoot[0] ^= 0x01
+  await assert.rejects(
+    verifyMPTWithMerkleProof(trie, wrongRoot, tokenAccountKey, accountProof),
+    undefined,
+    'mutated state root should be rejected',
+  )
+
+  // Independent negative control: corrupting the root proof node must be rejected.
+  if (accountProof.length > 0) {
+    const corruptedProof = accountProof.map((node) => Uint8Array.from(node))
+    corruptedProof[0][corruptedProof[0].length - 1] ^= 0x01
+    await assert.rejects(
+      verifyMPTWithMerkleProof(trie, stateRoot, tokenAccountKey, corruptedProof),
+      undefined,
+      'mutated account proof node should be rejected',
+    )
+  }
+
+  console.log('ethereumjs_mpt_oracle=PASS fixture=' + fixture.fixtureId)
+}
+
+await verifyFixture('synthetic-single-leaf-token-balance-42-v1.json')
+await verifyFixture('synthetic-empty-storage-trie-exclusion-v1.json')
