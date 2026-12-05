@@ -293,6 +293,9 @@ Before accepting the schema/provenance design, build test fixtures for:
 18. Correct predicate under wrong capability, subject, application, operation, or policy — reject.
 19. Repeated adaptive threshold queries that exceed policy budget — reject or disclose only according to an explicit policy.
 20. Result disclosure when predicate passes but policy forbids disclosure — reject.
+21. ZK state-provenance proof accepts a valid account/storage path against the authenticated state root and rejects every mutated node, path, root, or RLP value.
+22. Public-input audit confirms the raw balance, account/storage proof nodes, and private opening factor are not exposed as public proof inputs.
+23. The ordinary MPT verifier stage is explicitly classified as balance-revealing test infrastructure and is never reported as operator-private verification.
 
 ## 7. Decisions that should be frozen only after this review
 
