@@ -39,7 +39,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 
 - Huff-first EVM implementation policy: canonical contracts are authored in Huff; Solidity is permitted for test/reference/tooling roles only unless an explicit exception is recorded. Each contract receives annotated source and a readable design journal. See `docs/engineering/HUFF-SOURCE-AND-CONTRACT-JOURNAL-STANDARD-0001.md` and `docs/contracts/CONTRACT-JOURNAL-TEMPLATE.md`. This is a policy decision. `contracts/huff/CapabilityDigest.huff` is a candidate primitive that compiles with the pinned compiler, passes 20 base tests plus a separate verifying-contract domain test, matches 19 independent ethers 6.17.0 reference assertions, and has compiler-produced bytecode artifacts. It is not a production authorization contract or security-reviewed release.
 
-- `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. Not final until the current applicationDomain schema's cross-language vectors pass in CI.
+- `docs/decisions/ADR-0006-capability-commitment-schema.md` — proposed v1 EIP-712 capability commitment schema and explicit non-claims. The current schema and cross-language vectors pass CI; ADR-0006 remains proposed pending canonical preimage, validity-window, and nonce-scope decisions.
 - `docs/decisions/ADR-0001-project-boundaries.md` — project boundaries and cryptographic composition.
 - `docs/decisions/ADR-0002-privacy-preserving-networking.md` — layered I2P/Tor networking, Dandelion-style propagation, and no silent direct-TCP downgrade.
 - `docs/research/NETWORKING-RESEARCH-0001.md` — protocol guarantees, limitations, identity separation, stream isolation, egress enforcement, and research gates.
@@ -53,7 +53,7 @@ These are architecture decisions and research requirements, not implementation e
 ## Immediate next actions
 
 1. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
-2. Define canonical preimage formats for applicationDomain, operationHash, dataCommitment, and policyCommitment, including privacy and dictionary-attack analysis.
+2. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
 3. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
 4. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
 5. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
