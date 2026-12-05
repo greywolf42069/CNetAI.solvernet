@@ -3,6 +3,7 @@ package mpt
 import (
 	"errors"
 	"testing"
+	"strings"
 )
 
 func TestDecodeStrictJSONAcceptsValidObject(t *testing.T) {
@@ -63,5 +64,27 @@ func TestDecodeStrictJSONRequiresObjectRoot(t *testing.T) {
 		if err := DecodeStrictJSON([]byte(raw), &got); !errors.Is(err, ErrInvalidEncoding) {
 			t.Fatalf("%s: error = %v, want ErrInvalidEncoding", raw, err)
 		}
+	}
+}
+
+func TestDecodeStrictJSONRejectsExcessiveNesting(t *testing.T) {
+	nested := strings.Repeat("[", MaxJSONDepth) + "0" + strings.Repeat("]", MaxJSONDepth)
+	raw := []byte(`{"value":` + nested + `}`)
+	var got struct {
+		Value any `json:"value"`
+	}
+	if err := DecodeStrictJSON(raw, &got); !errors.Is(err, ErrBounds) {
+		t.Fatalf("error = %v, want ErrBounds", err)
+	}
+}
+
+func TestDecodeStrictJSONRejectsInvalidUTF8(t *testing.T) {
+	raw := append([]byte(`{"value":"`), 0xff)
+	raw = append(raw, []byte(`"}`)...)
+	var got struct {
+		Value string `json:"value"`
+	}
+	if err := DecodeStrictJSON(raw, &got); !errors.Is(err, ErrInvalidEncoding) {
+		t.Fatalf("error = %v, want ErrInvalidEncoding", err)
 	}
 }
