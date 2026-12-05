@@ -198,3 +198,78 @@ The corpus must be treated as protocol test vectors, not generated at test time 
 | Stateful authorization | Separate contract and later ADR; not part of this decision |
 
 These are recommendations for explicit owner approval. Until then, ADR-0006 and the preimage proposal remain proposals.
+
+
+## 10. Further review: hash choice for future ZK verification
+
+This question deserves an explicit decision because “Keccak is expensive in SNARK circuits” is true for some conventional arithmetic-circuit stacks, but it is not a universal property of every proving architecture.
+
+### Decision for profile v1: retain Ethereum Keccak-256
+
+Do not switch the commitment profile to Poseidon now, and do not publish dual Keccak/Poseidon commitments.
+
+Reasons:
+
+- Keccak-256 is native to the EVM, already used by the EIP-712 capability digest, and has a much longer and broader cryptanalytic history than newer algebraic hash families.
+- Poseidon and Poseidon2 can be substantially cheaper in arithmetic circuits over their native fields, but their security depends on exact parameter choices and adequate rounds. “Poseidon” without a fully pinned parameter set is not a protocol algorithm.
+- The proving backend is not selected. We do not yet know whether the eventual proof path is a conventional SNARK circuit, a binary-field/GKR construction, a zkVM, or another architecture. Choosing a field-friendly hash now would optimize for an unselected backend.
+- Recent Ethereum Foundation research describes proving traditional hashes efficiently in newer binary-field and GKR-based systems, and recommends Keccak for Ethereum's hash-based cryptography. This is relevant evidence, not a universal guarantee that every circuit can prove Keccak cheaply.
+- A dual-hash design creates a consistency obligation: every proof and verifier must establish that the Keccak and alternate-hash commitments bind the same payload, schema, and opening. That adds complexity before a demonstrated need.
+
+References:
+- Ethereum Foundation, “PQAI #1: One hash to rule them all,” 2026-11-24: https://blog.ethereum.org/2026/11/24/pqai-1
+- ERC-8354, which deliberately separates EVM-native Keccak action commitments from a field-friendly Poseidon evidence database: https://eips.ethereum.org/EIPS/eip-8354
+- EIP-5988, which documents the interoperability motivation and parameter-divergence issue for a Poseidon precompile: https://eips.ethereum.org/EIPS/eip-5988
+
+### Required proof-system benchmark before reconsidering
+
+When a concrete proof backend is selected, benchmark the actual relation—not an isolated hash microbenchmark:
+
+1. Prove knowledge of canonical payload bytes and the 256-bit blinding factor.
+2. Constrain the schema and operation relations.
+3. Recompute the exact public Keccak commitment.
+4. Measure constraints or VM cycles, prover wall time, peak memory, proof size, verifier cost, and EVM gas.
+5. Compare a Keccak-capable backend against any proposed field-hash alternative, including the cost of proving cross-hash consistency if dual commitments are proposed.
+6. Record exact backend version, hash parameters, circuit source hash, and reproducible vectors.
+
+Only a measured end-to-end result may justify a new commitment profile. Do not silently substitute a field hash beneath an existing bytes32 commitment.
+
+## 11. Strengthened operation and schema binding
+
+The earlier candidate Operation type string omitted applicationDomain on the theory that the outer capability already carries it. That is sufficient for the current outer EIP-712 digest, but it makes operationHash less self-describing when reused in registries, proof statements, caches, or audit records.
+
+For stronger composability, revise the candidate to:
+
+    Operation(
+        bytes32 applicationDomain,
+        bytes32 operationId,
+        bytes32 inputSchemaHash,
+        bytes32 outputSchemaHash,
+        bytes32 executionProfileHash
+    )
+
+The operation hash is then independently scoped to the application namespace. The outer capability continues to bind applicationDomain separately; this deliberate redundancy makes cross-application reuse harder to do accidentally and gives independent components a self-contained operation identity.
+
+Likewise, schemaHash must commit to both:
+- the semantic schema definition; and
+- the exact serialization/canonicalization profile used to encode payloads under that schema.
+
+A schema definition with identical field names but different integer widths, null handling, unit interpretation, Unicode rules, or serialization profile is a different schema and must produce a different schemaHash.
+
+These changes are recommendations for the eventual v1 specification. They do not alter CapabilityDigest's nine-field ABI: applicationDomain and operationHash remain opaque bytes32 inputs there.
+
+## 12. Final recommendation
+
+The best current design is therefore:
+
+- fixed typed ABI envelopes; no CBOR dependency in v1;
+- immutable random bytes32 application and operation identifiers;
+- uint32 namespace versions with immutable semantics;
+- operationHash explicitly includes applicationDomain;
+- schemaHash includes semantic schema and serialization-profile identity;
+- payloadHash is Keccak-256 over exact schema-defined canonical bytes;
+- data and policy commitments use independent full-entropy 32-byte blinding factors;
+- Keccak-256 remains the v1 commitment hash; no premature Poseidon or dual-hash profile;
+- select and benchmark the proof system before considering a new hash profile.
+
+The remaining open design task is no longer “which general serialization framework?” It is to specify one narrow, concrete first-PoC data schema and its canonical byte encoding, then publish independently generated vectors for it.
