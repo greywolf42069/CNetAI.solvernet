@@ -120,3 +120,46 @@
     100, 200, 7, 1
 ), expect_revert]
 #define test TRAILING_CALLDATA_REVERTS() = { MAIN() }
+
+// Guard the comparison operand order used by the validity-interval check.
+#[expect_return(1)]
+#define test GT_USES_TOP_AS_LEFT_OPERAND() = {
+    0x03 0x05 gt
+    0x00 mstore
+    0x20 0x00 return
+}
+
+// Confirm the ABI argument offsets copied by the production macro.
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+)]
+#[expect_return(100)]
+#define test VALID_AFTER_IS_AT_ARGUMENT_WORD_FIVE() = {
+    0x100 0x04 0x00 calldatacopy
+    0xa0 mload
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#[calldata(
+    __FUNC_SIG(hashCapability),
+    0x1111111111111111111111111111111111111111,
+    0x2222222222222222222222222222222222222222,
+    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,
+    100, 200, 7
+)]
+#[expect_return(200)]
+#define test EXPIRY_IS_AT_ARGUMENT_WORD_SIX() = {
+    0x100 0x04 0x00 calldatacopy
+    0xc0 mload
+    0x00 mstore
+    0x20 0x00 return
+}
