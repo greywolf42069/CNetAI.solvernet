@@ -138,7 +138,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyMappingBalance: %v", err)
 	}
-	if result.Status != "BalanceIncluded" || result.Balance.Cmp(big.NewInt(42)) != 0 {
+	if result.Status != ClaimBalanceIncluded || result.Balance.Cmp(big.NewInt(42)) != 0 {
 		t.Fatalf("unexpected claim result: %#v", result)
 	}
 	if result.StorageRoot != fixtureHash(t, f.Derived.StorageRoot) {
@@ -167,7 +167,7 @@ func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyMappingBalance: %v", err)
 	}
-	if result.Status != "StateExclusionOnly" || result.Balance != nil {
+	if result.Status != ClaimStateExclusionOnly || result.Balance != nil {
 		t.Fatalf("absence was not kept distinct from zero: %#v", result)
 	}
 }
