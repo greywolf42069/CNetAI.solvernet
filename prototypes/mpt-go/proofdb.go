@@ -29,8 +29,8 @@ var (
 // any production API adopts them.
 const (
 	MaxProofNodes     = 256
-	MaxNodeBytes      = 64 * 1024
-	MaxTotalProofSize = 1 << 20
+	MaxNodeBytes      = 4 * 1024
+	MaxTotalProofSize = 512 << 10
 )
 
 var EmptyTrieRoot = common.HexToHash("0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421")
