@@ -204,3 +204,18 @@
     0x00 mstore
     0x20 0x00 return
 }
+
+// Confirm the SHR operand convention used by canonical-width checks.
+#[expect_return(8)]
+#define test SHR_USES_VALUE_SHIFT_SEQUENCE() = {
+    0x01 0x10 shr
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#[expect_return(1)]
+#define test UINT48_HIGH_BIT_IS_DETECTED() = {
+    0x1000000000000 0x30 shr
+    0x00 mstore
+    0x20 0x00 return
+}
