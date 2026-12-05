@@ -5,8 +5,8 @@
 - Primary implementation: go-ethereum v1.17.11 in Go
 - Independent test oracle: @ethereumjs/mpt v10.1.3
 - Package license: MPL-2.0
-- CI run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47580873584
-- Source commit: 3dfeb3cf355e530e67b48259e20bc095a9df258e
+- CI run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47581128076
+- Source commit: cdc78bcc2fbb60ce14ec22bd775f93fed9b7f053
 - Node/npm: 26.14.0 / 11.21.3
 - Lockfile: test/reference/mpt-oracle/package-lock.json
 - Package source: https://github.com/ethereumjs/ethereumjs-monorepo/tree/%40ethereumjs%2Fmpt%4010.1.3/packages/mpt
@@ -74,4 +74,4 @@ The committed npm lockfile resolves:
 
 CI uses `npm ci --ignore-scripts`, records the resolved dependency graph, and runs `npm audit --audit-level=high`. The hosted run reported zero vulnerabilities. This is test-only dependency evidence and does not alter the Go production dependency graph.
 
-The cross-language node-shape check passed in hosted CI run 47580873584. EthereumJS independently encoded both structures with `@ethereumjs/rlp` and Keccak-hashed them with `@noble/hashes`; the Go tests independently encoded them with Geth RLP and assert the same two root constants. The hosted npm audit reported zero vulnerabilities.
+The cross-language node-shape check passed in hosted CI run 47581128076. EthereumJS independently encoded both structures with `@ethereumjs/rlp` and Keccak-hashed them with `@noble/hashes`; the Go tests independently encoded them with Geth RLP and assert the same two root constants. The hosted npm audit reported zero vulnerabilities.
