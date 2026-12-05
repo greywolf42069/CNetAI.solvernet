@@ -31,24 +31,26 @@ type ClaimResult struct {
 	Balance     *big.Int
 }
 
-// DeriveSecureTrieKeys derives the Ethereum secure account key and the secure
-// storage key for Solidity mapping(address => uint256) at mappingSlot.
-// The account key hashes the raw 20-byte address. The mapping slot hashes
-// abi.encode(account, mappingSlot), and the storage key hashes that 32-byte slot.
-func DeriveSecureTrieKeys(account common.Address, mappingSlot common.Hash) (common.Hash, common.Hash) {
+// DeriveSecureTrieKeys derives the secure state-trie key for the token contract
+// account and the secure storage-trie key for the user's mapping entry. The
+// contract account key hashes tokenAddress[20]. The mapping slot hashes
+// abi.encode(account, mappingSlot), then the storage key hashes that 32-byte slot.
+func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingSlot common.Hash) (common.Hash, common.Hash) {
 	var accountWord [32]byte
 	copy(accountWord[12:], account[:])
 	mappingEntry := crypto.Keccak256Hash(accountWord[:], mappingSlot[:])
-	return crypto.Keccak256Hash(account[:]), crypto.Keccak256Hash(mappingEntry[:])
+	return crypto.Keccak256Hash(tokenAddress[:]), crypto.Keccak256Hash(mappingEntry[:])
 }
 
 // VerifyMappingBalance authenticates the account before trusting its storage
-// root, then verifies the conventional Solidity mapping slot. expectedBalance
+// root, then verifies the user's conventional Solidity mapping slot inside
+// the token contract. expectedBalance
 // must be positive for an inclusion claim. nil means state-exclusion-only; it
 // never means "zero balance". Token code hash policy remains a caller-owned
 // registry check against the returned authenticated CodeHash.
 func VerifyMappingBalance(
 	stateRoot common.Hash,
+	tokenAddress common.Address,
 	account common.Address,
 	mappingSlot common.Hash,
 	accountProof [][]byte,
@@ -58,7 +60,7 @@ func VerifyMappingBalance(
 	if expectedBalance != nil && expectedBalance.Sign() <= 0 {
 		return ClaimResult{}, ErrClaimMode
 	}
-	accountKey, storageKey := DeriveSecureTrieKeys(account, mappingSlot)
+	accountKey, storageKey := DeriveSecureTrieKeys(tokenAddress, account, mappingSlot)
 	accountResult, err := VerifyProof(stateRoot, accountKey[:], accountProof, true)
 	if err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrAccountProof, err)
