@@ -6,11 +6,13 @@ on:
       - "prototypes/mpt-go/**"
       - ".github/workflows/mpt-go.yml"
       - "test/fixtures/mpt/**"
+      - "test/reference/mpt-oracle/**"
   pull_request:
     paths:
       - "prototypes/mpt-go/**"
       - ".github/workflows/mpt-go.yml"
       - "test/fixtures/mpt/**"
+      - "test/reference/mpt-oracle/**"
   workflow_dispatch:
 
 permissions:
@@ -73,6 +75,30 @@ jobs:
                   raise SystemExit(f"{name}: {errors[0].message} at {list(errors[0].absolute_path)}")
               print(f"schema_valid={name}")
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.14.0"
+      - name: Resolve EthereumJS oracle lockfile
+        working-directory: test/reference/mpt-oracle
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit oracle lockfile on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: test/reference/mpt-oracle
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "build(mpt): pin EthereumJS differential oracle"
+            git push origin HEAD:main
+          fi
+      - name: Install and run independent EthereumJS proof oracle
+        working-directory: test/reference/mpt-oracle
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls --all --json > npm-dependency-graph.json
+          npm audit --audit-level=high
+          npm test
       - name: Test adapter
         run: go test -race -count=1 ./...
       - name: Vet adapter
@@ -107,4 +133,6 @@ jobs:
             prototypes/mpt-go/govulncheck-report.txt
             prototypes/mpt-go/govulncheck-binary-report.txt
             prototypes/mpt-go/testdata/fuzz/**
+            test/reference/mpt-oracle/package-lock.json
+            test/reference/mpt-oracle/npm-dependency-graph.json
           if-no-files-found: error
