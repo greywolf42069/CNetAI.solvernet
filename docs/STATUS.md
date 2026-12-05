@@ -30,7 +30,7 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 | Resource economy | Initial design hypotheses committed; no market or token design selected | Buyer-funded jobs, workload-specific pricing, verifiable acceptance, provider quality controls, and measured unit economics |
 | Decentralized inference | Future candidate workload; research only | Pinned-model pilot with measured cost, latency, validation overhead, and genuine buyer demand |
 | Private collateral PoC | Not implemented; claim schema, chain-trust review, adversarial review, and MPT prototype specification committed | Authenticated execution header, independently verified token layout, privacy-preserving state relation, and end-to-end adversarial acceptance tests pass |
-| MPT state-proof prototype | Go-first verifier plan committed around Geth v1.17.11 with strict adapter; two synthetic fixtures and Alloy/Parity research retained; no verifier implementation or fixture run yet | Go adapter passes both fixtures and hostile-input tests; exact Go/Geth dependency closure, licenses, fuzz coverage, and resource limits reviewed; optional independent oracle agreement documented |
+| MPT state-proof prototype | Initial Go adapter implemented around Geth v1.17.11; both corrected synthetic fixtures pass account-first/storage verification; race tests and CI fuzz smoke pass. Not production-ready. | Strict request parser/schema validation, independent Alloy differential corpus, dependency/license/vulnerability review, measured real-proof resource limits, authenticated real-chain fixture, and privacy-preserving state proof |
 | Source migration | Blocked pending audit | Component-level provenance, license, secret, and artifact review |
 | Production readiness | Not started | Independent security review and explicit release authorization |
 
@@ -49,40 +49,23 @@ This file tracks verified state, not aspiration. A proposal is not an implementa
 - `docs/research/ERC-8525-SPECIFICATION-REVIEW-0001.md` — specification-level review, release-quorum liveness questions, authorizer trust, evidence boundaries, and adversarial test requirements.
 - `docs/research/ERC-8525-REFERENCE-IMPLEMENTATION-REVIEW-0001.md` — source-provenance record and bounded static review of the reference ledger/backend; identifies release-state semantics, 3-of-3 withholding risk, missing partial-decryption proofs, contribution-envelope binding requirements, and targeted adversarial tests.
 
-MPT research artifacts now select a Go-first prototype that reuses Geth v1.17.11's existing Ethereum trie/RLP/Keccak machinery behind a narrow bespoke SolverNet policy adapter. We will not rewrite the trie algorithm or cryptographic primitives. The active plan is `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`. Geth's empty-trie exclusion gap remains tracked in upstream PR #36322 and requires an explicit narrow adapter case. Alloy 0.9.9 is retained as optional independent-oracle research; the Rust adapter plan is superseded, not deleted. Parity `ethereum-triedb` 0.1.1 remains a conditional third-oracle candidate, not pinned or added. Two synthetic fixtures are committed but not yet run through any verifier. These are architecture decisions and research requirements, not implementation evidence or production security claims.
+MPT research now has an initial Go adapter around Geth v1.17.11, with account-first verification, a bounded proof-node reader, exact-consumption checks, typed inclusion/exclusion outcomes, and the narrow empty-trie compatibility case. Both corrected synthetic fixtures pass hosted race-enabled tests; a 5-second fuzz smoke passed 273,283 executions. Hosted CI measured 221 compiled Go packages, a 179-module graph, 19 indirect requirements, a 6,902,824-byte smoke executable, and an 8,541,144-byte test binary. The exact run and limitations are recorded in docs/research/MPT-GO-VERIFIER-PLAN-0001.md. The fixture audit caught and corrected an account-key derivation error. Geth remains borrowed machinery, not a blanket audit guarantee. License/vulnerability review, strict request parsing, JSON Schema validation, independent Alloy differential tests, real-chain trust provenance, and privacy-preserving state proof remain incomplete.
 Design rule: **bespoke policy, borrowed cryptographic machinery**. SolverNet owns claim/domain binding, ChainTrustProfile checks, strict input/resource policy, account-first orchestration, privacy/disclosure rules, and typed outcomes; Geth owns the established Ethereum trie and encoding machinery. Any custom trie implementation requires an explicit written exception and independent security review.
 
 ## Immediate next actions
 
-1. Build the isolated Go module described in `docs/research/MPT-GO-VERIFIER-PLAN-0001.md`; pin Go toolchain and Geth v1.17.11 exactly.
-2. Implement the bounded proof-node reader with duplicate/conflict rejection and consumed-node tracking; add the explicit canonical empty-root exclusion case.
-3. Run both committed synthetic fixtures through account-first then storage verification; record exact command, source commit, dependency graph, and output.
-4. Validate fixture JSON Schema and add hostile-input tests plus Go fuzz targets for fixture parsing, RLP decoding, proof DB construction, and verifier invocation.
-5. Measure actual Geth package dependency closure, compile time, binary size, license inventory, and vulnerability scan before accepting the dependency as long-term.
-6. Run Geth differential tests on non-empty inclusion/exclusion. Retain Alloy source/API as an optional independent oracle; no Rust runtime or required Rust CI for the initial milestone.
-7. Expand the MPT corpus to embedded-child, hashed-child, branch, extension, non-empty exclusion, malformed-RLP, and mutation cases; define strict unused/duplicate-node policy and hostile-input resource caps.
-8. Generate at least one real-chain fixture with independent block/header, token-code-hash, storage-layout, and proof provenance; keep it explicitly separate from synthetic fixtures.
-9. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
-10. Review `docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md` and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
-11. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
-12. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
-13. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
-14. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
-15. Review networking platform constraints, overlay isolation, and host-level egress enforcement.
-16. Continue ERC-8525 state-machine/backend review and targeted adversarial tests.
-17. Define SolverNet's threshold/corruption model and authenticated contribution envelope before selecting a threshold library.
-18. Continue PQC, FHE, ZK, and threshold implementation/library evaluations.
-19. Review CNetAI.heavy separately before selecting any code for migration.
-
-## Evidence policy
-
-For every material implementation change, record:
-- exact repository commit and changed paths
-- compiler/toolchain and dependency versions
-- commands and environment used
-- test names, counts, and pass/fail results
-- adversarial tests and mutation tests
-- benchmark methodology and raw outputs
-- known limitations and untested assumptions
-
-Do not report a test as passed unless it was run against the stated commit.
+1. Harden the Go request/fixture parser: strict fixed-width hex and decimal parsing, unknown-field rejection, trailing-data rejection, JSON-size limits, and schema validation.
+2. Add independent Alloy differential tests for inclusion, non-empty exclusion, empty root, embedded/hash child, branch, extension, and malformed proofs; retain disagreements as quarantined cases.
+3. Inventory licenses and notices for the actual imported dependency closure, run vulnerability/advisory scanning, and record exact package/module versions. Reassess Geth only if a concrete dependency or licensing problem is found.
+4. Expand adversarial tests for wrong state roots, wrong keys, account/storage mutations, omitted nodes, malformed/noncanonical RLP, duplicate nodes, unused nodes, and bounded fuzzing.
+5. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 64 KiB/node, 1 MiB aggregate).
+6. Generate a real-chain fixture with independently authenticated execution header/state root, token runtime code hash, reviewed storage-layout evidence, and proof-node provenance. Keep it separate from synthetic fixtures.
+7. Bind authenticated code hash and storage-layout profile to an approved registry and ChainTrustProfile; do not treat user-supplied fixture metadata as trust.
+8. Design the privacy-preserving state relation: ordinary MPT verification reveals the balance to its verifier, so the production operator must not receive plaintext balance or proof witnesses unless an explicit trusted-computation model is selected.
+9. Only after those gates, evaluate circuit integration and independently review the complete private-collateral claim path.
+10. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
+11. Review docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
+12. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
+13. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
+14. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
+15. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
