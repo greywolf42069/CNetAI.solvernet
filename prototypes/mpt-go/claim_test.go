@@ -103,9 +103,9 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, ok := ParseCanonicalUint(*f.ExpectedBalance, 256)
-	if !ok {
-		t.Fatal("invalid expected balance")
+	expected, err := ParseCanonicalUint(*f.ExpectedBalance, 256)
+	if err != nil {
+		t.Fatal(err)
 	}
 	accountKey, storageKey := DeriveSecureTrieKeys(
 		fixtureAddress(t, f.Account),
@@ -115,9 +115,9 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
 	}
 	var accountWord [32]byte
-	addr := common.HexToAddress(f.Account)
+	addr := fixtureAddress(t, f.Account)
 	copy(accountWord[12:], addr[:])
-	slotWord := common.BigToHash(new(big.Int).SetUint64(slot))
+	slotWord := common.BigToHash(slot)
 	mappingSlot := crypto.Keccak256Hash(accountWord[:], slotWord[:])
 	if mappingSlot != fixtureHash(t, f.Derived.MappingSlot) {
 		t.Fatalf("mapping slot derivation mismatch: got %s want %s", mappingSlot, f.Derived.MappingSlot)
@@ -127,7 +127,7 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 	}
 	result, err := VerifyMappingBalance(
 		fixtureHash(t, f.ExecutionHeader.StateRoot),
-		common.HexToAddress(f.Account),
+		fixtureAddress(t, f.Account),
 		common.BigToHash(new(big.Int).SetUint64(slot)),
 		decodeNodes(t, f.AccountProof),
 		decodeNodes(t, f.StorageProof),
@@ -149,12 +149,12 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 
 func TestEmptyStorageFixtureIsExclusionOnly(t *testing.T) {
 	f := readFixture(t, "synthetic-empty-storage-trie-exclusion-v1.json")
-	slot, err := strconv.ParseUint(f.Token.LayoutProfile.MappingSlot, 10, 64)
+	slot, err := ParseCanonicalUint(f.Token.LayoutProfile.MappingSlot, 256)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result, err := VerifyMappingBalance(
-		common.HexToHash(f.ExecutionHeader.StateRoot),
+		fixtureHash(t, f.ExecutionHeader.StateRoot),
 		common.HexToAddress(f.Account),
 		common.BigToHash(new(big.Int).SetUint64(slot)),
 		decodeNodes(t, f.AccountProof),
