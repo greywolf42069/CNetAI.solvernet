@@ -54,3 +54,14 @@ func TestDecodeStrictJSONRejectsOversizedInput(t *testing.T) {
 		t.Fatalf("error = %v, want ErrBounds", err)
 	}
 }
+
+func TestDecodeStrictJSONRequiresObjectRoot(t *testing.T) {
+	var got struct {
+		Value string `json:"value"`
+	}
+	for _, raw := range []string{"null", "[]", "\"scalar\""} {
+		if err := DecodeStrictJSON([]byte(raw), &got); !errors.Is(err, ErrInvalidEncoding) {
+			t.Fatalf("%s: error = %v, want ErrInvalidEncoding", raw, err)
+		}
+	}
+}
