@@ -1,10 +1,14 @@
 # MPT independent differential oracle review 0001
 
 - Date: 2026-12-05
-- Status: Selected test-only oracle; CI validation pending
+- Status: Selected test-only oracle; hosted differential checks pass
 - Primary implementation: go-ethereum v1.17.11 in Go
 - Independent test oracle: @ethereumjs/mpt v10.1.3
 - Package license: MPL-2.0
+- CI run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47579825674
+- Source commit: 2a031b9cf9364cb88f14b9394920044b84cac7b7
+- Node/npm: 26.14.0 / 11.21.3
+- Lockfile: test/reference/mpt-oracle/package-lock.json
 - Package source: https://github.com/ethereumjs/ethereumjs-monorepo/tree/%40ethereumjs%2Fmpt%4010.1.3/packages/mpt
 
 ## Why this oracle
@@ -45,7 +49,7 @@ The oracle's verification routine checks the expected root when it reconstructs 
 - EthereumJS is only an independent test oracle.
 - No production package imports JavaScript, Node, npm, or EthereumJS.
 - The oracle does not replace SolverNet's exact-consumption, duplicate-node, resource-bound, typed-error, or empty-root adapter policy. Those are checked by the Go adapter.
-- The current differential corpus is the two committed synthetic fixtures plus negative controls. The empty-root case is a documented adapter exception, not a successful call through EthereumJS's proof helper. Expand the corpus with non-empty exclusion and real-chain proofs plus additional branch/extension/non-canonical cases.
+- The current differential corpus is the two committed synthetic fixtures plus negative controls. Both fixture scripts pass, and npm audit reports zero vulnerabilities for the locked test dependency tree. The empty-root case is a documented adapter exception, not a successful call through EthereumJS's proof helper. Expand the corpus with non-empty exclusion and real-chain proofs plus additional branch/extension/non-canonical cases.
 - npm lockfile is generated and committed by CI; npm ci installs the exact resolved tree; npm audit runs at high severity.
 - Review the oracle's own dependency graph and license inventory as test tooling; remove it if it creates unacceptable supply-chain or maintenance risk.
 
@@ -54,3 +58,17 @@ The oracle's verification routine checks the expected root when it reconstructs 
 - EthereumJS MPT npm package: https://www.npmjs.com/package/@ethereumjs/mpt
 - EthereumJS MPT v10.1.3 README/release: https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/%40ethereumjs%2Fmpt%4010.1.3
 - EthereumJS proof implementation: packages/mpt/src/proof/proof.ts at the pinned tag.
+
+## Locked test-oracle dependency tree
+
+The committed npm lockfile resolves:
+- `@ethereumjs/mpt` 10.1.3 — MPL-2.0
+- `@ethereumjs/rlp` 10.1.3 — MPL-2.0
+- `@ethereumjs/util` 10.1.3 — MPL-2.0
+- `@noble/curves` 2.4.0 — MIT
+- `@noble/hashes` 2.4.0 — MIT
+- `debug` 4.4.3 — MIT
+- `lru-cache` 11.0.2 — ISC
+- `ms` 2.1.3 — MIT
+
+CI uses `npm ci --ignore-scripts`, records the resolved dependency graph, and runs `npm audit --audit-level=high`. The hosted run reported zero vulnerabilities. This is test-only dependency evidence and does not alter the Go production dependency graph.
