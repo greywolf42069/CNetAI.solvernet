@@ -13,6 +13,7 @@ import (
 var (
 	ErrAccountProof = errors.New("account proof verification failed")
 	ErrAccountRLP   = errors.New("authenticated account value is invalid")
+	ErrCodeHashMismatch = errors.New("authenticated token code hash mismatch")
 	ErrStorageValue = errors.New("authenticated storage value mismatch")
 	ErrClaimMode    = errors.New("unsupported claim mode")
 )
@@ -70,10 +71,9 @@ func DeriveSecureTrieKeys(tokenAddress, account common.Address, mappingBaseSlot 
 
 // VerifyMappingBalance authenticates the token contract's state-trie account
 // before trusting its storage root, then verifies the user's conventional
-// Solidity mapping slot inside that contract. expectedBalance must be positive
-// for an inclusion claim. nil means state-exclusion-only; it
-// never means "zero balance". Token code hash policy remains a caller-owned
-// registry check against the returned authenticated CodeHash.
+// Solidity mapping entry inside that contract. expectedCodeHash must come from
+// a trusted token/layout registry. A positive expectedBalance requests inclusion;
+// nil requests exclusion-only and never means a zero-balance claim.
 func VerifyMappingBalance(
 	stateRoot common.Hash,
 	tokenAddress common.Address,
