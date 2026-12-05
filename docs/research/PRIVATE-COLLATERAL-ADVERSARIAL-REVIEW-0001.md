@@ -26,13 +26,13 @@ The claim-predicate prototype may proceed after schema correction. It must be la
 
 **Severity:** High design risk
 
-The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no chain-trust-profile field, so merely adding genesisHash to a public proof input does not bind the issuer's capability signature to that network.
+The claim currently carries `chainId`, and the proof is expected to bind it to the capability's EIP-712 domain. This prevents many accidental cross-chain replays, but it does not uniquely identify a network across private chains, test environments, forks, or networks that intentionally reuse a chain ID. Further, the current EIP-712 domain has no chain-trust-profile field, so merely adding chain trust-profile hash to a public proof input does not bind the issuer's capability signature to that network.
 
 **Required change:** Add `chainTrustProfileHash: bytes32` to the claim. Do not use a genesis hash alone. Two chains can share a genesis and later diverge; Ethereum's EIP-2124 explicitly describes the ETH/ETC case and also states that its compact fork ID does not fully disambiguate every possible three-way split. Its four-byte CRC32 fork hash is a networking compatibility hint, not a cryptographic trust anchor.
 
 The trust-profile descriptor should be versioned and bind at least:
 - a unique immutable profile ID and profile version;
-- chain ID and genesis hash;
+- chain ID and chain trust-profile hash;
 - a fork-discriminating, independently authenticated checkpoint number and block hash chosen after any known divergence that the verifier intends to distinguish;
 - the consensus/header authentication profile;
 - the finality policy and trust-root/bootstrap checkpoint;
@@ -199,7 +199,7 @@ Canonical bytes: seven static ABI words, exactly 224 bytes:
 
 All original structural constraints remain, with `chainTrustProfileHash != bytes32(0)` added. This is a proposed correction, not yet an accepted schema. The schema ID/version and semantics hash must change relative to the six-field proposal.
 
-The block number/hash pair must be checked against the authenticated header. The chain ID/genesis hash pair must be checked against the configured chain trust profile. None of these fields is trusted merely because it appears in the payload.
+The block number/hash pair must be checked against the authenticated header. The chain ID/chain trust-profile pair must be checked against the configured chain trust profile. None of these fields is trusted merely because it appears in the payload.
 
 ## 4. Recommended architecture and trust boundaries
 
