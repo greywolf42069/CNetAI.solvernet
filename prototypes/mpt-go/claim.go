@@ -56,6 +56,9 @@ func VerifyMappingBalance(
 	storageProof [][]byte,
 	expectedBalance *big.Int,
 ) (ClaimResult, error) {
+	if expectedBalance != nil && expectedBalance.Sign() <= 0 {
+		return ClaimResult{}, ErrClaimMode
+	}
 	accountKey, storageKey := DeriveSecureTrieKeys(account, mappingSlot)
 	accountResult, err := VerifyProof(stateRoot, accountKey[:], accountProof, true)
 	if err != nil {
@@ -81,10 +84,6 @@ func VerifyMappingBalance(
 			Status: "StateExclusionOnly",
 		}, nil
 	}
-	if expectedBalance.Sign() <= 0 {
-		return ClaimResult{}, ErrClaimMode
-	}
-
 	storageResult, err := VerifyProof(authenticated.StorageRoot, storageKey[:], storageProof, true)
 	if err != nil {
 		return ClaimResult{}, fmt.Errorf("%w: %v", ErrStorageValue, err)
