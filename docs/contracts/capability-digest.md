@@ -128,7 +128,7 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 
 | Test / review | Status | Source commit | Evidence / result |
 |---|---|---|---|
-| Huff Neo 1.7.1 compilation | Passed | `24246d85b0ecc61e52345d4054b532620ea72c62` | GitHub Actions run 47551078253; explicit Cancun baseline |
+| Huff Neo 1.7.1 compilation | Passed | `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf` | GitHub Actions run 47551078253; explicit Cancun baseline |
 | `MATCHES_EIP712_REFERENCE_VECTOR` | Passed | Same | Fixed chain-1 vector; 3,456 gas reported by native runner |
 | `CHAIN_ID_IS_BOUND_IN_DOMAIN` | Passed | Same | Same struct, chain ID 2, distinct expected digest |
 | `UNKNOWN_SELECTOR_REVERTS` | Passed | Same | Empty revert |
@@ -173,8 +173,8 @@ Reconsider the fixed schema if delegation requires a parent capability ID, if op
 - Huff compiler: Huff Neo `hnc 1.7.1 (rev: 2fe1d0c9)`.
 - Dependencies: None in the contract source.
 - Build command: `hnc contracts/huff/CapabilityDigest.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts`.
-- Native test command: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`.
-- Source commit tested: `24246d85b0ecc61e52345d4054b532620ea72c62`.
+- Native test commands: `hnc --evm-version cancun test/CapabilityDigest.t.huff test`; `hnc --evm-version cancun test/CapabilityDigestDomain.t.huff test --target-address 0x1111222233334444555566667777888899990000`.
+- Source commit tested: `7402f4e5b8aae12396327f0bd0bc709ffa28d9bf`.
 - GitHub Actions run: [47551078253](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551078253) — base suite 19 passed, 0 failed. Follow-up [run 47551423349](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47551423349) also passed the isolated verifying-contract test (1/1).
 - Artifact JSON SHA-256: `80bd30e368ffd3a8330a42b88bbf70fa3e37e1268df2703b48ff414cb913ea28`.
 - Creation bytecode: 382 bytes; SHA-256 `574b0443d7cc4da4814e26c68b4d027e687984405cb1ba10a8ddd1936731882a`.
