@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 type fixture struct {
@@ -75,7 +76,10 @@ func TestPositiveBalanceFixtureEndToEnd(t *testing.T) {
 		common.BigToHash(new(big.Int).SetUint64(slot)),
 	)
 	if accountKey != common.HexToHash(f.Derived.AccountTrieKey) {
-		t.Fatalf("account key derivation mismatch: got %s want %s", accountKey, f.Derived.AccountTrieKey)
+		var padded [32]byte
+		addr := common.HexToAddress(f.Account)
+		copy(padded[12:], addr[:])
+		t.Fatalf("account key derivation mismatch: raw=%s padded=%s want=%s", accountKey, crypto.Keccak256Hash(padded[:]), f.Derived.AccountTrieKey)
 	}
 	_ = storageKey
 	result, err := VerifyMappingBalance(
