@@ -47,7 +47,7 @@ From sdk/go:
 ~~~sh
 go test ./storagebench
 go test -run '^$' -bench '^BenchmarkCompressionBaselines$' -benchmem ./storagebench
-go test -run '^$' -bench '^BenchmarkMutationWorkloads$' -benchtime=1x -benchmem ./storagebench
+go test -run '^$' -bench '^BenchmarkMutationWorkloads$' -benchtime=1x -benchmem -v ./storagebench
 ~~~
 
 Record the mutation corpus version and MutationCorpusDigest(BuildMutationCorpus()) with benchmark output. Keep every workload/strategy row separate; do not choose a weighted aggregate until weights come from a sourced chain-data distribution.
