@@ -122,6 +122,42 @@ func EncodeManifest(m Manifest) ([]byte, error) {
 	return out, nil
 }
 
+// DecodeManifest parses the benchmark manifest encoding with caller-controlled
+// limits. It checks the complete framing and layout before allocating the ID list.
+func DecodeManifest(data []byte, maxChunks uint32, maxObjectBytes uint64) (Manifest, error) {
+	if len(data) < 16 || !bytes.Equal(data[:4], []byte{'S', 'L', 'C', 'M'}) {
+		return Manifest{}, ErrManifestLength
+	}
+	total := binary.BigEndian.Uint64(data[4:12])
+	chunkSize := binary.BigEndian.Uint32(data[12:16])
+	if chunkSize == 0 || uint64(chunkSize) > uint64(int(^uint(0)>>1)) {
+		return Manifest{}, ErrInvalidChunkSize
+	}
+	if total > maxObjectBytes || total > uint64(int(^uint(0)>>1)) {
+		return Manifest{}, ErrReconstructionTooLarge
+	}
+	payloadLen := len(data) - 16
+	if payloadLen%32 != 0 {
+		return Manifest{}, ErrManifestLength
+	}
+	count := uint64(payloadLen / 32)
+	if count > uint64(maxChunks) {
+		return Manifest{}, ErrManifestLength
+	}
+	expected := uint64(0)
+	if total > 0 {
+		expected = (total-1)/uint64(chunkSize) + 1
+	}
+	if expected != count {
+		return Manifest{}, ErrManifestLength
+	}
+	m := Manifest{TotalLength: total, ChunkSize: chunkSize, Chunks: make([]ChunkID, int(count))}
+	for i := range m.Chunks {
+		copy(m.Chunks[i][:], data[16+i*32:16+(i+1)*32])
+	}
+	return m, nil
+}
+
 func chunkID(data []byte) ChunkID {
 	h := sha256.New()
 	_, _ = h.Write([]byte(chunkDomain))
