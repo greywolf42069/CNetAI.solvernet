@@ -49,7 +49,7 @@ func TestObjectIDDomainAndContentBinding(t *testing.T) {
 	a, _ := (Envelope{Type: TypePayloadChunk, Payload: []byte("a")}).Encode(10)
 	b, _ := (Envelope{Type: TypePayloadChunk, Payload: []byte("b")}).Encode(10)
 	if HashBytes(a) == HashBytes(b) { t.Fatal("different envelopes produced same ID") }
-	if HashBytes(a) == ID{} { t.Fatal("zero ID") }
+	if HashBytes(a) == (ID{}) { t.Fatal("zero ID") }
 }
 
 func FuzzDecodeNeverPanics(f *testing.F) {
