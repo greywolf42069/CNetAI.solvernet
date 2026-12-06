@@ -14,6 +14,8 @@ import (
 // RFC9162ConsistencyVerifier verifies RFC 9162 Merkle consistency proofs using
 // the RFC 6962 SHA-256 tree-hash construction retained by CT v2. The empty-tree
 // case is handled explicitly because the upstream verifier requires size1 > 0.
+const maxConsistencyProofNodes = 65
+
 type RFC9162ConsistencyVerifier struct{}
 
 func (RFC9162ConsistencyVerifier) VerifyConsistency(ctx context.Context, oldSize, newSize uint64, oldRoot, newRoot [32]byte, consistencyProof [][]byte) error {
@@ -36,6 +38,14 @@ func (RFC9162ConsistencyVerifier) VerifyConsistency(ctx context.Context, oldSize
 			return errors.New("opening: invalid zero root for non-empty tree")
 		}
 		return nil
+	}
+	if len(consistencyProof) > maxConsistencyProofNodes {
+		return fmt.Errorf("opening: consistency proof has %d nodes, maximum is %d", len(consistencyProof), maxConsistencyProofNodes)
+	}
+	for i, node := range consistencyProof {
+		if len(node) != sha256.Size {
+			return fmt.Errorf("opening: consistency proof node %d has %d bytes, want %d", i, len(node), sha256.Size)
+		}
 	}
 	if err := proof.VerifyConsistency(hasher, oldSize, newSize, consistencyProof, oldRoot[:], newRoot[:]); err != nil {
 		return fmt.Errorf("opening: RFC 9162 consistency proof: %w", err)
