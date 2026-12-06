@@ -32,6 +32,9 @@ func (RFC9162ConsistencyVerifier) VerifyConsistency(ctx context.Context, oldSize
 		if newSize == 0 && newRoot != emptyRoot {
 			return errors.New("opening: invalid empty-tree root")
 		}
+		if newSize > 0 && newRoot == ([32]byte{}) {
+			return errors.New("opening: invalid zero root for non-empty tree")
+		}
 		return nil
 	}
 	if err := proof.VerifyConsistency(hasher, oldSize, newSize, consistencyProof, oldRoot[:], newRoot[:]); err != nil {
