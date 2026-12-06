@@ -34,11 +34,11 @@
     0x40 0x04 0x20 calldatacopy
 
     /* Both uint8 ABI words must be zero-extended. */
-    0x20 mload 0xf8 shr iszero predicate_canonical jumpi
+    0x20 mload 0x08 shr iszero predicate_canonical jumpi
     REVERT_EMPTY()
     predicate_canonical:
 
-    0x40 mload 0xf8 shr iszero output_mode_canonical jumpi
+    0x40 mload 0x08 shr iszero output_mode_canonical jumpi
     REVERT_EMPTY()
     output_mode_canonical:
 
