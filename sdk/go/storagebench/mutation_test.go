@@ -146,7 +146,7 @@ func TestSchemaManifestEncodingRejectsInconsistentLayouts(t *testing.T) {
 	if _, err := EncodeSchemaManifest(bad); !errors.Is(err, ErrManifestLength) {
 		t.Fatalf("inconsistent chunk lengths: %v", err)
 	}
-	if _, err := SchemaAwareChunkify(nil, 0); !errors.Is(err, ErrInvalidChunkSize) {
+	if _, _, err := SchemaAwareChunkify(nil, 0); !errors.Is(err, ErrInvalidChunkSize) {
 		t.Fatalf("zero chunk size: %v", err)
 	}
 }
