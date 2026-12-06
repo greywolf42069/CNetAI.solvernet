@@ -35,7 +35,7 @@ func ContentDefinedChunkify(data []byte, cfg CDCConfig) (CDCManifest, []Chunk, e
 		return CDCManifest{}, nil, err
 	}
 	m := CDCManifest{Algorithm: CDCAlgorithmGearV1, TotalLength: uint64(len(data)), Config: cfg}
-	chunks := make([]Chunk, 0, (len(data)+int(cfg.AvgChunkSize)-1)/int(cfg.AvgChunkSize))
+	chunks := make([]Chunk, 0)
 	for start := 0; start < len(data); {
 		var rolling uint64
 		end := start
@@ -80,13 +80,14 @@ func ReconstructCDC(m CDCManifest, available map[ChunkID][]byte, maxBytes uint64
 	var total uint64
 	for i, id := range m.Chunks {
 		length := m.ChunkLengths[i]
-		if length == 0 || length > m.Config.MaxChunkSize {
+		if length == 0 || length > m.Config.MaxChunkSize ||
+			(i < len(m.Chunks)-1 && length < m.Config.MinChunkSize) {
+			return nil, ErrManifestLength
+		}
+		if uint64(length) > m.TotalLength-total {
 			return nil, ErrManifestLength
 		}
 		total += uint64(length)
-		if total > m.TotalLength {
-			return nil, ErrManifestLength
-		}
 		data, ok := available[id]
 		if !ok {
 			return nil, fmt.Errorf("%w: %x", ErrChunkMissing, id)
