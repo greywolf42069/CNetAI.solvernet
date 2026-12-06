@@ -189,3 +189,31 @@ func TestWitnessQuorumThresholdAndUniqueAttestations(t *testing.T) {
 		t.Fatalf("duplicate witness accepted: %v", err)
 	}
 }
+
+func TestCheckpointWitnessRejectsWrongLogAndNonAdvancingTimestamp(t *testing.T) {
+	_, logPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	logPublic := logPrivate.Public().(ed25519.PublicKey)
+	_, witnessPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	logID := sha256.Sum256([]byte("test log"))
+	witnessID := sha256.Sum256([]byte("witness"))
+	root0 := sha256.Sum256([]byte("root zero"))
+	root1 := sha256.Sum256([]byte("root one"))
+	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 10, logPrivate)
+	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genesisHash, _ := genesis.Digest()
+	otherLog := sha256.Sum256([]byte("other log"))
+	wrongLog := checkpointFixture(t, otherLog, 1, root1, genesisHash, 11, logPrivate)
+	if _, err := witness.Observe(context.Background(), wrongLog, nil); !errors.Is(err, ErrCheckpointSignature) {
+		t.Fatalf("wrong log error=%v", err)
+	}
+	staleTime := checkpointFixture(t, logID, 1, root1, genesisHash, 10, logPrivate)
+	if _, err := witness.Observe(context.Background(), staleTime, nil); !errors.Is(err, ErrCheckpointStale) {
+		t.Fatalf("stale timestamp error=%v", err)
+	}
+	if state := witness.State(); state.TreeSize != 0 {
+		t.Fatalf("witness advanced after rejected checkpoint: %+v", state)
+	}
+}
