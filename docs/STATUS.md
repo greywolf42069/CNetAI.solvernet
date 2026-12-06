@@ -54,19 +54,18 @@ Design rule: **bespoke policy, borrowed cryptographic machinery**. SolverNet own
 
 ## Immediate next actions
 
-1. Complete the first Private Collateral Verification v1 commitment profile: freeze the machine-readable schema identity, operation/application preimages, and a narrow policy payload; extend the synthetic vectors to blinded data/policy openings before implementing any stateful authorization contract.
-2. Add a production request API only after claim semantics and trust inputs are frozen; current strict parser is fixture/test infrastructure.
-2. Expand the EthereumJS oracle with malformed/noncanonical proof cases and independently sourced real-chain proofs. Current differential coverage includes two fixtures, non-empty exclusion, hashed branch, and embedded extension; keep Alloy as an optional third oracle.
-3. Resolve the Geth license scanner discrepancy with path-level notices, choose the SolverNet repository license, and preserve the generated license inventory. Keep govulncheck source/binary scans pinned and rerun after every toolchain or dependency update.
-4. Expand adversarial tests for wrong state roots, wrong keys, account/storage mutations, omitted nodes, malformed/noncanonical RLP, duplicate nodes, unused nodes, and bounded fuzzing.
-5. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 4 KiB/node, 512 KiB aggregate).
-6. Generate a real-chain fixture with independently authenticated execution header/state root, token runtime code hash, reviewed storage-layout evidence, and proof-node provenance. Keep it separate from synthetic fixtures.
-7. Bind authenticated code hash and storage-layout profile to an approved registry and ChainTrustProfile; do not treat user-supplied fixture metadata as trust.
-8. Design the privacy-preserving state relation: ordinary MPT verification reveals the balance to its verifier, so the production operator must not receive plaintext balance or proof witnesses unless an explicit trusted-computation model is selected.
-9. Only after those gates, evaluate circuit integration and independently review the complete private-collateral claim path.
-10. Complete independent source and bytecode review of CapabilityDigest; verify stack/memory assumptions and compiler output.
-11. Review docs/research/CAPABILITY-COMMITMENT-PREIMAGE-DESIGN-0001.md and decide canonical application, operation, data, and policy preimages, including privacy and dictionary-attack analysis.
-12. Decide validity-window boundary semantics and nonce ownership/consumption before designing stateful authorization.
-13. Benchmark runtime gas under a clearly stated call environment; do not treat native test-runner gas as a deployment benchmark.
-14. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation state.
-15. Pin and verify the Apple Silicon release artifact in a hosted arm64 build job when an appropriate runner is available.
+1. Review and accept or revise `PRIVATE-COLLATERAL-COMMITMENT-PROFILE-V1-DESIGN-0001.md`. The complete synthetic vector now binds claim schema, application domain, operation, data commitment, policy commitment, and CapabilityDigest across ethers, Geth, and native Huff; it is not yet an accepted protocol.
+2. Add opening-verification routines and adversarial vectors for data/policy factor changes, payload mutations, wrong schema/version, wrong application/operation, threshold substitution, and output-mode substitution. Keep production randomness and opening storage separate from test fixtures.
+3. Evaluate ZK backends against the actual relation: private balance, data opening, policy opening, public threshold, Boolean-only output, and eventually MPT state provenance. Measure constraints/cycles, prover time/memory, proof size, verifier gas, and privacy leakage before selecting one.
+4. Select the first chain-trust bootstrap/finality model and define how authenticated headers and token code/layout profiles are pinned. No caller-supplied state root or trust-profile hash is authoritative.
+5. Expand the EthereumJS oracle with malformed/noncanonical proof cases and independently sourced real-chain proofs. Current differential coverage includes two synthetic fixtures, non-empty exclusion, hashed branch, and embedded extension; keep Alloy as an optional third oracle.
+6. Resolve the Geth license scanner discrepancy with path-level notices, choose the SolverNet repository license, and preserve the generated license inventory. Keep govulncheck source/binary scans pinned and rerun after dependency changes.
+7. Expand adversarial MPT tests for wrong state roots/keys, account/storage mutations, omitted nodes, malformed/noncanonical RLP, duplicate/unused nodes, and bounded fuzzing.
+8. Measure proof-node count/size distributions from independently sourced real-chain proofs before changing provisional limits (256 nodes, 4 KiB/node, 512 KiB aggregate).
+9. Generate a real-chain fixture with independently authenticated execution header/state root, token runtime code hash, reviewed storage-layout evidence, and proof-node provenance. Keep it separate from synthetic fixtures.
+10. Bind authenticated code hash and storage-layout profile to an approved registry and ChainTrustProfile; do not treat user-supplied fixture metadata as trust.
+11. Implement the state-provenance relation inside the privacy-preserving proof, or explicitly select and threat-model a TEE/threshold model. An ordinary verifier that sees the balance is not operator-private.
+12. Obtain independent source and bytecode review of CapabilityDigest. The internal source review is recorded; no independent audit is claimed.
+13. Decide validity-window boundary semantics, nonce scope/ownership, and the signer/verifier model before stateful authorization work.
+14. Accept or revise ADR-0006 before implementing signature verification, nonce consumption, delegation, or revocation.
+15. Verify the Apple Silicon Huff Neo release artifact in a hosted arm64 build job when an appropriate runner is available.
