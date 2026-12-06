@@ -5,7 +5,7 @@
 
 ## What is implemented
 
-`sdk/go/storagebench/cdc.go` adds a deterministic gear-hash content-defined chunker beside the fixed-size baseline:
+`sdk/go/storagebench/cdc.go` adds a deterministic gear-hash content-defined chunker with a 64-byte rolling window beside the fixed-size baseline:
 - explicit algorithm identifier `GearV1`;
 - caller-configured minimum, power-of-two average target, and maximum chunk sizes (the final tail may be smaller than the minimum);
 - deterministic boundary selection with rolling state reset at each chunk;
@@ -22,13 +22,13 @@ Fixed chunks have simple boundaries but a front insertion shifts all subsequent 
 
 ## Boundary algorithm
 
-The prototype uses a deterministic 64-bit gear mixing function over each byte. The rolling value advances as:
+The prototype uses a deterministic 64-bit gear mixing function over each byte and a 64-byte buzhash-style sliding window. The rolling value advances as:
 
 `h = (h << 1) + gear(byte)`
 
-After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop; only the final object tail may be shorter than the configured minimum. The rolling state resets at every boundary. The average target must be a power of two to make the mask unambiguous.
+After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop; only the final object tail may be shorter than the configured minimum. The rolling fingerprint is not reset at chunk boundaries: after a prefix insertion, the outgoing bytes leave the window and subsequent fingerprints can resynchronize. The average target must be a power of two to make the mask unambiguous.
 
-This is a deliberately small, auditable baseline, not a claim of equivalence to a standardized FastCDC implementation. A future algorithm change must receive a new manifest algorithm ID.
+This is a deliberately small, auditable baseline, not a claim of equivalence to a standardized FastCDC implementation. A future boundary-function or window change must receive a new manifest algorithm ID. The current in-memory ID is GearWindowV1 (2).
 
 ## Correctness and security boundaries
 
@@ -53,7 +53,7 @@ The existing benchmark reports per-class metrics but does not establish producti
 
 ## Next gates
 
-1. Add a shifted-overlap corpus fixture and measure resynchronization against fixed chunks.
+1. Measure shifted-overlap resynchronization against fixed chunks over each corpus class.
 2. Benchmark multiple min/average/max profiles rather than selecting one from synthetic data.
 3. Define a canonical versioned manifest encoding with bounded decoding.
 4. Specify authenticated manifest commitments, reference roots, atomic publication, and crash-safe GC before persistence.
