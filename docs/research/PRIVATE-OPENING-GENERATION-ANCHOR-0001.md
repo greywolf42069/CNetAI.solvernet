@@ -52,3 +52,16 @@ Implemented in the prototype:
 Not implemented:
 - A production anchor service, authentication/authorization, consensus or linearizability proof, durable monotonic storage, service backup/recovery, rate limits, audit pipeline, immutable object store, multi-process file adapter, or operational tombstone retention.
 - The in-memory test implementation is not secure storage and does not provide rollback resistance across process restarts.
+
+## Repository coordinator prototype
+
+The Go `OpeningRepository` now composes an `ImmutableOpeningStore` with the `GenerationAnchor` contract:
+
+- `Commit` serializes a StoredOpening, computes SHA-256 over the complete canonical bytes, persists by content digest with PutIfAbsent, and only then advances the anchor by CAS.
+- `LoadCurrent` reads the anchor first, fetches exactly the digest it names, and verifies digest, generation, and independently expected Context before returning.
+- `Delete` advances a terminal tombstone and intentionally leaves object/backup cleanup to a separate retention operation.
+- The in-memory object store tests idempotent retries, orphan behavior after anchor CAS failure, generation replacement, and tombstone behavior.
+
+The content-addressed key avoids a failed generation-CAS attempt permanently occupying a mutable generation slot: retrying identical bytes is idempotent, while different bytes have a different digest. A real implementation must make PutIfAbsent durable before success and must not overwrite existing digest keys.
+
+This is coordinator logic and in-memory test infrastructure only. There is still no durable object store, independent trusted anchor provider, transactional cross-service commit, backup/replica cleanup, or production recovery workflow.
