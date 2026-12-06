@@ -16,6 +16,7 @@ var (
 	ErrChunkHashMismatch = errors.New("chunk bytes do not match content ID")
 	ErrManifestLength = errors.New("manifest length or chunk layout is invalid")
 	ErrChunkIDCollision = errors.New("distinct chunk bytes share a content ID")
+	ErrReconstructionTooLarge = errors.New("manifest exceeds reconstruction byte limit")
 )
 
 // ChunkID identifies immutable chunk bytes. It is independent of where the
@@ -60,12 +61,13 @@ func Chunkify(data []byte, chunkSize uint32) (Manifest, []Chunk, error) {
 
 // Reconstruct validates the complete fixed-chunk layout, each content ID, and
 // total length before returning the original byte sequence.
-func Reconstruct(m Manifest, available map[ChunkID][]byte) ([]byte, error) {
+func Reconstruct(m Manifest, available map[ChunkID][]byte, maxBytes uint64) ([]byte, error) {
 	if m.ChunkSize == 0 || uint64(m.ChunkSize) > uint64(int(^uint(0)>>1)) {
 		return nil, ErrInvalidChunkSize
 	}
 	maxInt := uint64(int(^uint(0) >> 1))
 	if m.TotalLength > maxInt { return nil, ErrManifestLength }
+	if m.TotalLength > maxBytes { return nil, ErrReconstructionTooLarge }
 	expected := uint64(0)
 	if m.TotalLength > 0 { expected = (m.TotalLength-1)/uint64(m.ChunkSize) + 1 }
 	if expected != uint64(len(m.Chunks)) { return nil, ErrManifestLength }
