@@ -258,16 +258,16 @@ This is still only the claim-predicate relation. End-to-end collateral verificat
 
 ## 10. Implementation sequence
 
-1. Accept or revise this profile and the simplified schema identity.
-2. Generate a machine-readable vector corpus for applicationDomain, operationHash, claim schema hash, data commitment, policy schema hash, policy commitment, and the final CapabilityDigest.
-3. Implement independent reference encoders/opening checkers in at least two languages; do not share encoder code between them.
-4. Add mutation vectors for every field, both factors, wrong schema/type/version, wrong chain trust profile, wrong application/operation, altered payload bytes, and altered policy threshold/output mode.
-5. Only then select a proof backend and implement the private predicate relation.
+1. Review and accept or revise this profile and the simplified schema identity.
+2. [Implemented] Pin the machine-readable vector for applicationDomain, operationHash, claim schema hash, data commitment, policy schema hash, policy commitment, and final CapabilityDigest.
+3. [Implemented] Independently recompute the profile in ethers/JavaScript and Geth/Go; keep encoder implementations separate.
+4. [Implemented in part] Verify data/policy openings and reject all seven claim-word mutations, wrong/zero factors, wrong schema hashes, wrong payload lengths, threshold/output-mode changes, and cross-factor reuse. Extend negative coverage to every application/operation/context binding and version boundary.
+5. Only after profile acceptance, select a proof backend and implement the private predicate relation.
 6. Keep stateful signature/nonce machinery separate until nonce scope, temporal semantics, and signer/verifier model are accepted.
 
 ## 11. Non-claims and unresolved choices
 
-- No schema hash or commitment type hashes are accepted until vectors are published and this profile is reviewed.
+- Candidate schema/type hashes are pinned in the synthetic vector, but they are not accepted protocol constants until this profile is reviewed and explicitly accepted.
 - No production randomness implementation or secret-opening storage has been selected.
 - No proof system, circuit, trusted setup, verifier, or gas budget is selected.
 - No state-provenance proof is implemented.
