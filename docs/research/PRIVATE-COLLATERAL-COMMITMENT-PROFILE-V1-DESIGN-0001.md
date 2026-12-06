@@ -164,6 +164,20 @@ Requirements:
 
 A fixed factor may appear in public test vectors only. Test factors must never be reused in production.
 
+## 6.1 EVM visibility boundary for private commitments
+
+The data and policy commitments are deliberately different from the public application, operation, and execution-profile hashes.
+
+The data commitment depends on a private 224-byte claim payload containing the balance and a fresh secret blinding factor. The policy commitment also depends on a secret independent blinding factor. Passing either opening to a public EVM contract as calldata would expose it to the chain's public execution data and defeat the intended hiding property. A Huff implementation cannot make public calldata private.
+
+Therefore:
+- derive dataCommitment and policyCommitment client-side, or inside a private proving environment;
+- keep payloads and blinding factors out of public calldata, events, traces, and ordinary telemetry;
+- have the eventual ZK relation prove that the private openings recompute the public commitments;
+- let an EVM Huff verifier check the proof and public context once a proof system and verifier design are selected.
+
+Do not add an on-chain Huff endpoint that accepts the claim payload or either blinding factor. This is a privacy boundary, not a language preference. Public applicationDomain, operationHash, and executionProfileHash derivations may be implemented on-chain because their preimage fields are intended to be public.
+
 ## 7. Narrow policy schema and commitment
 
 The first policy is deliberately limited to the threshold and output mode:
