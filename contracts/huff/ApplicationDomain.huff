@@ -1,0 +1,71 @@
+/*
+ * SolverNet ApplicationDomain — candidate Huff implementation.
+ *
+ * Responsibility:
+ *   Derive the proposed application namespace commitment:
+ *   keccak256(abi.encode(typeHash, applicationId, namespaceVersion,
+ *                        chainTrustProfileHash)).
+ *
+ * Status:
+ *   Candidate implementation of the proposed Private Collateral
+ *   Commitment Profile V1. The profile is not yet an accepted protocol
+ *   specification. This contract is not an authorization or trust oracle.
+ *
+ * Non-responsibilities:
+ *   No registration or uniqueness enforcement for applicationId.
+ *   No proof that chainTrustProfileHash is authentic or verifier-pinned.
+ *   No namespace-version lifecycle or revocation.
+ *   No signature verification, storage, external calls, or events.
+ *
+ * ABI:
+ *   applicationDomain(bytes32 applicationId, uint32 namespaceVersion,
+ *                     bytes32 chainTrustProfileHash)
+ *       view returns (bytes32)
+ *
+ * Calldata:
+ *   Exactly 100 bytes: four-byte selector plus three ABI words.
+ *   namespaceVersion is canonical uint32 (upper 224 bits must be zero).
+ *
+ * Memory:
+ *   0x00..0x1f type hash.
+ *   0x20..0x7f three ABI argument words copied from calldata.
+ *   Hash exactly 0x80 bytes.
+ */
+
+#define function applicationDomain(bytes32,uint32,bytes32) view returns (bytes32)
+
+#define constant APPLICATION_DOMAIN_TYPEHASH = 0x0d655936d5065656f20b1c192ddca5903652e405430aac4d8c641fce335f0e4b
+
+#define macro REVERT_EMPTY() = takes (0) returns (0) {
+    0x00 0x00 revert
+}
+
+#define macro DERIVE_APPLICATION_DOMAIN() = takes (0) returns (0) {
+    /* Selector + three static ABI words. Reject truncation and trailing data. */
+    0x64 calldatasize eq calldata_size_ok jumpi
+    REVERT_EMPTY()
+    calldata_size_ok:
+
+    /* Copy applicationId, namespaceVersion, chainTrustProfileHash. */
+    0x60 0x04 0x20 calldatacopy
+
+    /* uint32 must be zero-extended; reject non-canonical ABI encodings. */
+    0x40 mload 0x20 shr iszero namespace_version_canonical jumpi
+    REVERT_EMPTY()
+    namespace_version_canonical:
+
+    /* keccak256(typeHash || applicationId || uint32 || chainTrustProfileHash). */
+    [APPLICATION_DOMAIN_TYPEHASH] 0x00 mstore
+    0x80 0x00 keccak256
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#define macro MAIN() = takes (0) returns (0) {
+    0x00 calldataload 0xe0 shr
+    __FUNC_SIG(applicationDomain) eq application_domain jumpi
+    REVERT_EMPTY()
+
+    application_domain:
+        DERIVE_APPLICATION_DOMAIN()
+}
