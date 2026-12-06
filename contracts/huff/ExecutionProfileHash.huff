@@ -42,6 +42,19 @@
     REVERT_EMPTY()
     output_mode_canonical:
 
+    /*
+     * Candidate Profile V1 defines exactly predicate=1 (balance >= threshold)
+     * and outputMode=1 (Boolean-only disclosure). Unknown canonical enum
+     * values are not future-compatible aliases; they must fail closed.
+     */
+    0x20 mload 0x01 eq predicate_supported jumpi
+    REVERT_EMPTY()
+    predicate_supported:
+
+    0x40 mload 0x01 eq output_mode_supported jumpi
+    REVERT_EMPTY()
+    output_mode_supported:
+
     [EXECUTION_PROFILE_TYPEHASH] 0x00 mstore
     0x60 0x00 keccak256
     0x00 mstore
