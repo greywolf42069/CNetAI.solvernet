@@ -30,7 +30,7 @@ func HashBytes(envelope []byte) ID {
 // deriving an object ID. It does not validate type-specific payload schemas,
 // consensus, execution, availability, or provenance.
 func IDForEnvelope(envelope []byte, maxPayload uint32) (ID, error) {
-	if _, err := Decode(envelope, maxPayload); err != nil {
+	if _, err := validate(envelope, maxPayload); err != nil {
 		return ID{}, errors.Join(ErrInvalidEnvelope, err)
 	}
 	return HashBytes(envelope), nil
