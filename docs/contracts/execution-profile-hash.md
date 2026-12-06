@@ -40,7 +40,8 @@ The synthetic profile vector derives:
 | EP-INV-001 | Only the declared selector is accepted | MAIN dispatch | Unknown selector |
 | EP-INV-002 | Exactly two ABI words follow the selector | Exact calldata-size check | Short and trailing calldata |
 | EP-INV-003 | Both fields are canonical uint8 values | High-bit checks | Non-canonical predicate/output mode |
-| EP-INV-004 | Both values affect the typed hash | Fixed three-word preimage | Native vector and ethers mutation checks |
+| EP-INV-004 | Only the V1 predicate and output-mode values are accepted | Explicit equality checks | Zero and unknown enum values revert |
+| EP-INV-005 | Both accepted values are bound in the typed hash | Fixed three-word preimage | Native vector and ethers reference |
 
 ## Huff implementation notes
 
@@ -49,7 +50,7 @@ The synthetic profile vector derives:
 - Memory `0x20..0x5f`: predicate and output-mode words.
 - Hash length: `0x60` bytes.
 - No storage, logs, loops, external calls, or delegatecalls.
-- Zero values are canonically encoded and hashed; semantic enum validity is not enforced by this derivation-only component.
+- Profile V1 accepts only predicate `1` (balance greater than or equal to threshold) and output mode `1` (Boolean-only disclosure). Other canonical uint8 values revert; this is a profile-specific enum rule, not a general-purpose enum registry.
 
 ## Open questions
 
@@ -60,9 +61,9 @@ The synthetic profile vector derives:
 
 ## Testing and provenance
 
-The native suite is designed to cover the pinned vector, non-canonical values for both uint8 fields, unknown selector, short calldata, and trailing calldata. The ethers 6.17.0 reference independently recomputes the type hash and candidate vector and mutates both fields.
+The native suite now covers the pinned vector, non-canonical values for both uint8 fields, unsupported zero and unknown enum values for both fields, unknown selector, short calldata, and trailing calldata. The ethers 6.17.0 reference independently recomputes the type hash and candidate vector and checks the arithmetic response to field mutations; only `(1,1)` is accepted by the V1 Huff entry point.
 
-Hosted Huff CI run [47590553157](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590553157) passed on corrected source revision `4d4615e15c7b4977130f5ef3636ecba462fc03b3`: baseline and relaxed-jump compilation/tests plus the ethers 6.17.0 reference. The native suite contains six tests; the reference checks the type hash, canonical vector, and two field mutations. The initial implementation used an incorrect 248-bit shift and failed the non-canonical uint8 tests in run [47590513366](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590513366). The check was corrected to shift by 8 bits; the failure and correction are documented in `docs/research/EXECUTION-PROFILE-HASH-HUFF-INTERNAL-REVIEW-0001.md`. Independent security review remains outstanding.
+The initial implementation used an incorrect 248-bit shift and failed the non-canonical uint8 tests in run [47590513366](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590513366). The check was corrected to shift by 8 bits. A subsequent profile review also required fail-closed rejection of unsupported enum values; that change is being verified in a new hosted run. The source-level review is recorded in `docs/research/EXECUTION-PROFILE-HASH-HUFF-INTERNAL-REVIEW-0001.md`. Independent security review remains outstanding.
 
 ## Decision log
 
