@@ -119,3 +119,24 @@ func FuzzDecodeStoredOpeningNoPanic(f *testing.F) {
 		_, _ = DecodeStoredOpening(encoded)
 	})
 }
+
+
+func TestDecodeStoredOpeningForRequiresIndependentExpectedContext(t *testing.T) {
+	record, _, _ := testStoredOpening(t)
+	encoded, err := record.MarshalBinary()
+	if err != nil { t.Fatal(err) }
+	loaded, err := DecodeStoredOpeningFor(encoded, record.Context)
+	if err != nil { t.Fatal(err) }
+	if loaded.Context.RecordID != record.Context.RecordID { t.Fatal("expected record identity changed") }
+
+	wrong := record.Context
+	wrong.RecordID = "different-record"
+	if _, err := DecodeStoredOpeningFor(encoded, wrong); !errors.Is(err, ErrStoredRecord) {
+		t.Fatalf("cross-record load error=%v, want ErrStoredRecord", err)
+	}
+	wrong = record.Context
+	wrong.OwnerID = "different-tenant"
+	if _, err := DecodeStoredOpeningFor(encoded, wrong); !errors.Is(err, ErrStoredRecord) {
+		t.Fatalf("cross-tenant load error=%v, want ErrStoredRecord", err)
+	}
+}
