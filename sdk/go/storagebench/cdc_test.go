@@ -19,7 +19,7 @@ func TestContentDefinedChunkifyDeterministicAndBounded(t *testing.T) {
 		if c1[i].ID != c2[i].ID || !bytes.Equal(c1[i].Data, c2[i].Data) { t.Fatalf("chunk %d is nondeterministic", i) }
 		if (i < len(c1)-1 && uint32(len(c1[i].Data)) < testCDCConfig.MinChunkSize) || uint32(len(c1[i].Data)) > testCDCConfig.MaxChunkSize { t.Fatalf("chunk %d violates size bounds: %d", i, len(c1[i].Data)) }
 	}
-	if m1.Algorithm != CDCAlgorithmGearV1 || m1.TotalLength != uint64(len(data)) { t.Fatal("manifest metadata mismatch") }
+	if m1.Algorithm != CDCAlgorithmGearWindowV1 || m1.TotalLength != uint64(len(data)) { t.Fatal("manifest metadata mismatch") }
 	for i := range m1.Chunks {
 		if m1.Chunks[i] != m2.Chunks[i] || m1.ChunkLengths[i] != m2.ChunkLengths[i] { t.Fatalf("manifest entry %d differs", i) }
 	}
@@ -91,7 +91,15 @@ func BenchmarkContentDefinedChunkDedup(b *testing.B) {
 
 
 func TestContentDefinedAllowsShortFinalChunkOnly(t *testing.T) {
-	data := bytes.Repeat([]byte("z"), int(testCDCConfig.MinChunkSize)+17)
+	data := bytes.Repeat([]byte("z"), 17)
+	shortManifest, shortChunks, err := ContentDefinedChunkify(data, testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	if len(shortChunks) != 1 || uint32(len(shortChunks[0].Data)) >= testCDCConfig.MinChunkSize { t.Fatal("expected one short final chunk") }
+	shortAvailable, _, err := DeduplicateChunks(shortChunks)
+	if err != nil { t.Fatal(err) }
+	if _, err := ReconstructCDC(shortManifest, shortAvailable, uint64(len(data))); err != nil { t.Fatal(err) }
+
+	data = bytes.Repeat([]byte("z"), int(testCDCConfig.MinChunkSize)+17)
 	m, chunks, err := ContentDefinedChunkify(data, testCDCConfig)
 	if err != nil { t.Fatal(err) }
 	if len(chunks) == 0 { t.Fatal("expected at least one chunk") }
@@ -102,4 +110,20 @@ func TestContentDefinedAllowsShortFinalChunkOnly(t *testing.T) {
 	available, _, err := DeduplicateChunks(chunks)
 	if err != nil { t.Fatal(err) }
 	if _, err := ReconstructCDC(m, available, uint64(len(data))); err != nil { t.Fatal(err) }
+}
+
+
+func TestContentDefinedResynchronizesAfterPrefixInsertion(t *testing.T) {
+	data := make([]byte, 2<<20)
+	for i := range data { data[i] = byte((i*73 + i/17*29 + 11) & 0xff) }
+	shifted := append([]byte{0xa5}, data...)
+	_, original, err := ContentDefinedChunkify(data, testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	_, changed, err := ContentDefinedChunkify(shifted, testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	originalIDs := make(map[ChunkID]struct{}, len(original))
+	for _, chunk := range original { originalIDs[chunk.ID] = struct{}{} }
+	shared := 0
+	for _, chunk := range changed { if _, ok := originalIDs[chunk.ID]; ok { shared++ } }
+	if shared == 0 { t.Fatal("prefix insertion destroyed all content-defined chunk reuse") }
 }
