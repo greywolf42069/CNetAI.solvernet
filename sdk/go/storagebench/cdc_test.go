@@ -125,5 +125,57 @@ func TestContentDefinedResynchronizesAfterPrefixInsertion(t *testing.T) {
 	for _, chunk := range original { originalIDs[chunk.ID] = struct{}{} }
 	shared := 0
 	for _, chunk := range changed { if _, ok := originalIDs[chunk.ID]; ok { shared++ } }
-	if shared == 0 { t.Fatal("prefix insertion destroyed all content-defined chunk reuse") }
+	fixedOriginal, _, err := Chunkify(data, 4096)
+	if err != nil { t.Fatal(err) }
+	fixedShifted, _, err := Chunkify(shifted, 4096)
+	if err != nil { t.Fatal(err) }
+	fixedIDs := make(map[ChunkID]struct{}, len(fixedOriginal.Chunks))
+	for _, id := range fixedOriginal.Chunks { fixedIDs[id] = struct{}{} }
+	fixedShared := 0
+	for _, id := range fixedShifted.Chunks { if _, ok := fixedIDs[id]; ok { fixedShared++ } }
+	if shared*2 < len(original) { t.Fatalf("CDC did not sufficiently resynchronize: %d shared of %d original chunks", shared, len(original)) }
+	if shared <= fixedShared { t.Fatalf("CDC shared %d chunks, fixed chunking shared %d", shared, fixedShared) }
+}
+
+
+func BenchmarkInsertionShiftReuse(b *testing.B) {
+	for _, fixture := range BuildCorpus() {
+		b.Run(fixture.Class, func(b *testing.B) {
+			shifted := make([]byte, len(fixture.Data)+1)
+			shifted[0] = 0xa5
+			copy(shifted[1:], fixture.Data)
+			fixedA, fixedChunksA, err := Chunkify(fixture.Data, 4096)
+			if err != nil { b.Fatal(err) }
+			fixedB, fixedChunksB, err := Chunkify(shifted, 4096)
+			if err != nil { b.Fatal(err) }
+			cdcA, cdcChunksA, err := ContentDefinedChunkify(fixture.Data, testCDCConfig)
+			if err != nil { b.Fatal(err) }
+			cdcB, cdcChunksB, err := ContentDefinedChunkify(shifted, testCDCConfig)
+			if err != nil { b.Fatal(err) }
+			_, fixedSaved, err := DeduplicateChunks(append(fixedChunksA, fixedChunksB...))
+			if err != nil { b.Fatal(err) }
+			_, cdcSaved, err := DeduplicateChunks(append(cdcChunksA, cdcChunksB...))
+			if err != nil { b.Fatal(err) }
+			b.ReportMetric(float64(fixedSaved), "fixed-shift-saved-B/op")
+			b.ReportMetric(float64(cdcSaved), "cdc-shift-saved-B/op")
+			b.ReportMetric(float64(len(fixedA.Chunks)+len(fixedB.Chunks)), "fixed-refs/op")
+			b.ReportMetric(float64(len(cdcA.Chunks)+len(cdcB.Chunks)), "cdc-refs/op")
+			b.ReportMetric(float64(2*(16+32*len(fixedA.Chunks))), "fixed-manifest-B/op")
+			b.ReportMetric(float64(2*(21+36*len(cdcA.Chunks))), "cdc-manifest-B/op")
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_, left, err := Chunkify(fixture.Data, 4096)
+				if err != nil { b.Fatal(err) }
+				_, right, err := Chunkify(shifted, 4096)
+				if err != nil { b.Fatal(err) }
+				if _, _, err := DeduplicateChunks(append(left, right...)); err != nil { b.Fatal(err) }
+				_, left, err = ContentDefinedChunkify(fixture.Data, testCDCConfig)
+				if err != nil { b.Fatal(err) }
+				_, right, err = ContentDefinedChunkify(shifted, testCDCConfig)
+				if err != nil { b.Fatal(err) }
+				if _, _, err := DeduplicateChunks(append(left, right...)); err != nil { b.Fatal(err) }
+			}
+		})
+	}
 }
