@@ -1,0 +1,64 @@
+/*
+ * SolverNet OperationHash — candidate Huff implementation.
+ *
+ * Responsibility:
+ *   Derive the proposed application-scoped operation identity:
+ *   keccak256(abi.encode(typeHash, applicationDomain, operationId,
+ *                        inputSchemaHash, outputSchemaHash,
+ *                        executionProfileHash)).
+ *
+ * Status:
+ *   Candidate implementation of proposed Private Collateral Commitment
+ *   Profile V1. The profile is not an accepted protocol specification.
+ *
+ * Non-responsibilities:
+ *   No operation registration, uniqueness, or lifecycle enforcement.
+ *   No proof that schemas or execution semantics are truthful.
+ *   No proof that an evaluator executed or obeyed the operation.
+ *   No storage, external calls, signature verification, or authorization.
+ *
+ * ABI:
+ *   operationHash(bytes32,bytes32,bytes32,bytes32,bytes32)
+ *       view returns (bytes32)
+ *
+ * Calldata:
+ *   Exactly 164 bytes: selector plus five static bytes32 words.
+ *
+ * Memory:
+ *   0x00..0x1f type hash.
+ *   0x20..0xbf five ABI argument words.
+ *   Hash exactly 0xc0 bytes.
+ */
+
+#define function operationHash(bytes32,bytes32,bytes32,bytes32,bytes32) view returns (bytes32)
+
+#define constant OPERATION_TYPEHASH = 0xbc6606c5c73e5114d4a28006b22f72c7f7b767ca59e7172a1aacea5c2cfa27af
+
+#define macro REVERT_EMPTY() = takes (0) returns (0) {
+    0x00 0x00 revert
+}
+
+#define macro DERIVE_OPERATION_HASH() = takes (0) returns (0) {
+    /* Selector + five static ABI words; reject truncation and trailing data. */
+    0xa4 calldatasize eq calldata_size_ok jumpi
+    REVERT_EMPTY()
+    calldata_size_ok:
+
+    /* Copy applicationDomain, operationId, inputSchemaHash, outputSchemaHash,
+     * and executionProfileHash as five consecutive ABI words. */
+    0xa0 0x04 0x20 calldatacopy
+
+    [OPERATION_TYPEHASH] 0x00 mstore
+    0xc0 0x00 keccak256
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#define macro MAIN() = takes (0) returns (0) {
+    0x00 calldataload 0xe0 shr
+    __FUNC_SIG(operationHash) eq operation_hash jumpi
+    REVERT_EMPTY()
+
+    operation_hash:
+        DERIVE_OPERATION_HASH()
+}
