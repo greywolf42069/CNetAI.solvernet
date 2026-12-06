@@ -129,3 +129,42 @@ func TestRewrapFailsClosedWhenNewWrapperFails(t *testing.T) {
 type failingDEKWrapper struct{}
 func (*failingDEKWrapper) Wrap([]byte, []byte) (WrappedDEK, error) { return WrappedDEK{}, errors.New("injected wrap failure") }
 func (*failingDEKWrapper) Unwrap([]byte, WrappedDEK) ([]byte, error) { return nil, errors.New("injected unwrap failure") }
+
+
+type emptyDEKWrapper struct{}
+func (*emptyDEKWrapper) Wrap([]byte, []byte) (WrappedDEK, error) {
+	return WrappedDEK{}, errors.New("must not wrap empty DEK")
+}
+func (*emptyDEKWrapper) Unwrap([]byte, WrappedDEK) ([]byte, error) {
+	return nil, nil
+}
+
+func TestRewrapRejectsMalformedInputAndEmptyUnwrappedDEK(t *testing.T) {
+	ctx := testContext()
+	context, err := ctx.AssociatedData()
+	if err != nil { t.Fatal(err) }
+	oldWrapper := newTestDEKWrapper(t, "test-kek-old", 1, 0x89)
+	newWrapper := newTestDEKWrapper(t, "test-kek-new", 2, 0x8A)
+	valid, err := oldWrapper.Wrap(context, bytes.Repeat([]byte{0x8B}, 32))
+	if err != nil { t.Fatal(err) }
+
+	malformed := valid
+	malformed.KeyID = ""
+	if _, err := RewrapDEK(context, oldWrapper, newWrapper, malformed); !errors.Is(err, ErrKeyWrap) {
+		t.Fatalf("empty input key ID error = %v, want ErrKeyWrap", err)
+	}
+	malformed = valid
+	malformed.KeyEpoch = 0
+	if _, err := RewrapDEK(context, oldWrapper, newWrapper, malformed); !errors.Is(err, ErrKeyWrap) {
+		t.Fatalf("zero input key epoch error = %v, want ErrKeyWrap", err)
+	}
+	malformed = valid
+	malformed.Blob = nil
+	if _, err := RewrapDEK(context, oldWrapper, newWrapper, malformed); !errors.Is(err, ErrKeyWrap) {
+		t.Fatalf("empty input blob error = %v, want ErrKeyWrap", err)
+	}
+	empty := &emptyDEKWrapper{}
+	if _, err := RewrapDEK(context, empty, newWrapper, valid); !errors.Is(err, ErrKeyWrap) {
+		t.Fatalf("empty unwrapped DEK error = %v, want ErrKeyWrap", err)
+	}
+}
