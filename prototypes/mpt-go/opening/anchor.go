@@ -40,6 +40,17 @@ func AdvanceGenerationAnchor(ctx context.Context, anchor GenerationAnchor, expec
 	if anchor == nil || recordID == "" || generation == 0 {
 		return zero, ErrAnchorMismatch
 	}
+	if expected == nil {
+		if generation != 1 {
+			return zero, ErrAnchorConflict
+		}
+	} else {
+		if expected.RecordID != recordID || expected.Generation == ^uint64(0) ||
+			generation != expected.Generation+1 || expected.Deleted {
+			return zero, ErrAnchorConflict
+		}
+	}
+
 	if deleted {
 		if len(encoded) != 0 {
 			return zero, ErrAnchorMismatch
@@ -51,17 +62,6 @@ func AdvanceGenerationAnchor(ctx context.Context, anchor GenerationAnchor, expec
 		object, err := DecodeStoredOpening(encoded)
 		if err != nil || object.Context.RecordID != recordID || object.StorageGeneration != generation {
 			return zero, ErrAnchorMismatch
-		}
-	}
-
-	if expected == nil {
-		if generation != 1 {
-			return zero, ErrAnchorConflict
-		}
-	} else {
-		if expected.RecordID != recordID || expected.Generation == ^uint64(0) ||
-			generation != expected.Generation+1 || expected.Deleted {
-			return zero, ErrAnchorConflict
 		}
 	}
 	next := AnchorRecord{RecordID: recordID, Generation: generation, Deleted: deleted}
