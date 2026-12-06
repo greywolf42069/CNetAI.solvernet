@@ -1,6 +1,7 @@
 package opening
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ed25519"
@@ -211,4 +212,95 @@ func FuzzRFC9162ConsistencyVerifierNoPanic(f *testing.F) {
 		newRoot := sha256.Sum256(raw)
 		_ = (RFC9162ConsistencyVerifier{}).VerifyConsistency(context.Background(), oldSize, newSize, oldRoot, newRoot, proof)
 	})
+}
+
+func referenceVerifyRFC9162Consistency(first, second uint64, proof [][]byte, firstRoot, secondRoot [32]byte) bool {
+	emptyRoot := sha256.Sum256(nil)
+	if first == 0 {
+		return len(proof) == 0 && firstRoot == emptyRoot &&
+			(second == 0 && secondRoot == emptyRoot || second > 0 && secondRoot != ([32]byte{}))
+	}
+	if first > second {
+		return false
+	}
+	if first == second {
+		return len(proof) == 0 && firstRoot == secondRoot
+	}
+	if len(proof) == 0 {
+		return false
+	}
+	for _, node := range proof {
+		if len(node) != sha256.Size {
+			return false
+		}
+	}
+	fn, sn := first-1, second-1
+	if fn&1 == 1 {
+		for fn&1 == 1 {
+			fn >>= 1
+			sn >>= 1
+		}
+	}
+	var fr, sr []byte
+	start := 0
+	if first&(first-1) == 0 {
+		fr = append([]byte(nil), firstRoot[:]...)
+		sr = append([]byte(nil), firstRoot[:]...)
+	} else {
+		fr = append([]byte(nil), proof[0]...)
+		sr = append([]byte(nil), proof[0]...)
+		start = 1
+	}
+	for _, node := range proof[start:] {
+		if sn == 0 {
+			return false
+		}
+		if fn&1 == 1 || fn == sn {
+			fr = referenceNodeHash(node, fr)
+			sr = referenceNodeHash(node, sr)
+			if fn&1 == 0 {
+				for fn&1 == 0 && fn != 0 {
+					fn >>= 1
+					sn >>= 1
+				}
+			}
+		} else {
+			sr = referenceNodeHash(sr, node)
+		}
+		fn >>= 1
+		sn >>= 1
+	}
+	return sn == 0 && bytes.Equal(fr, firstRoot[:]) && bytes.Equal(sr, secondRoot[:])
+}
+
+func referenceNodeHash(left, right []byte) []byte {
+	input := make([]byte, 1, 1+len(left)+len(right))
+	input[0] = 1
+	input = append(input, left...)
+	input = append(input, right...)
+	sum := sha256.Sum256(input)
+	return sum[:]
+}
+
+func TestRFC9162VerifierMatchesIndependentReferenceAlgorithm(t *testing.T) {
+	tree := testonly.New(rfc6962.New(crypto.SHA256))
+	for i := 0; i < 31; i++ {
+		tree.AppendData([]byte{byte(i), byte(i * 3), byte(i * 11)})
+	}
+	verifier := RFC9162ConsistencyVerifier{}
+	for oldSize := uint64(1); oldSize <= tree.Size(); oldSize++ {
+		for newSize := oldSize; newSize <= tree.Size(); newSize++ {
+			proof, err := tree.ConsistencyProof(oldSize, newSize)
+			if err != nil {
+				t.Fatalf("proof %d -> %d: %v", oldSize, newSize, err)
+			}
+			oldRoot := hash32FromBytes(t, tree.HashAt(oldSize))
+			newRoot := hash32FromBytes(t, tree.HashAt(newSize))
+			referenceOK := referenceVerifyRFC9162Consistency(oldSize, newSize, proof, oldRoot, newRoot)
+			adapterErr := verifier.VerifyConsistency(context.Background(), oldSize, newSize, oldRoot, newRoot, proof)
+			if !referenceOK || adapterErr != nil {
+				t.Fatalf("reference/adapter mismatch for %d -> %d: reference=%v adapter=%v", oldSize, newSize, referenceOK, adapterErr)
+			}
+		}
+	}
 }
