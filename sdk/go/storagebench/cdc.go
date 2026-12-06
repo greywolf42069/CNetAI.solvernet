@@ -1,6 +1,8 @@
 package storagebench
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"math/bits"
 )
@@ -138,4 +140,113 @@ func gearValue(b byte) uint64 {
 	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
 	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
 	return x ^ (x >> 31)
+}
+
+
+// EncodeCDCManifest returns a strict fixed-width benchmark encoding. It is not
+// the canonical protocol PayloadManifest schema.
+func EncodeCDCManifest(m CDCManifest) ([]byte, error) {
+	if m.Algorithm != CDCAlgorithmGearWindowV1 || validateCDCConfig(m.Config) != nil {
+		return nil, ErrInvalidCDCConfig
+	}
+	if len(m.ChunkLengths) != len(m.Chunks) || uint64(len(m.Chunks)) > uint64(^uint32(0)) {
+		return nil, ErrManifestLength
+	}
+	count := uint64(len(m.Chunks))
+	maxInt := uint64(int(^uint(0) >> 1))
+	if count > (maxInt-32)/36 {
+		return nil, ErrManifestLength
+	}
+	var total uint64
+	for i, length := range m.ChunkLengths {
+		if length == 0 || length > m.Config.MaxChunkSize ||
+			(i < len(m.ChunkLengths)-1 && length < m.Config.MinChunkSize) ||
+			uint64(length) > m.TotalLength-total {
+			return nil, ErrManifestLength
+		}
+		total += uint64(length)
+	}
+	if total != m.TotalLength {
+		return nil, ErrManifestLength
+	}
+	out := make([]byte, 32+int(count)*36)
+	copy(out[:4], []byte{'S', 'L', 'C', 'D'})
+	out[4] = 1 // benchmark encoding version
+	out[5] = m.Algorithm
+	binary.BigEndian.PutUint64(out[8:16], m.TotalLength)
+	binary.BigEndian.PutUint32(out[16:20], m.Config.MinChunkSize)
+	binary.BigEndian.PutUint32(out[20:24], m.Config.AvgChunkSize)
+	binary.BigEndian.PutUint32(out[24:28], m.Config.MaxChunkSize)
+	binary.BigEndian.PutUint32(out[28:32], uint32(count))
+	for i, id := range m.Chunks {
+		offset := 32 + i*36
+		binary.BigEndian.PutUint32(out[offset:offset+4], m.ChunkLengths[i])
+		copy(out[offset+4:offset+36], id[:])
+	}
+	return out, nil
+}
+
+// DecodeCDCManifest validates framing, caller limits, configuration, and the
+// complete variable-length layout before allocating manifest slices.
+func DecodeCDCManifest(data []byte, maxChunks uint32, maxObjectBytes uint64) (CDCManifest, error) {
+	if len(data) < 32 || !bytes.Equal(data[:4], []byte{'S', 'L', 'C', 'D'}) {
+		return CDCManifest{}, ErrManifestLength
+	}
+	if data[4] != 1 {
+		return CDCManifest{}, ErrManifestLength
+	}
+	if data[6] != 0 || data[7] != 0 {
+		return CDCManifest{}, ErrManifestLength
+	}
+	algorithm := data[5]
+	if algorithm != CDCAlgorithmGearWindowV1 {
+		return CDCManifest{}, ErrInvalidCDCConfig
+	}
+	total := binary.BigEndian.Uint64(data[8:16])
+	cfg := CDCConfig{
+		MinChunkSize: binary.BigEndian.Uint32(data[16:20]),
+		AvgChunkSize: binary.BigEndian.Uint32(data[20:24]),
+		MaxChunkSize: binary.BigEndian.Uint32(data[24:28]),
+	}
+	if err := validateCDCConfig(cfg); err != nil {
+		return CDCManifest{}, err
+	}
+	maxInt := uint64(int(^uint(0) >> 1))
+	if total > maxObjectBytes || total > maxInt {
+		return CDCManifest{}, ErrReconstructionTooLarge
+	}
+	count := uint64(binary.BigEndian.Uint32(data[28:32]))
+	if count > uint64(maxChunks) || count > uint64((len(data)-32)/36) {
+		return CDCManifest{}, ErrManifestLength
+	}
+	if uint64(len(data)) != 32+count*36 {
+		return CDCManifest{}, ErrManifestLength
+	}
+	var sum uint64
+	for i := uint64(0); i < count; i++ {
+		offset := 32 + int(i)*36
+		length := binary.BigEndian.Uint32(data[offset : offset+4])
+		if length == 0 || length > cfg.MaxChunkSize ||
+			(i+1 < count && length < cfg.MinChunkSize) ||
+			uint64(length) > total-sum {
+			return CDCManifest{}, ErrManifestLength
+		}
+		sum += uint64(length)
+	}
+	if sum != total {
+		return CDCManifest{}, ErrManifestLength
+	}
+	m := CDCManifest{
+		Algorithm: algorithm,
+		TotalLength: total,
+		Config: cfg,
+		ChunkLengths: make([]uint32, int(count)),
+		Chunks: make([]ChunkID, int(count)),
+	}
+	for i := 0; i < int(count); i++ {
+		offset := 32 + i*36
+		m.ChunkLengths[i] = binary.BigEndian.Uint32(data[offset : offset+4])
+		copy(m.Chunks[i][:], data[offset+4:offset+36])
+	}
+	return m, nil
 }
