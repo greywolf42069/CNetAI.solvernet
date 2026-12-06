@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"strings"
 )
 
 var (
@@ -177,6 +178,51 @@ func (s *FileOpeningStore) readObjectLocked(name string, digest [32]byte) ([]byt
 		return nil, ErrAnchorMismatch
 	}
 	return encoded, nil
+}
+
+
+ 
+// CleanupAbandonedTemporaryObjects removes stale .tmp-* names left by a
+// process crash. The caller must externally ensure that no process is
+// currently writing through this store; the in-process mutex cannot establish
+// cross-process quiescence. It never removes content-addressed object names.
+func (s *FileOpeningStore) CleanupAbandonedTemporaryObjects(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.root == nil {
+		return ErrOpeningStoreClosed
+	}
+	dir, err := s.root.Open(".")
+	if err != nil {
+		return err
+	}
+	entries, readErr := dir.ReadDir(-1)
+	closeErr := dir.Close()
+	if readErr != nil || closeErr != nil {
+		return errors.Join(readErr, closeErr)
+	}
+	var cleanupErr error
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), ".tmp-") {
+			continue
+		}
+		info, err := s.root.Lstat(entry.Name())
+		if err != nil {
+			cleanupErr = errors.Join(cleanupErr, err)
+			continue
+		}
+		if info.IsDir() {
+			continue
+		}
+		cleanupErr = errors.Join(cleanupErr, s.root.Remove(entry.Name()))
+	}
+	if cleanupErr != nil {
+		return cleanupErr
+	}
+	return s.syncDirectoryLocked()
 }
 
 func (s *FileOpeningStore) syncDirectoryLocked() error {
