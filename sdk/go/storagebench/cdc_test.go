@@ -160,8 +160,11 @@ func BenchmarkInsertionShiftReuse(b *testing.B) {
 			b.ReportMetric(float64(cdcSaved), "cdc-shift-saved-B/op")
 			b.ReportMetric(float64(len(fixedA.Chunks)+len(fixedB.Chunks)), "fixed-refs/op")
 			b.ReportMetric(float64(len(cdcA.Chunks)+len(cdcB.Chunks)), "cdc-refs/op")
-			b.ReportMetric(float64(2*(16+32*len(fixedA.Chunks))), "fixed-manifest-B/op")
-			b.ReportMetric(float64(2*(21+36*len(cdcA.Chunks))), "cdc-manifest-B/op")
+			fixedManifestBytes := (16 + 32*len(fixedA.Chunks)) + (16 + 32*len(fixedB.Chunks))
+			cdcManifestBytes := (21 + 36*len(cdcA.Chunks)) + (21 + 36*len(cdcB.Chunks))
+			b.ReportMetric(float64(fixedManifestBytes), "fixed-manifest-B/op")
+			b.ReportMetric(float64(cdcManifestBytes), "cdc-manifest-B/op")
+			b.SetBytes(int64(2*len(fixture.Data) + 2*len(shifted)))
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
