@@ -186,3 +186,22 @@ func mustCheckpointDigest(t *testing.T, checkpoint LogCheckpoint) [32]byte {
 	}
 	return digest
 }
+
+func FuzzRFC9162ConsistencyVerifierNoPanic(f *testing.F) {
+	f.Add(uint64(1), uint64(2), []byte(make([]byte, 64)))
+	f.Add(uint64(0), uint64(1), []byte(nil))
+	f.Add(uint64(9), uint64(3), []byte{1, 2, 3})
+	f.Fuzz(func(t *testing.T, oldSize, newSize uint64, raw []byte) {
+		if len(raw) > 4096 {
+			t.Skip()
+		}
+		proof := make([][]byte, 0, len(raw)/sha256.Size)
+		for len(raw) >= sha256.Size {
+			proof = append(proof, append([]byte(nil), raw[:sha256.Size]...))
+			raw = raw[sha256.Size:]
+		}
+		oldRoot := sha256.Sum256([]byte("old-root"))
+		newRoot := sha256.Sum256(raw)
+		_ = (RFC9162ConsistencyVerifier{}).VerifyConsistency(context.Background(), oldSize, newSize, oldRoot, newRoot, proof)
+	})
+}
