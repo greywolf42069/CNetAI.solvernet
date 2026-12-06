@@ -252,12 +252,12 @@ func EncodeSchemaManifest(m SchemaManifest) ([]byte, error) {
 	if total != m.TotalLength || refs > uint64((int(^uint(0)>>1)-16)/36) {
 		return nil, ErrManifestLength
 	}
-	out := make([]byte, 16+int(refs)*36+len(m.Segments)*14)
+	out := make([]byte, 20+int(refs)*36+len(m.Segments)*14)
 	copy(out[:4], []byte{'S', 'L', 'S', 'M'})
 	out[4] = 1
 	binary.BigEndian.PutUint64(out[8:16], m.TotalLength)
-	binary.BigEndian.PutUint32(out[16-4:16], uint32(len(m.Segments)))
-	offset := 16
+	binary.BigEndian.PutUint32(out[16:20], uint32(len(m.Segments)))
+	offset := 20
 	for _, segment := range m.Segments {
 		binary.BigEndian.PutUint16(out[offset:offset+2], segment.Kind)
 		binary.BigEndian.PutUint64(out[offset+2:offset+10], segment.Length)
