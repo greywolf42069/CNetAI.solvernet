@@ -24,7 +24,7 @@ func testContext() Context {
 	c.RecordVersion = 1
 	c.OwnerID = "tenant:alice"
 	c.ApplicationDomain = "solvernet/collateral-v1"
-	c.KeyEpoch = 7
+	c.ContentKeyEpoch = 7
 	for i := 0; i < 32; i++ {
 		c.OperationHash[i] = byte(i+1)
 		c.ClaimSchemaHash[i] = byte(i+2)
@@ -48,7 +48,7 @@ func TestAssociatedDataBindsEveryContextField(t *testing.T) {
 		{"policy schema", func(c *Context) { c.PolicySchemaHash[0] ^= 1 }},
 		{"data commitment", func(c *Context) { c.DataCommitment[0] ^= 1 }},
 		{"policy commitment", func(c *Context) { c.PolicyCommitment[0] ^= 1 }},
-		{"key epoch", func(c *Context) { c.KeyEpoch++ }},
+		{"key epoch", func(c *Context) { c.ContentKeyEpoch++ }},
 	}
 	for _, tc := range mutations {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,10 +144,10 @@ func TestContextEncodingUsesLengthPrefixes(t *testing.T) {
 
 func TestContextEncodingEpochIsBigEndian(t *testing.T) {
 	c := testContext()
-	c.KeyEpoch = 0x0102030405060708
+	c.ContentKeyEpoch = 0x0102030405060708
 	aad, err := c.AssociatedData()
 	if err != nil { t.Fatal(err) }
-	if !bytes.HasSuffix(aad, func() []byte { var b [8]byte; binary.BigEndian.PutUint64(b[:], c.KeyEpoch); return b[:] }()) {
+	if !bytes.HasSuffix(aad, func() []byte { var b [8]byte; binary.BigEndian.PutUint64(b[:], c.ContentKeyEpoch); return b[:] }()) {
 		t.Fatal("key epoch encoding is not canonical big-endian")
 	}
 }
