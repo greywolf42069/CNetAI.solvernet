@@ -274,3 +274,28 @@ This is still only the claim-predicate relation. End-to-end collateral verificat
 - No stateful authorization, signature verification, nonce consumption, delegation, or revocation is implemented.
 - Public threshold disclosure is a deliberate first-profile choice; repeated-query leakage remains a later enforcement problem.
 - The policy commitment's blinding factor is for commitment binding/linkability control, not threshold secrecy.
+
+
+## 12. First complete synthetic commitment vector
+
+A complete candidate vector is committed at `test/fixtures/collateral/collateral-commitment-profile-v1.json`. It includes exact type strings, type hashes, synthetic IDs, both test-only blinding factors, canonical claim and policy payloads, every intermediate commitment, the capability struct hash, and final EIP-712 digest.
+
+| Value | Candidate vector |
+|---|---|
+| claimSchemaHash | `0xaf3be9e0cd64f959a348352109ba24fb2abafd057c8283c01b9879a664e42bf6` |
+| applicationDomain | `0xbf77fa8f14ab708026c3d232a3ba26b49cc9f75d0f9376324afc9829ff73b368` |
+| executionProfileHash | `0x195497d72ab530f2771296414b0530fcc32f4cfe9f96312a4a7a4198da2f6dee` |
+| operationHash | `0x685341e3b79564b7d311ac42b17ed68aa693bcef62454d70b3b7d1a9080939c6` |
+| dataCommitment | `0x1797c9d4907c6425108d04889dbc797d5e23fb6056bd1c1751cdd88488ef7d99` |
+| policySchemaHash | `0xae2b4a6c27f2d865e6ee7d85cd5238825c9bb570545d0a196bff25ef48d4e529` |
+| policyCommitment | `0x7375df46a55bd10a0b722d19a704d65dcb23128ba57fc5d96d0a491bc065ba75` |
+| capabilityDigest | `0x5955b5880fd3877dbf10f5a461ea714601a3098f029536cb708cbef539e1f7e7` |
+
+The test policy uses `minimumBalance = 100000000` raw token units and `outputMode = 1` (Boolean only). The synthetic claim balance is `123456789`, so the test predicate is true. The deterministic test factors are 32 bytes of `0x55` and 32 bytes of `0x66`; they are public test constants and MUST NOT be reused in production.
+
+Independent verification:
+- ethers 6.17.0 derives every field and asserts deep equality with the pinned JSON vector in Huff workflow run [47585588679](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47585588679).
+- Geth v1.17.11's ABI encoder and Keccak implementation independently recompute the application domain, execution profile, operation hash, data commitment, policy payload/hash/commitment, capability struct hash, and final EIP-712 digest. The complete Go suite passed in workflow run [47585828884](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47585828884), source revision `681481126e6997ae0cd84659b04241e514549a89`.
+- A native Huff test `PRIVATE_COLLATERAL_PROFILE_BINDS_TO_CAPABILITY_DIGEST` binds the resulting applicationDomain, operationHash, dataCommitment, and policyCommitment into the existing CapabilityDigest.
+
+These vectors are candidate protocol evidence, not owner acceptance of the profile. The fixed factors are test-only. No production CSPRNG/opening store, ZK proof, state provenance, signature verification, or nonce enforcement is included.
