@@ -49,6 +49,19 @@ func TestFileOpeningStoreDurableContentAddressedRoundTrip(t *testing.T) {
 	}
 }
 
+func TestFileOpeningStoreRejectsInvalidRecordFraming(t *testing.T) {
+	store, err := OpenFileOpeningStore(makePrivateStoreRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	encoded := []byte("not a stored opening")
+	digest := sha256.Sum256(encoded)
+	if err := store.PutIfAbsent(context.Background(), digest, encoded); !errors.Is(err, ErrStoredRecord) {
+		t.Fatalf("invalid framing error=%v, want ErrStoredRecord", err)
+	}
+}
+
 func TestFileOpeningStoreRejectsBadDigestAndCorruption(t *testing.T) {
 	root := makePrivateStoreRoot(t)
 	store, err := OpenFileOpeningStore(root)
@@ -301,4 +314,24 @@ func encodedOpeningFixture(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return encoded
+}
+
+func TestFileOpeningStoreRejectsOverexposedObjectMode(t *testing.T) {
+	root := makePrivateStoreRoot(t)
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := encodedOpeningFixture(t)
+	digest := sha256.Sum256(payload)
+	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(root, hexDigest(digest)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get(context.Background(), digest); !errors.Is(err, ErrStoredRecord) {
+		t.Fatalf("overexposed file mode error=%v, want ErrStoredRecord", err)
+	}
 }
