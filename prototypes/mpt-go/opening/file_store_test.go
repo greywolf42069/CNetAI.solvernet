@@ -1,0 +1,162 @@
+package opening
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+func TestFileOpeningStoreDurableContentAddressedRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("encrypted stored-opening fixture")
+	digest := sha256.Sum256(payload)
+	ctx := context.Background()
+
+	if err := store.PutIfAbsent(ctx, digest, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutIfAbsent(ctx, digest, payload); err != nil {
+		t.Fatalf("idempotent put: %v", err)
+	}
+	got, err := store.Get(ctx, digest)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("get: got=%q err=%v", got, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get(ctx, digest); !errors.Is(err, ErrOpeningStoreClosed) {
+		t.Fatalf("get after close error=%v", err)
+	}
+
+	reopened, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, err = reopened.Get(ctx, digest)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("reopen get: got=%q err=%v", got, err)
+	}
+}
+
+func TestFileOpeningStoreRejectsBadDigestAndCorruption(t *testing.T) {
+	root := t.TempDir()
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := []byte("encrypted fixture")
+	digest := sha256.Sum256(payload)
+	wrong := sha256.Sum256([]byte("wrong"))
+	if err := store.PutIfAbsent(context.Background(), wrong, payload); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("wrong digest error=%v", err)
+	}
+	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, hexDigest(digest)), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get(context.Background(), digest); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("corrupt object error=%v", err)
+	}
+}
+
+func TestFileOpeningStoreRejectsSymlinkAndPermissiveRoot(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenFileOpeningStore(link); !errors.Is(err, ErrOpeningStoreRoot) {
+		t.Fatalf("symlink root error=%v", err)
+	}
+
+	permissive := filepath.Join(base, "permissive")
+	if err := os.Mkdir(permissive, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenFileOpeningStore(permissive); !errors.Is(err, ErrOpeningStoreRoot) {
+		t.Fatalf("permissive root error=%v", err)
+	}
+}
+
+func TestFileOpeningStoreRejectsSymlinkEscapeAndNonRegularObjects(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	payload := []byte("expected object")
+	digest := sha256.Sum256(payload)
+	name := hexDigest(digest)
+	if err := os.Symlink(outside, filepath.Join(root, name)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get(context.Background(), digest); err == nil {
+		t.Fatal("symlink escape unexpectedly read")
+	}
+}
+
+func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
+	store, err := OpenFileOpeningStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := []byte("same immutable bytes")
+	digest := sha256.Sum256(payload)
+
+	const writers = 24
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- store.PutIfAbsent(context.Background(), digest, payload)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.Get(context.Background(), digest)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("concurrent get: got=%q err=%v", got, err)
+	}
+}
+
+func hexDigest(digest [32]byte) string {
+	const hex = "0123456789abcdef"
+	out := make([]byte, 64)
+	for i, b := range digest {
+		out[i*2] = hex[b>>4]
+		out[i*2+1] = hex[b&15]
+	}
+	return string(out)
+}
