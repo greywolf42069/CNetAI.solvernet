@@ -3,6 +3,8 @@ package opening
 import (
 	"context"
 	"crypto"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"testing"
@@ -103,4 +105,84 @@ func TestRFC9162ConsistencyVerifierHandlesEmptyAndInvalidRanges(t *testing.T) {
 	if err := verifier.VerifyConsistency(ctx, 0, 0, emptyRoot, emptyRoot, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled context error=%v", err)
 	}
+}
+
+func TestCheckpointWitnessUsesRFC9162ConsistencyVerifier(t *testing.T) {
+	_, logPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logPublic := logPrivate.Public().(ed25519.PublicKey)
+	_, witnessPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	witnessID := WitnessIDFromPublicKey(witnessPrivate.Public().(ed25519.PublicKey))
+	logID := LogIDFromPublicKey(logPublic)
+	tree := testonly.New(rfc6962.New(crypto.SHA256))
+	tree.AppendData([]byte("opening-1"))
+	genesis := checkpointFixture(t, logID, 1, hash32FromBytes(t, tree.HashAt(1)), [32]byte{}, 1, logPrivate)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, RFC9162ConsistencyVerifier{}, store, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tree.AppendData([]byte("opening-2"), []byte("opening-3"), []byte("opening-4"))
+	proof, err := tree.ConsistencyProof(1, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := checkpointFixture(t, logID, 4, hash32FromBytes(t, tree.Hash()), mustCheckpointDigest(t, genesis), 2, logPrivate)
+	if _, err := witness.Observe(context.Background(), next, proof); err != nil {
+		t.Fatalf("valid RFC9162 checkpoint rejected: %v", err)
+	}
+
+	badStore := newMemoryWitnessStateStore()
+	badWitness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, RFC9162ConsistencyVerifier{}, badStore, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := make([][]byte, len(proof))
+	for i := range proof {
+		mutated[i] = append([]byte(nil), proof[i]...)
+	}
+	mutated[0][0] ^= 1
+	if _, err := badWitness.Observe(context.Background(), next, mutated); err == nil {
+		t.Fatal("witness accepted mutated RFC9162 consistency proof")
+	}
+	if state := badWitness.State(); state.TreeSize != 1 {
+		t.Fatalf("witness advanced after invalid proof: %+v", state)
+	}
+}
+
+func TestCheckpointWitnessUsesEmptyTreeConsistencyBaseCase(t *testing.T) {
+	_, logPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	logPublic := logPrivate.Public().(ed25519.PublicKey)
+	_, witnessPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	witnessID := WitnessIDFromPublicKey(witnessPrivate.Public().(ed25519.PublicKey))
+	logID := LogIDFromPublicKey(logPublic)
+	hasher := rfc6962.New(crypto.SHA256)
+	emptyRoot := hash32FromBytes(t, hasher.EmptyRoot())
+	genesis := checkpointFixture(t, logID, 0, emptyRoot, [32]byte{}, 1, logPrivate)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, RFC9162ConsistencyVerifier{}, store, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := testonly.New(hasher)
+	tree.AppendData([]byte("first"), []byte("second"))
+	next := checkpointFixture(t, logID, 2, hash32FromBytes(t, tree.Hash()), mustCheckpointDigest(t, genesis), 2, logPrivate)
+	if _, err := witness.Observe(context.Background(), next, nil); err != nil {
+		t.Fatalf("empty-tree extension rejected: %v", err)
+	}
+}
+
+func mustCheckpointDigest(t *testing.T, checkpoint LogCheckpoint) [32]byte {
+	t.Helper()
+	digest, err := checkpoint.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest
 }
