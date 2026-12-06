@@ -59,7 +59,7 @@ The scratch-memory layout and stack discipline are documented in the Huff source
 - The contract does not compare either timestamp with `block.timestamp`.
 - Equality of `validAfter` and `expiry` is structurally accepted; whether the eventual authorization window is closed or half-open remains a protocol decision.
 - `nonce` is only committed. It is not consumed or checked for uniqueness.
-- `applicationDomain`, `operationHash`, `dataCommitment`, and `policyCommitment` are opaque bytes32 values. Their canonical preimages and derivation rules are not yet specified.
+- `applicationDomain`, `operationHash`, `dataCommitment`, and `policyCommitment` are opaque bytes32 values to this contract. Candidate preimages and derivations are now specified and cross-checked in `docs/research/PRIVATE-COLLATERAL-COMMITMENT-PROFILE-V1-DESIGN-0001.md`, but that profile remains proposed and unaccepted.
 - A caller can ask for a digest over any field values that pass structural validation. This is intentional and is not an authorization gate.
 
 ## Adversarial inspiration
@@ -105,7 +105,7 @@ These are general failure classes, not claims that the candidate contract is exp
 
 **CI status:** passed on the recorded source commit.
 
-Current source and tests were checked at commit `d4e3f17f16863931fffc52871f363d12ede72187`, workflow run [47585909609](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47585909609).
+Current Huff source/tests and the complete ethers commitment/opening references were checked at commit `61e0c2acea932f561d6bea0636d39cc8e5b1a306`, workflow run [47586893951](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47586893951).
 
 | Check | Result |
 |---|---|
@@ -125,7 +125,7 @@ The 20 EIP-712 reference assertions cover the selector, EIP-712 type/name/versio
 
 ### Private collateral composition vector
 
-The native test `PRIVATE_COLLATERAL_PROFILE_BINDS_TO_CAPABILITY_DIGEST` now feeds the independently derived applicationDomain, operationHash, dataCommitment, and policyCommitment from the proposed Private Collateral Commitment Profile V1 into this Huff contract. It expects the final digest `0x5955b5880fd3877dbf10f5a461ea714601a3098f029536cb708cbef539e1f7e7`. It passes in both baseline and relaxed-jump builds. The companion ethers script verifies every intermediate value against `test/fixtures/collateral/collateral-commitment-profile-v1.json`; the Go/Geth suite independently recomputes the same vector. This is synthetic composition evidence, not owner acceptance of the profile or a privacy proof.
+The native test `PRIVATE_COLLATERAL_PROFILE_BINDS_TO_CAPABILITY_DIGEST` now feeds the independently derived applicationDomain, operationHash, dataCommitment, and policyCommitment from the proposed Private Collateral Commitment Profile V1 into this Huff contract. It expects the final digest `0x5955b5880fd3877dbf10f5a461ea714601a3098f029536cb708cbef539e1f7e7`. It passes in both baseline and relaxed-jump builds. The companion ethers script verifies every intermediate value against `test/fixtures/collateral/collateral-commitment-profile-v1.json`; the Go/Geth suite independently recomputes the same vector. JavaScript and Go opening checks reject all seven claim-word mutations, wrong/zero factors, wrong schema hashes, wrong payload lengths, threshold/output-mode changes, and cross-factor reuse. This is synthetic composition evidence, not owner acceptance of the profile or a privacy proof.
 
 ### Additional width-boundary evidence
 
@@ -166,7 +166,7 @@ An internal source-level review is recorded in `docs/research/CAPABILITY-DIGEST-
 
 ## Open design questions
 
-1. What canonical preimage formats produce `applicationDomain`, `operationHash`, `dataCommitment`, and `policyCommitment`?
+1. Accept or revise the proposed canonical preimages and schema identity in `PRIVATE-COLLATERAL-COMMITMENT-PROFILE-V1-DESIGN-0001.md`.
 2. Should a delegation parent identifier be added before the schema is accepted?
 3. Should `validAfter`/`expiry` use inclusive or half-open semantics?
 4. What is the intended nonce scope and who owns consumption?
@@ -178,4 +178,4 @@ An internal source-level review is recorded in `docs/research/CAPABILITY-DIGEST-
 |---|---|---|
 | 2026-12-05 | Initial stateless digest candidate | ADR-0006 |
 | 2026-12-05 | Added application namespace and nine-field cross-language vectors | CI run 47556042871 at commit 9ce7269 |
-| 2026-12-05 | Corrected journal to distinguish current CI evidence from earlier schema measurements | Source, job log, and artifact hashes above |
+| 2026-12-05 | Corrected journal to distinguish current CI evidence from earlier schema measurements | Source, job log, and artifact hashes above |\n| 2026-12-05 | Added max-width and full private-collateral composition vectors plus cross-language opening-mutation checks | Huff run 47586893951; Go run 47586921943 |
