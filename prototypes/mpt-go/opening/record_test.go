@@ -108,3 +108,14 @@ func TestStoredOpeningCodecRejectsInvalidObjects(t *testing.T) {
 		})
 	}
 }
+
+
+func FuzzDecodeStoredOpeningNoPanic(f *testing.F) {
+	f.Add([]byte{})
+	f.Add(append([]byte(nil), storedRecordMagic[:]...))
+	f.Add([]byte("CSOLVOPN"))
+	f.Add(bytes.Repeat([]byte{0xFF}, 128))
+	f.Fuzz(func(t *testing.T, encoded []byte) {
+		_, _ = DecodeStoredOpening(encoded)
+	})
+}
