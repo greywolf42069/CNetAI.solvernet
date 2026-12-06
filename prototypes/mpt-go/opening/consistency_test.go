@@ -105,6 +105,9 @@ func TestRFC9162ConsistencyVerifierHandlesEmptyAndInvalidRanges(t *testing.T) {
 	if err := verifier.VerifyConsistency(context.Background(), 0, 3, emptyRoot, emptyRoot, [][]byte{{1}}); err == nil {
 		t.Fatal("non-empty proof from empty tree accepted")
 	}
+	if err := verifier.VerifyConsistency(context.Background(), 1, 1, [32]byte{}, [32]byte{}, nil); err == nil {
+		t.Fatal("zero roots for non-empty tree accepted")
+	}
 	if err := verifier.VerifyConsistency(context.Background(), 4, 3, emptyRoot, emptyRoot, nil); err == nil {
 		t.Fatal("shrinking tree accepted")
 	}
