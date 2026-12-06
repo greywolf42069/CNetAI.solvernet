@@ -223,8 +223,6 @@ func VerifyWitnessQuorum(checkpointHash [32]byte, attestations []WitnessAttestat
 	}
 	seen := make(map[[32]byte]struct{}, len(attestations))
 	valid := 0
-	messageCache := make(map[[32]byte][]byte, 1)
-	messageCache[checkpointHash] = nil
 	for _, attestation := range attestations {
 		if attestation.CheckpointHash != checkpointHash {
 			continue
