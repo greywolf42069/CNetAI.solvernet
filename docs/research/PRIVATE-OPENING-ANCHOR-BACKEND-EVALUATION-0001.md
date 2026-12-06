@@ -119,7 +119,7 @@ Do not select a production anchor provider yet. Keep GenerationAnchor as the pro
 
 The Go opening package now contains a small deterministic checkpoint/witness state machine:
 
-- Log checkpoints use a versioned, domain-separated canonical message and Ed25519 signature. The checkpoint digest binds the signed fields and signature.
+- Log checkpoints use a versioned, domain-separated canonical message and Ed25519 signature. Log IDs and witness IDs are domain-separated hashes of their respective public keys, preventing an arbitrary identifier from being rebound to a different key. The checkpoint digest binds the signed fields and signature.
 - A witness bootstraps from an out-of-band trusted checkpoint, pins its log identity, and accepts only a later checkpoint that references the exact prior checkpoint digest.
 - The witness requires strictly increasing tree size and timestamp, verifies an injected consistency-proof verifier before state advancement, and returns an Ed25519 attestation over the checkpoint digest.
 - Identical checkpoint replay is idempotent; rollback, same-size fork, wrong predecessor, wrong log, stale timestamp, invalid signature, and failed consistency proof are rejected without advancing state.
