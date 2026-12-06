@@ -124,6 +124,24 @@ jobs:
           hnc --evm-version cancun test/OperationHash.t.huff test 2>&1 | tee toolchain-evidence/operation-hash-tests.log
           hnc --evm-version cancun --relax-jumps test/OperationHash.t.huff test 2>&1 | tee toolchain-evidence/operation-hash-relaxed-tests.log
 
+
+      - name: Compile candidate ExecutionProfileHash for the explicit Cancun baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p toolchain-evidence
+          hnc contracts/huff/ExecutionProfileHash.huff --evm-version cancun --bytecode --bin-runtime --artifacts --output-directory artifacts-execution-profile 2>&1 | tee toolchain-evidence/execution-profile-compile.log
+          test -s artifacts-execution-profile/contracts/huff/ExecutionProfileHash.huff.json
+          hnc contracts/huff/ExecutionProfileHash.huff --evm-version cancun --relax-jumps --bytecode --bin-runtime --artifacts --output-directory artifacts-execution-profile-relaxed 2>&1 | tee toolchain-evidence/execution-profile-relaxed-compile.log
+          test -s artifacts-execution-profile-relaxed/contracts/huff/ExecutionProfileHash.huff.json
+
+      - name: Run native candidate ExecutionProfileHash adversarial tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          hnc --evm-version cancun test/ExecutionProfileHash.t.huff test 2>&1 | tee toolchain-evidence/execution-profile-tests.log
+          hnc --evm-version cancun --relax-jumps test/ExecutionProfileHash.t.huff test 2>&1 | tee toolchain-evidence/execution-profile-relaxed-tests.log
+
       - name: Cross-check EIP-712 vectors with ethers 6.17.0
         shell: bash
         run: |
@@ -134,6 +152,7 @@ jobs:
           node test/reference/collateral-commitment-profile-v1.mjs 2>&1 | tee toolchain-evidence/collateral-commitment-profile-v1-reference.log
           node test/reference/application-domain-reference.mjs 2>&1 | tee toolchain-evidence/application-domain-reference.log
           node test/reference/operation-hash-reference.mjs 2>&1 | tee toolchain-evidence/operation-hash-reference.log
+          node test/reference/execution-profile-reference.mjs 2>&1 | tee toolchain-evidence/execution-profile-reference.log
           node test/reference/collateral-commitment-openings-v1.mjs 2>&1 | tee toolchain-evidence/collateral-commitment-openings-v1.log
           cp test/reference/package-lock.json toolchain-evidence/ethers-package-lock.json
           npm ls --prefix test/reference --all --json > toolchain-evidence/ethers-dependency-tree.json
