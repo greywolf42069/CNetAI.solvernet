@@ -61,6 +61,47 @@ A deterministic auction price is a **protocol-native reserve ask**, not proof of
 
 Avoid an external oracle in the core price-decay function if the objective is deterministic native price formation. If the quote asset itself is externally priced, however, its external valuation remains a separate dependency. Denominating the ask in SOLVER itself would be circular for a sale intended to establish SOLVER's price; the quote asset must be chosen deliberately.
 
+
+## Market liquidity and price-signal semantics
+
+The protocol must not confuse the existence of a trading pair with meaningful price discovery. A pool containing a negligible amount of quote liquidity can report a dramatic spot price while being unable to absorb even a modest sale. A trade against an arbitrary or illiquid asset does not, by itself, establish a useful SOLVER valuation.
+
+Keep these observations distinct in protocol-facing interfaces and research:
+
+- **Reserve ask:** current deterministic auction offer.
+- **Executed reserve price:** price of an actually settled reserve fill.
+- **Venue spot price:** marginal price implied by a particular pool or order book.
+- **Executable depth:** quantity that can be bought or sold within a stated slippage bound.
+- **Realized market price:** a clearly specified measure derived from actual executions over a stated interval, with venue eligibility and manipulation filters.
+- **Liquidity quality:** depth on both sides, spread, slippage curve, volume, concentration, pool age, and sensitivity to a single trade.
+
+A reference-price calculation must publish its methodology and inputs. Do not elevate a thin-pool spot quote into a protocol price, collateral value, or reserve valuation. Volume alone is insufficient: wash trading and circular liquidity can inflate it. A robust market-quality assessment should consider depth and executable exit capacity, not merely the last trade.
+
+The reserve auction can provide a native, historically reproducible ask and a record of accepted demand at that ask. It does not guarantee secondary-market liquidity. Secondary markets emerge only when participants supply capital and are willing to trade. Any future liquidity bootstrapping or market-making allocation must be separately capped, disclosed, and accounted for; it must not be silently drawn from the core reserve or represented as organic demand.
+
+## Cross-chain access and bridge safety
+
+Trustless bridging is a separate expansion of asset access, not a substitute for native issuance accounting or liquidity. The intended direction is a "poka-yoke" (mistake-proofing) approach: make invalid bridge states difficult or impossible to express, rather than relying on operators to notice mistakes.
+
+For every supported route, the design must specify:
+
+- the canonical origin asset and the exact representation on each destination;
+- a supply-conservation model (lock/mint, burn/mint, or another explicitly proven mechanism);
+- source finality requirements and how reorganizations are handled;
+- authenticated message provenance, domain separation, replay protection, and unique message IDs;
+- proof verification and verifier-upgrade rules, including the assumptions required for the bridge to be called trustless;
+- destination mint/burn limits and invariant-preserving pause behavior;
+- handling of chain halts, validator-set or consensus changes, proof-system upgrades, and unavailable source data;
+- recovery procedures that cannot create duplicate claims or silently confiscate valid claims.
+
+A bridge should fail closed when it cannot establish the required source commitment. Rate limits and circuit breakers can bound damage, but they do not make a weak verifier trustless; their authority and failure modes must be explicit. Each representation must be traceable to its origin and must not be counted as additional canonical SOLVER supply.
+
+Bridge deployment does not prove that a destination market has useful liquidity. A bridged SOLVER pool is subject to the same depth, slippage, manipulation, and executable-exit tests as any native venue. The protocol should report the route and venue rather than collapsing all representations into one unexplained global price.
+
+## Valuation and launch communication rule
+
+Never state that SOLVER has a meaningful market price merely because a reserve ask exists, a bridge is live, or a pool has a nonzero quote. Report the evidence separately: current reserve ask, completed reserve fills, independently executable market depth, and bridge backing/solvency. A price may be *observable* before it is *liquid*, and it may be *liquid* on one venue without being globally redeemable.
+
 ## Invariants and adversarial review
 
 Before implementation, specify and test at least:
