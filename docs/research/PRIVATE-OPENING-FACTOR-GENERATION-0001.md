@@ -40,9 +40,9 @@ The concurrent uniqueness test is a regression check, not a statistical RNG test
 
 ## Explicit non-claims and next gate
 
-This code does not protect factors at rest or in transit. It does not bind openings to owner, tenant, application domain, operation hash, schema identities, commitments, or key epoch. It does not define access control, backup/recovery, deletion, rotation, or audit semantics. It is not called by the MPT proof adapter or any production service.
+Factor generation alone does not protect factors at rest or in transit. The separate envelope experiment now binds openings to a stable record ID, owner, application domain, operation hash, schema identities, commitments, record version, and content-key epoch. The package still does not define production access control, durable backup/recovery, deletion, operational rotation, or audit semantics. It is not called by the MPT proof adapter or any production service.
 
-Next, define a narrow storage/envelope interface and adversarially test its context binding, corruption handling, recovery, and rotation with test doubles. Only after those boundaries are reviewed should a concrete AEAD/KMS/HSM provider or service runtime be selected. Never route raw factors through logs, traces, metrics, command arguments, public proof inputs, or ordinary queue payloads.
+Next, design a durable storage/recovery test adapter with restart, atomic-write, corruption, rollback, and deletion semantics. Only after those boundaries are reviewed should a concrete AEAD/KMS/HSM provider or service runtime be selected. Never route raw factors through logs, traces, metrics, command arguments, public proof inputs, or ordinary queue payloads.
 
 
 ## Context-bound envelope experiment
