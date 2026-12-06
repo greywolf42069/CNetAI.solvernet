@@ -18,6 +18,8 @@ var (
 	ErrCheckpointFork = errors.New("opening: anchor checkpoint fork")
 	ErrCheckpointStale = errors.New("opening: anchor checkpoint timestamp did not advance")
 	ErrWitnessQuorum = errors.New("opening: witness quorum not satisfied")
+	ErrWitnessStateNotFound = errors.New("opening: witness state not found")
+	ErrWitnessStateConflict = errors.New("opening: witness state compare-and-swap conflict")
 )
 
 var checkpointDomain = []byte("CNetAI.SolverNet/ANCHOR-CHECKPOINT/v1\x00")
@@ -102,7 +104,21 @@ type WitnessAttestation struct {
 	Signature     []byte
 }
 
-// CheckpointWitness is an in-memory witness state machine. Production witness
+// WitnessStateStore is the durable monotonic state boundary for one witness
+// and log pair. Production implementations must provide linearizable CAS and
+// independent rollback resistance; a local snapshot-restorable database is
+// not sufficient.
+type WitnessStateStore interface {
+	Load(ctx context.Context, witnessID, logID [32]byte) (LogCheckpoint, error)
+	CreateIfAbsent(ctx context.Context, witnessID, logID [32]byte, initial LogCheckpoint) error
+	CompareAndSwap(ctx context.Context, witnessID, logID, expectedCheckpointHash [32]byte, next LogCheckpoint) error
+}
+
+// CheckpointWitness caches the latest checkpoint while relying on a
+// WitnessStateStore for monotonic persistence. The in-memory test store is not
+// a production trust anchor. Production witness state must be durable and
+// independently protected against rollback.
+type CheckpointWitness
 // state must be durably monotonic and independently administered; this type is
 // only a deterministic protocol model.
 type CheckpointWitness struct {
@@ -111,6 +127,7 @@ type CheckpointWitness struct {
 	logPublicKey   ed25519.PublicKey
 	witnessPrivate ed25519.PrivateKey
 	verifier       ConsistencyProofVerifier
+	stateStore     WitnessStateStore
 	state          LogCheckpoint
 	stateDigest    [32]byte
 }
@@ -118,13 +135,38 @@ type CheckpointWitness struct {
 // NewCheckpointWitness bootstraps a witness from an independently trusted,
 // validly signed checkpoint. The bootstrap checkpoint is a trust-on-first-use
 // input and must be provisioned out-of-band.
-func NewCheckpointWitness(witnessID [32]byte, logPublicKey ed25519.PublicKey, witnessPrivate ed25519.PrivateKey, verifier ConsistencyProofVerifier, initial LogCheckpoint) (*CheckpointWitness, error) {
+func NewCheckpointWitness(ctx context.Context, witnessID [32]byte, logPublicKey ed25519.PublicKey, witnessPrivate ed25519.PrivateKey, verifier ConsistencyProofVerifier, stateStore WitnessStateStore, bootstrap *LogCheckpoint) (*CheckpointWitness, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if len(logPublicKey) != ed25519.PublicKeySize || len(witnessPrivate) != ed25519.PrivateKeySize ||
 		witnessID != WitnessIDFromPublicKey(witnessPrivate.Public().(ed25519.PublicKey)) ||
-		verifier == nil || !VerifyLogCheckpoint(initial, logPublicKey) {
+		verifier == nil || stateStore == nil {
 		return nil, ErrCheckpointInvalid
 	}
-	digest, err := initial.Digest()
+	logID := LogIDFromPublicKey(logPublicKey)
+	current, err := stateStore.Load(ctx, witnessID, logID)
+	if errors.Is(err, ErrWitnessStateNotFound) {
+		if bootstrap == nil || !VerifyLogCheckpoint(*bootstrap, logPublicKey) {
+			return nil, ErrCheckpointInvalid
+		}
+		if err := stateStore.CreateIfAbsent(ctx, witnessID, logID, *bootstrap); err != nil {
+			if !errors.Is(err, ErrWitnessStateConflict) {
+				return nil, fmt.Errorf("opening: initialize witness state: %w", err)
+			}
+			current, err = stateStore.Load(ctx, witnessID, logID)
+		} else {
+			current = cloneCheckpoint(*bootstrap)
+			err = nil
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("opening: load witness state: %w", err)
+	}
+	if !VerifyLogCheckpoint(current, logPublicKey) || current.LogID != logID {
+		return nil, ErrCheckpointInvalid
+	}
+	digest, err := current.Digest()
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +175,8 @@ func NewCheckpointWitness(witnessID [32]byte, logPublicKey ed25519.PublicKey, wi
 		logPublicKey: append(ed25519.PublicKey(nil), logPublicKey...),
 		witnessPrivate: append(ed25519.PrivateKey(nil), witnessPrivate...),
 		verifier: verifier,
-		state: cloneCheckpoint(initial),
+		stateStore: stateStore,
+		state: cloneCheckpoint(current),
 		stateDigest: digest,
 	}, nil
 }
@@ -174,6 +217,9 @@ func (w *CheckpointWitness) Observe(ctx context.Context, next LogCheckpoint, pro
 		return zero, fmt.Errorf("opening: checkpoint consistency proof: %w", err)
 	}
 
+	if err := w.stateStore.CompareAndSwap(ctx, w.witnessID, w.state.LogID, w.stateDigest, next); err != nil {
+		return zero, fmt.Errorf("opening: persist witness checkpoint: %w", err)
+	}
 	attestation := w.attest(nextDigest)
 	w.state = cloneCheckpoint(next)
 	w.stateDigest = nextDigest
