@@ -50,7 +50,7 @@ Next, define a narrow storage/envelope interface and adversarially test its cont
 A second isolated package increment now exists in `opening/envelope.go`. It accepts a caller-supplied Go `cipher.AEAD` implementation and authenticates a canonical associated-data encoding containing:
 
 - record format version;
-- owner/tenant identifier and application domain (length-prefixed);
+- stable record identifier, owner/tenant identifier, and application domain (length-prefixed);
 - operation hash;
 - claim and policy schema hashes;
 - data and policy commitments;
@@ -60,9 +60,9 @@ The epoch is deliberately named `ContentKeyEpoch`, not a generic wrapping-key ep
 
 The tests instantiate AES-GCM with fixed synthetic test keys solely as an authenticated-encryption test vehicle. This does **not** select AES-GCM, define production nonce limits, choose a key hierarchy, or implement KMS/HSM wrapping. Production callers must supply a reviewed AEAD and key lifecycle; the prototype does not construct or persist keys.
 
-Adversarial tests cover round-trip, every AAD field mutation, cross-owner and cross-commitment substitution, cross-record swaps, nonce/ciphertext/tag mutation, truncated envelope fields, nonce-source failure, variable-length field ambiguity, and content-key epoch encoding. The nonce-source injection is unexported and exists only for deterministic failure testing.
+Adversarial tests cover round-trip, every AAD field mutation (including stable record ID), cross-owner and cross-commitment substitution, same-owner/same-commitment cross-record swaps, nonce/ciphertext/tag mutation, truncated envelope fields, nonce-source failure, variable-length field ambiguity, and content-key epoch encoding. The nonce-source injection is unexported and exists only for deterministic failure testing.
 
-This increment still does not implement a durable storage adapter, wrapped-DEK format, access-control service, recovery workflow, KEK/DEK rotation, deletion, or telemetry redaction. Those remain separate gates.
+The test suite now also exercises a DEK rotation: the same opening plaintext is re-encrypted under a new DEK with an incremented content-key epoch, while both commitments remain unchanged; old key/context combinations cannot open the rotated ciphertext. This is a test-level lifecycle proof, not a production rotation service. The package still does not implement a durable storage adapter, provider-defined wrapped-DEK format, access-control service, recovery workflow, deletion, or telemetry redaction.
 
 
 ## Wrapped-DEK rotation boundary experiment
@@ -77,4 +77,4 @@ The distinction is now explicit:
 - **DEK rotation:** same opening plaintext and commitments, but a new DEK and new ciphertext; content-key epoch advances.
 - **Blinding-factor rotation:** new factors and new commitments; this is a protocol/capability migration.
 
-The DEK rotation flow and durable recovery/storage are not implemented yet. The current tests prove the KEK-rewrap contract only.
+A separate test proves DEK rotation semantics: new DEK, new ciphertext, incremented content-key epoch, same plaintext and commitments, and rejection under old-key or old-epoch contexts. This remains a test harness rather than an operational rotation workflow. Durable storage and recovery are not implemented.
