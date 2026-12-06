@@ -204,8 +204,9 @@ func TestCheckpointWitnessRejectsWrongLogAndNonAdvancingTimestamp(t *testing.T) 
 		t.Fatal(err)
 	}
 	genesisHash, _ := genesis.Digest()
-	otherLog := sha256.Sum256([]byte("other log"))
-	wrongLog := checkpointFixture(t, otherLog, 1, root1, genesisHash, 11, logPrivate)
+	_, otherLogPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	otherLog := LogIDFromPublicKey(otherLogPrivate.Public().(ed25519.PublicKey))
+	wrongLog := checkpointFixture(t, otherLog, 1, root1, genesisHash, 11, otherLogPrivate)
 	if _, err := witness.Observe(context.Background(), wrongLog, nil); !errors.Is(err, ErrCheckpointSignature) {
 		t.Fatalf("wrong log error=%v", err)
 	}
