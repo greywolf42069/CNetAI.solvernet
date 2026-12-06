@@ -21,6 +21,7 @@ func testStoredOpening(t *testing.T) (StoredOpening, cipher.AEAD, []byte) {
 	sealed, err := sealWithRandom(aead, ctx, plaintext, bytes.NewReader(bytes.Repeat([]byte{0xC2}, aead.NonceSize())))
 	if err != nil { t.Fatal(err) }
 	return StoredOpening{
+		StorageGeneration: 1,
 		Context: ctx,
 		Sealed: sealed,
 		WrappedDEK: WrappedDEK{KeyID:"test-kek", KeyEpoch:3, Blob:[]byte("opaque-provider-blob")},
@@ -39,6 +40,7 @@ func TestStoredOpeningBinaryRoundTripAuthenticatesAfterDecode(t *testing.T) {
 	got, err := Open(aead, decoded.Context, decoded.Sealed)
 	if err != nil { t.Fatal(err) }
 	if !bytes.Equal(got, plaintext) { t.Fatal("decoded record changed opening plaintext") }
+	if decoded.StorageGeneration != record.StorageGeneration { t.Fatal("storage generation changed during serialization") }
 	if decoded.WrappedDEK.KeyID != record.WrappedDEK.KeyID ||
 		decoded.WrappedDEK.KeyEpoch != record.WrappedDEK.KeyEpoch ||
 		!bytes.Equal(decoded.WrappedDEK.Blob, record.WrappedDEK.Blob) {
@@ -87,6 +89,7 @@ func TestStoredOpeningCodecRejectsAuthenticatedFieldMutation(t *testing.T) {
 func TestStoredOpeningCodecRejectsInvalidObjects(t *testing.T) {
 	record, _, _ := testStoredOpening(t)
 	cases := []struct{name string; mutate func(*StoredOpening)}{
+		{"zero storage generation",func(r *StoredOpening){r.StorageGeneration=0}},
 		{"missing record ID",func(r *StoredOpening){r.Context.RecordID=""}},
 		{"empty nonce",func(r *StoredOpening){r.Sealed.Nonce=nil}},
 		{"empty ciphertext",func(r *StoredOpening){r.Sealed.Ciphertext=nil}},
