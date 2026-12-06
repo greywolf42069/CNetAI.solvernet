@@ -33,11 +33,13 @@ func RewrapDEK(context []byte, oldWrapper, newWrapper DEKWrapper, old WrappedDEK
 	}
 	dek, err := oldWrapper.Unwrap(context, old)
 	if err != nil {
+		clear(dek)
 		return WrappedDEK{}, ErrKeyWrap
 	}
 	defer clear(dek)
 	rotated, err := newWrapper.Wrap(context, dek)
 	if err != nil {
+		clear(rotated.Blob)
 		return WrappedDEK{}, ErrKeyWrap
 	}
 	if rotated.KeyID == "" || rotated.KeyEpoch == 0 || len(rotated.Blob) == 0 {
