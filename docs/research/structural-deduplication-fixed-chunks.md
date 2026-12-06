@@ -11,7 +11,8 @@
 - ordered manifests binding total byte length, chunk size, and chunk IDs;
 - cross-manifest chunk deduplication;
 - reconstruction that checks chunk presence, content IDs, exact chunk lengths, order, and total length, with a caller-supplied maximum output size;
-- a deterministic manifest byte encoding for benchmark experiments.
+- a deterministic manifest byte encoding for benchmark experiments, plus a strict decoder with caller-supplied chunk-count and object-size limits;
+- per-corpus-class cross-object dedup benchmarks reporting unique bytes, manifest bytes, duplicate bytes eliminated, and chunk-reference counts.
 
 The prototype is intentionally backend-free. It does not persist chunks, publish manifests atomically, implement garbage collection, provide availability, or prove consensus validity.
 
