@@ -319,6 +319,7 @@ func TestCheckpointWitnessRejectsWrongLogAndNonAdvancingTimestamp(t *testing.T) 
 }
 
 func TestCheckpointAndWitnessIdentitiesAreBoundToKeys(t *testing.T) {
+	store := newMemoryWitnessStateStore()
 	logPublic, logPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -343,5 +344,43 @@ func TestCheckpointAndWitnessIdentitiesAreBoundToKeys(t *testing.T) {
 		Timestamp: 1,
 	}, logPrivate); !errors.Is(err, ErrCheckpointInvalid) {
 		t.Fatalf("mismatched log identity error=%v", err)
+	}
+}
+
+func TestWitnessStateStoreCASPreventsStaleWitnessAttestation(t *testing.T) {
+	_, logPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	logPublic := logPrivate.Public().(ed25519.PublicKey)
+	_, witnessPrivate, _ := ed25519.GenerateKey(rand.Reader)
+	logID := LogIDFromPublicKey(logPublic)
+	witnessID := WitnessIDFromPublicKey(witnessPrivate.Public().(ed25519.PublicKey))
+	root0 := sha256.Sum256([]byte("root zero"))
+	root1 := sha256.Sum256([]byte("root one"))
+	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 1, logPrivate)
+	store := newMemoryWitnessStateStore()
+	witnessA, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	witnessB, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genesisHash, _ := genesis.Digest()
+	next := checkpointFixture(t, logID, 1, root1, genesisHash, 2, logPrivate)
+	if _, err := witnessA.Observe(context.Background(), next, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := witnessB.Observe(context.Background(), next, nil); !errors.Is(err, ErrWitnessStateConflict) {
+		t.Fatalf("stale witness CAS error=%v", err)
+	}
+	if state := witnessB.State(); state.TreeSize != 0 {
+		t.Fatalf("stale witness changed its cache after CAS conflict: %+v", state)
+	}
+	reloaded, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state := reloaded.State(); state.TreeSize != 1 || state.RootHash != root1 {
+		t.Fatalf("reloaded witness state=%+v", state)
 	}
 }
