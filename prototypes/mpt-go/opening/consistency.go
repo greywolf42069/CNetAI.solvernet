@@ -26,6 +26,9 @@ func (RFC9162ConsistencyVerifier) VerifyConsistency(ctx context.Context, oldSize
 		return fmt.Errorf("opening: consistency tree shrank from %d to %d", oldSize, newSize)
 	}
 	hasher := rfc6962.New(crypto.SHA256)
+	if oldSize > 0 && (oldRoot == ([32]byte{}) || newRoot == ([32]byte{})) {
+		return errors.New("opening: zero root is invalid for a non-empty tree")
+	}
 	if oldSize == 0 {
 		emptyRoot := sha256.Sum256(nil)
 		if oldRoot != emptyRoot || len(consistencyProof) != 0 {
