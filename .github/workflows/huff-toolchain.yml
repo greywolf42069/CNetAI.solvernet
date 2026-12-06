@@ -95,6 +95,7 @@ jobs:
           npm ci --prefix test/reference --ignore-scripts --no-audit --no-fund 2>&1 | tee toolchain-evidence/ethers-install.log
           node test/reference/capability-digest-reference.mjs 2>&1 | tee toolchain-evidence/ethers-reference.log
           node test/reference/collateral-claim-v1.mjs 2>&1 | tee toolchain-evidence/collateral-claim-v1-reference.log
+          node test/reference/collateral-commitment-profile-v1.mjs 2>&1 | tee toolchain-evidence/collateral-commitment-profile-v1-reference.log
           cp test/reference/package-lock.json toolchain-evidence/ethers-package-lock.json
           npm ls --prefix test/reference --all --json > toolchain-evidence/ethers-dependency-tree.json
           sha256sum toolchain-evidence/ethers-package-lock.json toolchain-evidence/ethers-dependency-tree.json > toolchain-evidence/ethers-reference-provenance.sha256
