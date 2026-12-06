@@ -12,7 +12,6 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-
 func profileDerivedString(t *testing.T, v collateralProfileVector, key string) string {
 	t.Helper()
 	var value string
