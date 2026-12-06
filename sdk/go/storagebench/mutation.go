@@ -108,23 +108,30 @@ func buildShiftedRegions() MutationFixture {
 }
 
 func buildPartialRecordUpdates() MutationFixture {
-	const count, recordSize = 4096, 96
-	beforeSegments := make([]SchemaSegment, count)
-	afterSegments := make([]SchemaSegment, count)
-	for i := 0; i < count; i++ {
-		record := make([]byte, recordSize)
-		binary.BigEndian.PutUint64(record[0:8], uint64(i))
-		binary.BigEndian.PutUint64(record[8:16], uint64(i/64))
-		copy(record[16:48], []byte("solvernet-state-record-v1"))
-		copy(record[48:80], deterministicBytes(32, uint32(i*17+3)))
-		binary.BigEndian.PutUint64(record[80:88], uint64(i%13))
-		binary.BigEndian.PutUint64(record[88:96], uint64(i%7))
-		updated := append([]byte(nil), record...)
-		if i%97 == 0 {
-			updated[48+(i%32)] ^= byte(0x5a + i%31)
+	const count, recordSize, recordsPerPage = 4096, 96, 64
+	beforeSegments := make([]SchemaSegment, 0, count/recordsPerPage)
+	afterSegments := make([]SchemaSegment, 0, count/recordsPerPage)
+	for page := 0; page < count/recordsPerPage; page++ {
+		beforePage := make([]byte, 0, recordSize*recordsPerPage)
+		afterPage := make([]byte, 0, recordSize*recordsPerPage)
+		for slot := 0; slot < recordsPerPage; slot++ {
+			i := page*recordsPerPage + slot
+			record := make([]byte, recordSize)
+			binary.BigEndian.PutUint64(record[0:8], uint64(i))
+			binary.BigEndian.PutUint64(record[8:16], uint64(i/64))
+			copy(record[16:48], []byte("solvernet-state-record-v1"))
+			copy(record[48:80], deterministicBytes(32, uint32(i*17+3)))
+			binary.BigEndian.PutUint64(record[80:88], uint64(i%13))
+			binary.BigEndian.PutUint64(record[88:96], uint64(i%7))
+			updated := append([]byte(nil), record...)
+			if i%97 == 0 {
+				updated[48+(i%32)] ^= byte(0x5a + i%31)
+			}
+			beforePage = append(beforePage, record...)
+			afterPage = append(afterPage, updated...)
 		}
-		beforeSegments[i] = SchemaSegment{Kind: 0x200, Data: record}
-		afterSegments[i] = SchemaSegment{Kind: 0x200, Data: updated}
+		beforeSegments = append(beforeSegments, SchemaSegment{Kind: 0x201, Data: beforePage})
+		afterSegments = append(afterSegments, SchemaSegment{Kind: 0x201, Data: afterPage})
 	}
 	return MutationFixture{Name: "partial-record-updates", Before: flattenSegments(beforeSegments), After: flattenSegments(afterSegments), BeforeSegments: beforeSegments, AfterSegments: afterSegments}
 }
