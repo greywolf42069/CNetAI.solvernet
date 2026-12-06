@@ -334,3 +334,8 @@ Independent implementation checks:
 - Go-ethereum v1.17.11 `accounts/abi` encoder and `crypto.Keccak256Hash`, in `prototypes/mpt-go/collateral_claim_encoding_test.go`.
 
 The JavaScript and Go checks consume or compare against the same pinned vector. The JavaScript reference passed in Huff workflow run [47584875982](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584875982); the Go/Geth reference passed in full MPT workflow run [47584906077](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584906077), source commit `ed0d93a8dd2a805b724d098d45660f5324559a78`. The Go test uses Geth's `accounts/abi` and `crypto.Keccak256Hash`; it compares the exact 224 bytes and hash. The vector proves byte-level agreement for this one synthetic example only. It does not freeze the schema descriptor/type hash, prove the semantic schema is final, generate a blinded data commitment, validate an opening, authenticate a block, or prove collateral provenance. No production or real-chain data is present.
+
+
+## 13. Schema-identity proposal update
+
+The layered descriptor in §4 is retained as historical design context, not silently erased. The newer proposal in `docs/research/PRIVATE-COLLATERAL-COMMITMENT-PROFILE-V1-DESIGN-0001.md` §3 recommends using the versioned EIP-712 type hash of the exact `CollateralBalanceClaimV1(...)` type string as the schema identity. This is simpler for the fixed seven-word v1 record and binds field names, types, and order. The proposal remains pending owner acceptance; do not treat either schema-identity design as accepted until the profile is reviewed.
