@@ -50,7 +50,9 @@ func (e Envelope) Encode(maxPayload uint32) ([]byte, error) {
 	if !validType(e.Type) {
 		return nil, fmt.Errorf("%w: %d", ErrUnknownType, e.Type)
 	}
-	if uint64(len(e.Payload)) > uint64(maxPayload) || uint64(len(e.Payload)) > uint64(^uint32(0)) {
+	payloadLen := uint64(len(e.Payload))
+	maxInt := uint64(int(^uint(0) >> 1))
+	if payloadLen > uint64(maxPayload) || payloadLen > uint64(^uint32(0)) || payloadLen > maxInt-HeaderSize {
 		return nil, ErrPayloadTooLarge
 	}
 	out := make([]byte, HeaderSize+len(e.Payload))
