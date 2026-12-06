@@ -67,6 +67,23 @@ func (r StoredOpening) MarshalBinary() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// DecodeStoredOpeningFor additionally requires the decoded record identity
+// and all authenticated context fields to match an independently supplied
+// expected context. Prefer this at a storage boundary over trusting metadata
+// read from the record itself.
+func DecodeStoredOpeningFor(encoded []byte, expected Context) (StoredOpening, error) {
+	var zero StoredOpening
+	expectedAAD, err := expected.AssociatedData()
+	if err != nil { return zero, ErrStoredRecord }
+	record, err := DecodeStoredOpening(encoded)
+	if err != nil { return zero, err }
+	actualAAD, err := record.Context.AssociatedData()
+	if err != nil || !bytes.Equal(expectedAAD, actualAAD) {
+		return zero, ErrStoredRecord
+	}
+	return record, nil
+}
+
 // DecodeStoredOpening rejects unknown versions, oversized lengths, truncation,
 // and trailing bytes before returning an object for cryptographic validation.
 func DecodeStoredOpening(encoded []byte) (StoredOpening, error) {
