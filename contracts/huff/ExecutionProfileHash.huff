@@ -1,0 +1,58 @@
+/*
+ * SolverNet ExecutionProfileHash — candidate Huff implementation.
+ *
+ * Derives the proposed CollateralThresholdExecutionV1 identity:
+ * keccak256(abi.encode(typeHash, predicate, outputMode)).
+ *
+ * This hash identifies declared semantics. It does not prove that a
+ * computation follows them or that the output disclosure is enforced.
+ * The profile remains proposed and is not an accepted protocol specification.
+ *
+ * ABI: executionProfileHash(uint8 predicate,uint8 outputMode) view returns
+ * (bytes32). Exact calldata length is 68 bytes (selector + two ABI words).
+ *
+ * Memory:
+ *   0x00..0x1f type hash
+ *   0x20..0x5f predicate and outputMode ABI words
+ *   hash exactly 0x60 bytes
+ */
+
+#define function executionProfileHash(uint8,uint8) view returns (bytes32)
+
+#define constant EXECUTION_PROFILE_TYPEHASH = 0xc51aa9f838ed899fa554c52e418ad7a95b47a6dde158123119378afbbcc49867
+
+#define macro REVERT_EMPTY() = takes (0) returns (0) {
+    0x00 0x00 revert
+}
+
+#define macro DERIVE_EXECUTION_PROFILE_HASH() = takes (0) returns (0) {
+    /* Selector + two static ABI words. */
+    0x44 calldatasize eq calldata_size_ok jumpi
+    REVERT_EMPTY()
+    calldata_size_ok:
+
+    0x40 0x04 0x20 calldatacopy
+
+    /* Both uint8 ABI words must be zero-extended. */
+    0x20 mload 0xf8 shr iszero predicate_canonical jumpi
+    REVERT_EMPTY()
+    predicate_canonical:
+
+    0x40 mload 0xf8 shr iszero output_mode_canonical jumpi
+    REVERT_EMPTY()
+    output_mode_canonical:
+
+    [EXECUTION_PROFILE_TYPEHASH] 0x00 mstore
+    0x60 0x00 keccak256
+    0x00 mstore
+    0x20 0x00 return
+}
+
+#define macro MAIN() = takes (0) returns (0) {
+    0x00 calldataload 0xe0 shr
+    __FUNC_SIG(executionProfileHash) eq execution_profile_hash jumpi
+    REVERT_EMPTY()
+
+    execution_profile_hash:
+        DERIVE_EXECUTION_PROFILE_HASH()
+}
