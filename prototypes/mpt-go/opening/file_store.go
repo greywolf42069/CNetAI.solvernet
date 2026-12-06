@@ -102,7 +102,10 @@ func (s *FileOpeningStore) PutIfAbsent(ctx context.Context, digest [32]byte, enc
 	if err != nil {
 		return fmt.Errorf("opening: create temporary object: %w", err)
 	}
-	writeErr := writeAll(file, encoded)
+	writeErr := file.Chmod(0600)
+	if writeErr == nil {
+		writeErr = writeAll(file, encoded)
+	}
 	if writeErr == nil {
 		writeErr = file.Sync()
 	}
