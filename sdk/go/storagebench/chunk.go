@@ -107,7 +107,9 @@ func DeduplicateChunks(chunks []Chunk) (map[ChunkID][]byte, uint64, error) {
 // EncodeManifest returns a canonical fixed-width encoding for benchmark use.
 // It is not yet the protocol PayloadManifest schema.
 func EncodeManifest(m Manifest) ([]byte, error) {
-	if m.ChunkSize == 0 { return nil, ErrInvalidChunkSize }
+	if m.ChunkSize == 0 || uint64(m.ChunkSize) > uint64(int(^uint(0)>>1)) {
+		return nil, ErrInvalidChunkSize
+	}
 	maxInt := uint64(int(^uint(0) >> 1))
 	count := uint64(len(m.Chunks))
 	if count > (maxInt-16)/32 || count > uint64(^uint32(0)) { return nil, ErrManifestLength }
