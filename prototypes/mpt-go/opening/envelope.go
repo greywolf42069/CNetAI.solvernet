@@ -20,6 +20,7 @@ const envelopeDomain = "CNetAI/solvernet/private-opening-envelope/v1"
 // opening is valid. Fixed-width hashes avoid ambiguous textual encodings.
 type Context struct {
 	RecordVersion   uint16
+	RecordID        string
 	OwnerID         string
 	ApplicationDomain string
 	OperationHash   [32]byte
@@ -40,19 +41,22 @@ type Sealed struct {
 // Changing any field changes the authenticated bytes. The encoding is not a
 // public commitment preimage and must not be reused for another protocol.
 func (c Context) AssociatedData() ([]byte, error) {
-	if c.RecordVersion == 0 || c.OwnerID == "" || c.ApplicationDomain == "" {
+	if c.RecordVersion == 0 || c.RecordID == "" || c.OwnerID == "" || c.ApplicationDomain == "" {
 		return nil, ErrInvalidContext
 	}
-	if len(c.OwnerID) > 65535 || len(c.ApplicationDomain) > 65535 {
+	if len(c.RecordID) > 65535 || len(c.OwnerID) > 65535 || len(c.ApplicationDomain) > 65535 {
 		return nil, ErrInvalidContext
 	}
 
-	out := make([]byte, 0, len(envelopeDomain)+2+2+len(c.OwnerID)+2+len(c.ApplicationDomain)+32*5+8)
+	out := make([]byte, 0, len(envelopeDomain)+2+2+len(c.RecordID)+2+len(c.OwnerID)+2+len(c.ApplicationDomain)+32*5+8)
 	out = append(out, envelopeDomain...)
 	out = append(out, 0)
 	var short [2]byte
 	binary.BigEndian.PutUint16(short[:], c.RecordVersion)
 	out = append(out, short[:]...)
+	binary.BigEndian.PutUint16(short[:], uint16(len(c.RecordID)))
+	out = append(out, short[:]...)
+	out = append(out, c.RecordID...)
 	binary.BigEndian.PutUint16(short[:], uint16(len(c.OwnerID)))
 	out = append(out, short[:]...)
 	out = append(out, c.OwnerID...)
