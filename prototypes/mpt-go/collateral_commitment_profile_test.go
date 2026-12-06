@@ -43,7 +43,7 @@ type collateralProfileVector struct {
 		CanonicalPayloadLength int    `json:"canonicalPayloadLength"`
 		PayloadHash            string `json:"payloadHash"`
 	} `json:"claim"`
-	Derived map[string]string `json:"derived"`
+	Derived map[string]json.RawMessage `json:"derived"`
 }
 
 func profileVector(t *testing.T) collateralProfileVector {
@@ -116,9 +116,18 @@ func profileTypedHash(t *testing.T, typeString string, names []string, values ..
 	return crypto.Keccak256Hash(profilePack(t, allNames, allValues...))
 }
 
+func profileDerivedHash(t *testing.T, vector collateralProfileVector, key string) common.Hash {
+	t.Helper()
+	var value string
+	if err := json.Unmarshal(vector.Derived[key], &value); err != nil {
+		t.Fatalf("derived.%s is not a hash string: %v", key, err)
+	}
+	return profileHash(t, value)
+}
+
 func assertProfileHash(t *testing.T, vector collateralProfileVector, key string, got common.Hash) {
 	t.Helper()
-	want := profileHash(t, vector.Derived[key])
+	want := profileDerivedHash(t, vector, key)
 	if got != want {
 		t.Fatalf("%s = %s, want %s", key, got, want)
 	}
@@ -216,7 +225,7 @@ func TestCollateralCommitmentProfileV1MatchesIndependentGethReference(t *testing
 	minimumBalance := profileBigInt(t, v.Inputs.MinimumBalance)
 	policyPayload := profilePack(t, []string{"uint256", "uint8"}, minimumBalance, v.Inputs.OutputMode)
 	policyPayloadHash := crypto.Keccak256Hash(policyPayload)
-	if policyPayloadHash != profileHash(t, v.Derived["policyPayloadHash"]) {
+	if policyPayloadHash != profileDerivedHash(t, v, "policyPayloadHash") {
 		t.Fatalf("policy payload hash = %s, want %s", policyPayloadHash, v.Derived["policyPayloadHash"])
 	}
 	policyCommitment := profileTypedHash(
@@ -244,7 +253,7 @@ func TestCollateralCommitmentProfileV1MatchesIndependentGethReference(t *testing
 		big.NewInt(200),
 		big.NewInt(7),
 	))
-	if structHash != profileHash(t, v.Derived["capabilityStructHash"]) {
+	if structHash != profileDerivedHash(t, v, "capabilityStructHash") {
 		t.Fatalf("capability struct hash = %s, want %s", structHash, v.Derived["capabilityStructHash"])
 	}
 
@@ -261,7 +270,7 @@ func TestCollateralCommitmentProfileV1MatchesIndependentGethReference(t *testing
 		common.HexToAddress("0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496"),
 	))
 	digest := crypto.Keccak256Hash([]byte{0x19, 0x01}, domainSeparator[:], structHash[:])
-	if digest != profileHash(t, v.Derived["capabilityDigest"]) {
+	if digest != profileDerivedHash(t, v, "capabilityDigest") {
 		t.Fatalf("capability digest = %s, want %s", digest, v.Derived["capabilityDigest"])
 	}
 }
