@@ -26,7 +26,7 @@ The SDK storagebench mutation harness adds a separate deterministic before/after
 | Fixture | Construction | Intended pressure |
 |---|---|---|
 | shifted-regions | Four 128 KiB regions with a 173-byte inserted region | Shifted suffixes and resynchronization |
-| partial-record-updates | 4,096 96-byte records; sparse single-field changes | Small updates inside a large serialized stream |
+| partial-record-updates | 4,096 96-byte records grouped into 64-record pages; sparse single-field changes | Small updates inside a large serialized stream |
 | repeated-state-subtrees | 128 independently framed 4 KiB subtrees; four subtrees receive sparse leaf changes | Repeated subtree identity and localized state churn |
 | object-size-distribution | 192 independently framed objects drawn from 96 B through 64 KiB; 10% receive a one-byte field mutation | Mixed object sizes and partial object updates |
 
@@ -36,7 +36,7 @@ The comparative benchmark is BenchmarkMutationWorkloads. It reports each fixture
 - CDC at 2 KiB, 4 KiB, and 8 KiB average targets;
 - schema-aware 4 KiB segmentation, where caller-provided logical segments are never crossed by a chunk.
 
-For chunked strategies, duplicate elimination is performed across the before/after pair, then DEFLATE is applied independently to unique chunk bytes and each encoded manifest. Metrics include original bytes, unique chunk bytes, manifest bytes, compressed bytes, chunk references, and deduplicated bytes. Whole-object DEFLATE is reported separately because it has no chunk manifest or cross-version deduplication.
+For chunked strategies, duplicate elimination is performed across the before/after pair, then DEFLATE is applied independently to unique chunk bytes and each encoded manifest. Metrics include original bytes, unique chunk bytes, manifest bytes, compressed bytes, stored bytes, chunk references, and deduplicated bytes. Whole-object DEFLATE is reported separately because it has no chunk manifest or cross-version deduplication.
 
 These are benchmark accounting metrics, not a complete storage bill: indexes, allocator/filesystem overhead, replication, proof material, and availability costs are excluded. Schema-aware segmentation is only as good as the caller's segment boundaries. The prototype accepts boundaries from a fixture encoder; it does not infer Ethereum object schemas, prove semantic equivalence, or define a canonical payload format. Exact reconstruction and chunk integrity are tested, but no persistent store, authenticated availability, or production claim is implied.
 
