@@ -33,7 +33,7 @@ The test suite verifies deterministic generation, fixture separation, and that t
 
 ## Mutation workload corpus V1
 
-\sdk/go/storagebench/mutation.go\ adds a separate deterministic before/after corpus, versioned as \`solvernet-storage-mutation-corpus-v1\`. \`MutationCorpusDigest\` binds fixture names, both object byte streams, segment kinds, and segment lengths. It deliberately exercises update shapes that the original exact-duplicate and one-byte-prefix tests did not cover:
+`sdk/go/storagebench/mutation.go` adds a separate deterministic before/after corpus, versioned as \`solvernet-storage-mutation-corpus-v1\`. \`MutationCorpusDigest\` binds fixture names, both object byte streams, segment kinds, and segment lengths. It deliberately exercises update shapes that the original exact-duplicate and one-byte-prefix tests did not cover:
 
 | Fixture | Construction | Intended pressure |
 |---|---|---|
