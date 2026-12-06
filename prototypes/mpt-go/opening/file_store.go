@@ -84,6 +84,9 @@ func (s *FileOpeningStore) PutIfAbsent(ctx context.Context, digest [32]byte, enc
 	if len(encoded) == 0 || len(encoded) > maxStoredRecordBytes || sha256.Sum256(encoded) != digest {
 		return ErrAnchorMismatch
 	}
+	if _, err := DecodeStoredOpening(encoded); err != nil {
+		return ErrStoredRecord
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -168,7 +171,8 @@ func (s *FileOpeningStore) readObjectLocked(name string, digest [32]byte) ([]byt
 		_ = file.Close()
 		return nil, fmt.Errorf("opening: stat immutable object: %w", statErr)
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxStoredRecordBytes {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 ||
+		info.Size() <= 0 || info.Size() > maxStoredRecordBytes {
 		_ = file.Close()
 		return nil, ErrStoredRecord
 	}
@@ -179,6 +183,9 @@ func (s *FileOpeningStore) readObjectLocked(name string, digest [32]byte) ([]byt
 	}
 	if len(encoded) == 0 || len(encoded) > maxStoredRecordBytes || sha256.Sum256(encoded) != digest {
 		return nil, ErrAnchorMismatch
+	}
+	if _, err := DecodeStoredOpening(encoded); err != nil {
+		return nil, ErrStoredRecord
 	}
 	return encoded, nil
 }
