@@ -76,7 +76,8 @@ func (c LogCheckpoint) Digest() ([32]byte, error) {
 
 // SignCheckpoint signs the canonical checkpoint fields using the log key.
 func SignCheckpoint(checkpoint LogCheckpoint, privateKey ed25519.PrivateKey) (LogCheckpoint, error) {
-	if len(privateKey) != ed25519.PrivateKeySize {
+	if len(privateKey) != ed25519.PrivateKeySize ||
+		checkpoint.LogID != LogIDFromPublicKey(privateKey.Public().(ed25519.PublicKey)) {
 		return LogCheckpoint{}, ErrCheckpointInvalid
 	}
 	message, err := checkpoint.SignedBytes()
@@ -118,9 +119,9 @@ type CheckpointWitness struct {
 // validly signed checkpoint. The bootstrap checkpoint is a trust-on-first-use
 // input and must be provisioned out-of-band.
 func NewCheckpointWitness(witnessID [32]byte, logPublicKey ed25519.PublicKey, witnessPrivate ed25519.PrivateKey, verifier ConsistencyProofVerifier, initial LogCheckpoint) (*CheckpointWitness, error) {
-	if witnessID == ([32]byte{}) || len(logPublicKey) != ed25519.PublicKeySize ||
-		len(witnessPrivate) != ed25519.PrivateKeySize || verifier == nil ||
-		!VerifyLogCheckpoint(initial, logPublicKey) {
+	if len(logPublicKey) != ed25519.PublicKeySize || len(witnessPrivate) != ed25519.PrivateKeySize ||
+		witnessID != WitnessIDFromPublicKey(witnessPrivate.Public().(ed25519.PublicKey)) ||
+		verifier == nil || !VerifyLogCheckpoint(initial, logPublicKey) {
 		return nil, ErrCheckpointInvalid
 	}
 	digest, err := initial.Digest()
@@ -197,7 +198,8 @@ func (w *CheckpointWitness) attest(checkpointHash [32]byte) WitnessAttestation {
 
 // VerifyLogCheckpoint verifies the log signature over canonical checkpoint fields.
 func VerifyLogCheckpoint(checkpoint LogCheckpoint, publicKey ed25519.PublicKey) bool {
-	if len(publicKey) != ed25519.PublicKeySize || len(checkpoint.Signature) != ed25519.SignatureSize {
+	if len(publicKey) != ed25519.PublicKeySize || checkpoint.LogID != LogIDFromPublicKey(publicKey) ||
+		len(checkpoint.Signature) != ed25519.SignatureSize {
 		return false
 	}
 	message, err := checkpoint.SignedBytes()
@@ -232,7 +234,9 @@ func VerifyWitnessQuorum(checkpointHash [32]byte, attestations []WitnessAttestat
 		}
 		seen[attestation.WitnessID] = struct{}{}
 		publicKey, ok := publicKeys[attestation.WitnessID]
-		if !ok || len(publicKey) != ed25519.PublicKeySize || len(attestation.Signature) != ed25519.SignatureSize {
+		if !ok || len(publicKey) != ed25519.PublicKeySize ||
+			WitnessIDFromPublicKey(publicKey) != attestation.WitnessID ||
+			len(attestation.Signature) != ed25519.SignatureSize {
 			continue
 		}
 		if ed25519.Verify(publicKey, witnessAttestationMessage(attestation.WitnessID, checkpointHash), attestation.Signature) {
@@ -243,6 +247,28 @@ func VerifyWitnessQuorum(checkpointHash [32]byte, attestations []WitnessAttestat
 		return ErrWitnessQuorum
 	}
 	return nil
+}
+
+// LogIDFromPublicKey and WitnessIDFromPublicKey bind stable identities to
+// their Ed25519 keys with distinct domain separators.
+func LogIDFromPublicKey(publicKey ed25519.PublicKey) [32]byte {
+	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-LOG-ID/v1\\x00", publicKey)
+}
+
+func WitnessIDFromPublicKey(publicKey ed25519.PublicKey) [32]byte {
+	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-WITNESS-ID/v1\\x00", publicKey)
+}
+
+func keyedIdentityHash(domain string, publicKey ed25519.PublicKey) [32]byte {
+	if len(publicKey) != ed25519.PublicKeySize {
+		return [32]byte{}
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte(domain))
+	_, _ = h.Write(publicKey)
+	var result [32]byte
+	copy(result[:], h.Sum(nil))
+	return result
 }
 
 func witnessAttestationMessage(witnessID, checkpointHash [32]byte) []byte {
