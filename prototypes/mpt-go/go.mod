@@ -2,7 +2,10 @@ module github.com/greywolf42069/CNetAI.solvernet/prototypes/mpt-go
 
 go 1.25.0
 
-require github.com/ethereum/go-ethereum v1.17.11
+require (
+	github.com/ethereum/go-ethereum v1.17.11
+	github.com/transparency-dev/merkle v0.0.3-0.20261202192759-29b90f24a06d
+)
 
 require (
 	github.com/0xPolygonHermez/zisk/ziskasm/lang/go v0.0.0-20261103142117-f557332704da // indirect
