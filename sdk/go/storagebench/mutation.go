@@ -156,7 +156,7 @@ func flattenSegments(segments []SchemaSegment) []byte {
 // SchemaAwareChunkify preserves caller-provided logical boundaries and only
 // chunks within each segment. It does not infer or validate application schemas.
 func SchemaAwareChunkify(segments []SchemaSegment, chunkSize uint32) (SchemaManifest, []Chunk, error) {
-	if chunkSize == 0 {
+	if chunkSize == 0 || uint64(chunkSize) > uint64(int(^uint(0)>>1)) {
 		return SchemaManifest{}, nil, ErrInvalidChunkSize
 	}
 	m := SchemaManifest{Segments: make([]SchemaSegmentRef, 0, len(segments))}
@@ -190,7 +190,8 @@ func ReconstructSchema(m SchemaManifest, available map[ChunkID][]byte, maxBytes 
 	out := make([]SchemaSegment, 0, len(m.Segments))
 	var total uint64
 	for _, segment := range m.Segments {
-		if len(segment.ChunkLengths) != len(segment.Chunks) {
+		if len(segment.ChunkLengths) != len(segment.Chunks) ||
+			segment.Length > uint64(int(^uint(0)>>1)) || segment.Length > m.TotalLength-total {
 			return nil, ErrManifestLength
 		}
 		var segmentTotal uint64
@@ -227,7 +228,9 @@ func ReconstructSchema(m SchemaManifest, available map[ChunkID][]byte, maxBytes 
 
 // EncodeSchemaManifest is a bounded benchmark encoding, not a protocol schema.
 func EncodeSchemaManifest(m SchemaManifest) ([]byte, error) {
-	if uint64(len(m.Segments)) > uint64(^uint32(0)) {
+	maxInt := uint64(int(^uint(0) >> 1))
+	if uint64(len(m.Segments)) > uint64(^uint32(0)) ||
+		uint64(len(m.Segments)) > (maxInt-20)/14 {
 		return nil, ErrManifestLength
 	}
 	var total uint64
@@ -246,13 +249,17 @@ func EncodeSchemaManifest(m SchemaManifest) ([]byte, error) {
 		if segmentTotal != segment.Length {
 			return nil, ErrManifestLength
 		}
+		if segment.Length > ^uint64(0)-total {
+			return nil, ErrManifestLength
+		}
 		total += segment.Length
 		refs += uint64(len(segment.Chunks))
 	}
-	if total != m.TotalLength || refs > uint64((int(^uint(0)>>1)-16)/36) {
+	segmentBytes := uint64(len(m.Segments)) * 14
+	if total != m.TotalLength || segmentBytes > maxInt-20 || refs > (maxInt-20-segmentBytes)/36 {
 		return nil, ErrManifestLength
 	}
-	out := make([]byte, 20+int(refs)*36+len(m.Segments)*14)
+	out := make([]byte, 20+int(refs)*36+int(segmentBytes))
 	copy(out[:4], []byte{'S', 'L', 'S', 'M'})
 	out[4] = 1
 	binary.BigEndian.PutUint64(out[8:16], m.TotalLength)
