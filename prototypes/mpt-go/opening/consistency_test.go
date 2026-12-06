@@ -108,6 +108,17 @@ func TestRFC9162ConsistencyVerifierHandlesEmptyAndInvalidRanges(t *testing.T) {
 	if err := verifier.VerifyConsistency(context.Background(), 4, 3, emptyRoot, emptyRoot, nil); err == nil {
 		t.Fatal("shrinking tree accepted")
 	}
+	oversizedProof := make([][]byte, maxConsistencyProofNodes+1)
+	for i := range oversizedProof {
+		oversizedProof[i] = make([]byte, sha256.Size)
+	}
+	if err := verifier.VerifyConsistency(context.Background(), 1, 2, emptyRoot, emptyRoot, oversizedProof); err == nil {
+		t.Fatal("oversized proof accepted")
+	}
+	malformedNode := [][]byte{{1, 2, 3}}
+	if err := verifier.VerifyConsistency(context.Background(), 1, 2, emptyRoot, emptyRoot, malformedNode); err == nil {
+		t.Fatal("malformed proof node accepted")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := verifier.VerifyConsistency(ctx, 0, 0, emptyRoot, emptyRoot, nil); !errors.Is(err, context.Canceled) {
