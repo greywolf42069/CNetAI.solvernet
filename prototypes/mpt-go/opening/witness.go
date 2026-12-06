@@ -252,11 +252,11 @@ func VerifyWitnessQuorum(checkpointHash [32]byte, attestations []WitnessAttestat
 // LogIDFromPublicKey and WitnessIDFromPublicKey bind stable identities to
 // their Ed25519 keys with distinct domain separators.
 func LogIDFromPublicKey(publicKey ed25519.PublicKey) [32]byte {
-	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-LOG-ID/v1\\x00", publicKey)
+	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-LOG-ID/v1\x00", publicKey)
 }
 
 func WitnessIDFromPublicKey(publicKey ed25519.PublicKey) [32]byte {
-	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-WITNESS-ID/v1\\x00", publicKey)
+	return keyedIdentityHash("CNetAI.SolverNet/ANCHOR-WITNESS-ID/v1\x00", publicKey)
 }
 
 func keyedIdentityHash(domain string, publicKey ed25519.PublicKey) [32]byte {
