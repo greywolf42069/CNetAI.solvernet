@@ -82,24 +82,34 @@ func TestOpeningRepositoryAnchorFailureLeavesRetryableOrphan(t *testing.T) {
 	anchor := newMemoryGenerationAnchor()
 	repo := OpeningRepository{Objects: objects, Anchor: anchor}
 	record, _, _ := testStoredOpening(t)
+	state1, err := repo.Commit(ctx, nil, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	record.StorageGeneration = 2
+	record.Sealed.Ciphertext = append([]byte(nil), record.Sealed.Ciphertext...)
+	record.Sealed.Ciphertext[0] ^= 0x20
 	encoded, err := record.MarshalBinary()
 	if err != nil {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(encoded)
-	wrongExpected := &AnchorRecord{RecordID: record.Context.RecordID, Generation: 7}
-	if _, err := repo.Commit(ctx, wrongExpected, record); !errors.Is(err, ErrAnchorConflict) {
-		t.Fatalf("commit error=%v, want conflict", err)
+	staleExpected := state1
+	staleExpected.Digest[0] ^= 1
+	if _, err := repo.Commit(ctx, &staleExpected, record); !errors.Is(err, ErrAnchorConflict) {
+		t.Fatalf("commit error=%v, want stale CAS conflict", err)
 	}
 	if _, err := objects.Get(ctx, digest); err != nil {
 		t.Fatalf("durable orphan missing after CAS failure: %v", err)
 	}
-	if _, err := repo.LoadCurrent(ctx, record.Context); !errors.Is(err, ErrAnchorNotFound) {
-		t.Fatalf("orphan became current: %v", err)
+	current, err := repo.LoadCurrent(ctx, record.Context)
+	if err != nil || current.StorageGeneration != 1 {
+		t.Fatalf("orphan became current: generation=%d err=%v", current.StorageGeneration, err)
 	}
-	state, err := repo.Commit(ctx, nil, record)
-	if err != nil || state.Generation != 1 {
-		t.Fatalf("idempotent retry failed: state=%+v err=%v", state, err)
+	state2, err := repo.Commit(ctx, &state1, record)
+	if err != nil || state2.Generation != 2 {
+		t.Fatalf("idempotent retry failed: state=%+v err=%v", state2, err)
 	}
 }
 
