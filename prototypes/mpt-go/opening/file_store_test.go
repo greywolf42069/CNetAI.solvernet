@@ -96,7 +96,7 @@ func TestFileOpeningStoreRejectsSymlinkAndPermissiveRoot(t *testing.T) {
 	}
 }
 
-func TestFileOpeningStoreRejectsSymlinkEscapeAndNonRegularObjects(t *testing.T) {
+func TestFileOpeningStoreRejectsSymlinkEscape(t *testing.T) {
 	root := makePrivateStoreRoot(t)
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
@@ -120,11 +120,17 @@ func TestFileOpeningStoreRejectsSymlinkEscapeAndNonRegularObjects(t *testing.T) 
 }
 
 func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
-	store, err := OpenFileOpeningStore(makePrivateStoreRoot(t))
-	if err != nil {
-		t.Fatal(err)
+	root := makePrivateStoreRoot(t)
+	const handles = 4
+	stores := make([]*FileOpeningStore, handles)
+	for i := range stores {
+		store, err := OpenFileOpeningStore(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stores[i] = store
+		defer store.Close()
 	}
-	defer store.Close()
 	payload := []byte("same immutable bytes")
 	digest := sha256.Sum256(payload)
 
@@ -132,6 +138,7 @@ func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, writers)
 	for i := 0; i < writers; i++ {
+		store := stores[i%len(stores)]
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -145,7 +152,7 @@ func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := store.Get(context.Background(), digest)
+	got, err := stores[0].Get(context.Background(), digest)
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("concurrent get: got=%q err=%v", got, err)
 	}
