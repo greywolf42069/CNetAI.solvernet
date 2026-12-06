@@ -41,7 +41,7 @@ type Sealed struct {
 // Changing any field changes the authenticated bytes. The encoding is not a
 // public commitment preimage and must not be reused for another protocol.
 func (c Context) AssociatedData() ([]byte, error) {
-	if c.RecordVersion == 0 || c.RecordID == "" || c.OwnerID == "" || c.ApplicationDomain == "" {
+	if c.RecordVersion == 0 || c.RecordID == "" || c.OwnerID == "" || c.ApplicationDomain == "" || c.ContentKeyEpoch == 0 {
 		return nil, ErrInvalidContext
 	}
 	if len(c.RecordID) > 65535 || len(c.OwnerID) > 65535 || len(c.ApplicationDomain) > 65535 {
