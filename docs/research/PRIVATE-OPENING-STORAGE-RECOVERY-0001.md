@@ -64,3 +64,11 @@ Deleting a local file is not proof of cryptographic erasure: filesystem snapshot
 ## Explicit non-claims
 
 This document is a design proposal. There is no production file adapter, database, multi-process locking protocol, monotonic anchor, backup service, deletion guarantee, KMS/HSM provider, or operational recovery workflow. The current codec and its tests do not provide atomicity, freshness, or rollback protection.
+
+## Current local content-addressed adapter prototype
+
+A first local `FileOpeningStore` now implements the immutable content-addressed object interface. It requires an existing absolute private root with no group/other permission bits, opens it through Go's traversal-resistant `os.Root`, and verifies that the opened directory is the same filesystem object inspected before opening. The Go module baseline is 1.25.0; this prototype uses `os.Root.Link` for atomic create-if-absent publication.
+
+For each object it verifies the supplied SHA-256 digest and size bound, writes encrypted bytes to a fresh mode-0600 temporary file, syncs and closes the file, hard-links the temporary inode to the digest name without replacing an existing object, removes the temporary name, and syncs the directory. If directory sync fails after publication, it returns an explicit indeterminate-commit error; callers must retry/reconcile by digest and must not advance the external anchor based on that error. Existing digest objects are accepted only after byte-for-byte equality verification. Reads require regular files, enforce the codec size bound, and re-check the digest.
+
+The implementation serializes operations within one store instance. Cross-process create-if-absent is provided by filesystem link semantics, not by a process mutex. This is still a local adapter prototype: filesystem and platform durability semantics vary; the configured root and its parent path must remain operator-controlled; bind mounts and privileged filesystem manipulation are outside the `os.Root` boundary; no cross-platform durability claim is made; and no production anchor, multi-service transaction, backup, recovery, tombstone-retention, or cryptographic-erasure workflow exists. Fault injection for write/sync/link/directory-sync boundaries remains an acceptance requirement.
