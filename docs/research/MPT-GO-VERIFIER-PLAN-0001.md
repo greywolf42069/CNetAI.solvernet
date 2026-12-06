@@ -213,22 +213,22 @@ The Go prototype lives in `prototypes/mpt-go/`, with a module path aligned to th
 - `claim.go`: explicit `MappingClaim` input model; token-contract account inclusion first; Geth RLP account decoding; authenticated code-hash comparison against a caller-pinned expected hash; user mapping-entry derivation from a mapping base slot; storage inclusion/exclusion; typed claim statuses; combined proof bounds; uint256 checks; nested proof error categories preserved through the claim adapter; expected balances are snapshotted before verification.
 - `proofdb_node_shapes_test.go`: valid hashed-branch traversal and extension paths with embedded branch/leaf nodes. Go-generated RLP roots are pinned to independently generated EthereumJS roots.
 - `strict_json.go` and `encoding.go`: bounded JSON parsing with duplicate-key/unknown-field/trailing-value/non-object-root rejection, 64-level nesting bound, invalid UTF-8 rejection, and canonical lowercase hex/unsigned-decimal parsing.
-- Go tests: 40 unit tests across proof, node-shape, adversarial, claim, JSON, encoding, the shared collateral canonical-ABI vector, and the complete application/operation/data/policy/capability composition vector; one proof-adapter fuzz target.
+- Go tests: 41 unit tests across proof, node-shape, adversarial, claim, JSON, encoding, the shared collateral canonical-ABI vector, the complete application/operation/data/policy/capability composition vector, and blinded opening mutation checks; one proof-adapter fuzz target.
 - Independent oracle: `test/reference/mpt-oracle/` runs EthereumJS MPT v10.1.3 against both synthetic fixtures, a shared non-empty exclusion vector, and independently encoded hashed-branch/embedded-extension vectors. The npm lockfile is committed.
 - `.github/workflows/mpt-go.yml`: Go/Geth pins, Node/npm oracle, gofmt, race tests, go vet, fixture JSON Schema validation, Go and npm dependency evidence, source and binary vulnerability scans, fuzz smoke, and build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47585828884
-- Source commit: `681481126e6997ae0cd84659b04241e514549a89`
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47586606150
+- Source commit: `6649040ed478f1bae4b4d68b4006accd38d7cbd0`
 - Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1; Node 26.14.0 / npm 11.21.3 for the independent oracle.
-- Go unit tests: 40/40 pass under `go test -race -count=1 ./...`.
+- Go unit tests: 41/41 pass under `go test -race -count=1 ./...`.
 - `go vet ./...`: pass.
 - Both synthetic fixtures: Draft 2020-12 JSON Schema validation pass; strict fixture decoding and end-to-end tests pass.
 - EthereumJS differential oracle: both fixture account/storage checks, shared non-empty exclusion, hashed-branch inclusion, and embedded-extension inclusion pass. The canonical empty-root/empty-proof case is handled through the documented narrow adapter because EthereumJS v10.1.3's proof helper reports a missing-node error for that exact combination.
 - Cross-language roots: hashed branch `0x535df6b268df8f90be93a34d0fc19315581a29315b4ec2cfa0ab5fe3b95a4b2c`; embedded extension `0x0fc9034c342f6791e5e994a57a9edf1b8cab16abb49efd167d6a66cbdb7b06f5`. Geth RLP and EthereumJS RLP independently produce these same roots.
 - npm audit: zero vulnerabilities in the locked EthereumJS test-oracle dependency tree.
 - Fuzz smoke: pass; four independent fuzz targets passed: proof 178,711 executions; strict JSON 33,901; hex decoder 131,037; canonical uint parser 230,740. Counts are per target, not additive security coverage..
-- Build: pass; smoke executable 7,863,968 bytes; root test binary 9,731,536 bytes.
+- Build: pass; smoke executable 7,863,968 bytes; root test binary 9,782,264 bytes.
 - Go dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 66 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
 - License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
 - Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build. This is point-in-time evidence, not a security guarantee.
