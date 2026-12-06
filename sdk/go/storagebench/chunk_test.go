@@ -119,14 +119,32 @@ func TestDecodeManifestEmpty(t *testing.T) {
 }
 
 func BenchmarkFixedChunkDedup(b *testing.B) {
-	fixtures := BuildCorpus()
-	data := append(append([]byte(nil), fixtures[0].Data...), fixtures[0].Data...)
-	b.SetBytes(int64(len(data)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_, chunks, err := Chunkify(data, 4096)
-		if err != nil { b.Fatal(err) }
-		if _, _, err := DeduplicateChunks(chunks); err != nil { b.Fatal(err) }
+	for _, fixture := range BuildCorpus() {
+		b.Run(fixture.Class, func(b *testing.B) {
+			data := make([]byte, 0, 2*len(fixture.Data))
+			data = append(data, fixture.Data...)
+			data = append(data, fixture.Data...)
+			b.SetBytes(int64(len(data)))
+			b.ReportAllocs()
+
+			manifest, chunks, err := Chunkify(data, 4096)
+			if err != nil { b.Fatal(err) }
+			encoded, err := EncodeManifest(manifest)
+			if err != nil { b.Fatal(err) }
+			unique, saved, err := DeduplicateChunks(chunks)
+			if err != nil { b.Fatal(err) }
+			var uniqueBytes uint64
+			for _, chunk := range unique { uniqueBytes += uint64(len(chunk)) }
+			b.ReportMetric(float64(uniqueBytes), "unique-B/op")
+			b.ReportMetric(float64(len(encoded)), "manifest-B/op")
+			b.ReportMetric(float64(saved), "dedup-saved-B/op")
+			b.ReportMetric(float64(len(chunks)), "chunk-refs/op")
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_, chunks, err := Chunkify(data, 4096)
+				if err != nil { b.Fatal(err) }
+				if _, _, err := DeduplicateChunks(chunks); err != nil { b.Fatal(err) }
+			}
+		})
 	}
 }
