@@ -44,8 +44,14 @@ func AdvanceGenerationAnchor(ctx context.Context, anchor GenerationAnchor, expec
 		if len(encoded) != 0 {
 			return zero, ErrAnchorMismatch
 		}
-	} else if len(encoded) == 0 {
-		return zero, ErrAnchorMismatch
+	} else {
+		if len(encoded) == 0 {
+			return zero, ErrAnchorMismatch
+		}
+		object, err := DecodeStoredOpening(encoded)
+		if err != nil || object.Context.RecordID != recordID || object.StorageGeneration != generation {
+			return zero, ErrAnchorMismatch
+		}
 	}
 
 	if expected == nil {
