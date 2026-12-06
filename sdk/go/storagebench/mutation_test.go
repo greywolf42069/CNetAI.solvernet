@@ -164,6 +164,7 @@ func BenchmarkMutationWorkloads(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
+				b.ResetTimer()
 				b.SetBytes(int64(stats.originalBytes))
 				b.ReportAllocs()
 				b.ReportMetric(float64(stats.originalBytes), "original-B/op")
@@ -171,10 +172,14 @@ func BenchmarkMutationWorkloads(b *testing.B) {
 				b.ReportMetric(float64(stats.manifestBytes), "manifest-B/op")
 				b.ReportMetric(float64(stats.compressedBytes), "compressed-B/op")
 				b.ReportMetric(float64(stats.chunkRefs), "chunk-refs/op")
+				storedBytes := stats.uniqueBytes + stats.manifestBytes
+				if stats.compressedBytes > 0 {
+					storedBytes = stats.compressedBytes
+				}
+				b.ReportMetric(float64(storedBytes), "stored-B/op")
 				if stats.originalBytes >= stats.uniqueBytes {
 					b.ReportMetric(float64(stats.originalBytes-stats.uniqueBytes), "dedup-saved-B/op")
 				}
-				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					if _, err := measureMutation(fixture, strategy); err != nil {
 						b.Fatal(err)
