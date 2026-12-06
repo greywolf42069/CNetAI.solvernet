@@ -77,6 +77,14 @@ func TestGenerateFactorsFailsClosedOnEntropyError(t *testing.T) {
 	}
 }
 
+func TestGenerateFactorsFailsClosedOnPartialEntropyRead(t *testing.T) {
+	partial := bytes.Repeat([]byte{0x61}, factorSize/2)
+	_, err := generateFactorsFrom(&scriptedReader{chunks: [][]byte{partial}})
+	if !errors.Is(err, ErrEntropySource) {
+		t.Fatalf("error = %v, want ErrEntropySource", err)
+	}
+}
+
 func TestGenerateFactorsRejectsRepeatedAllZeroDraws(t *testing.T) {
 	chunks := make([][]byte, maxFactorAttempts)
 	for i := range chunks {
