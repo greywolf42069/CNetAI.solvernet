@@ -159,6 +159,9 @@ func TestWitnessQuorumThresholdAndUniqueAttestations(t *testing.T) {
 	if got, err := RequiredWitnessQuorum(4, 1); err != nil || got != 3 {
 		t.Fatalf("quorum n=4 f=1: got=%d err=%v", got, err)
 	}
+	if got, err := RequiredWitnessQuorum(7, 2); err != nil || got != 5 {
+		t.Fatalf("quorum n=7 f=2: got=%d err=%v", got, err)
+	}
 	if _, err := RequiredWitnessQuorum(3, 1); !errors.Is(err, ErrWitnessQuorum) {
 		t.Fatalf("unsafe witness set accepted: %v", err)
 	}
@@ -183,6 +186,17 @@ func TestWitnessQuorumThresholdAndUniqueAttestations(t *testing.T) {
 	}
 	if err := VerifyWitnessQuorum(checkpointHash, attestations[:2], keys, 3); !errors.Is(err, ErrWitnessQuorum) {
 		t.Fatalf("insufficient quorum error=%v", err)
+	}
+	invalidSignature := append([]WitnessAttestation(nil), attestations...)
+	invalidSignature[0].Signature = append([]byte(nil), invalidSignature[0].Signature...)
+	invalidSignature[0].Signature[0] ^= 1
+	if err := VerifyWitnessQuorum(checkpointHash, invalidSignature, keys, 3); !errors.Is(err, ErrWitnessQuorum) {
+		t.Fatalf("invalid witness signature accepted: %v", err)
+	}
+	wrongCheckpoint := append([]WitnessAttestation(nil), attestations...)
+	wrongCheckpoint[0].CheckpointHash = sha256.Sum256([]byte("different checkpoint"))
+	if err := VerifyWitnessQuorum(checkpointHash, wrongCheckpoint, keys, 3); !errors.Is(err, ErrWitnessQuorum) {
+		t.Fatalf("wrong checkpoint attestation accepted: %v", err)
 	}
 	duplicates := append(append([]WitnessAttestation(nil), attestations...), attestations[0])
 	if err := VerifyWitnessQuorum(checkpointHash, duplicates, keys, 3); !errors.Is(err, ErrWitnessQuorum) {
