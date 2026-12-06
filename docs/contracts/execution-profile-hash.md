@@ -62,7 +62,7 @@ The synthetic profile vector derives:
 
 The native suite is designed to cover the pinned vector, non-canonical values for both uint8 fields, unknown selector, short calldata, and trailing calldata. The ethers 6.17.0 reference independently recomputes the type hash and candidate vector and mutates both fields.
 
-Hosted CI evidence will be recorded after a successful run against the committed source.
+Hosted Huff CI run [47590553157](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590553157) passed on corrected source revision `4d4615e15c7b4977130f5ef3636ecba462fc03b3`: baseline and relaxed-jump compilation/tests plus the ethers 6.17.0 reference. The native suite contains six tests; the reference checks the type hash, canonical vector, and two field mutations. The initial implementation used an incorrect 248-bit shift and failed the non-canonical uint8 tests in run [47590513366](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590513366). The check was corrected to shift by 8 bits; the failure and correction are documented in `docs/research/EXECUTION-PROFILE-HASH-HUFF-INTERNAL-REVIEW-0001.md`. Independent security review remains outstanding.
 
 ## Decision log
 
