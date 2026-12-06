@@ -25,7 +25,7 @@ var (
 
 // FileOpeningStore is a local content-addressed implementation of
 // ImmutableOpeningStore. The root must be pre-provisioned, absolute, owned and
-// controlled by the service operator, and mode 0700 (or stricter). The store
+// controlled by the service operator, and mode 0700. The store
 // never writes plaintext openings or DEKs.
 type FileOpeningStore struct {
 	mu                  sync.Mutex
