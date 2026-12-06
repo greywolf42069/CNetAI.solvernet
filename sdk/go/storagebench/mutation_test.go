@@ -9,6 +9,15 @@ import (
 func TestMutationCorpusIsDeterministicAndSegmentExact(t *testing.T) {
 	first := BuildMutationCorpus()
 	second := BuildMutationCorpus()
+	if MutationCorpusDigest(first) != MutationCorpusDigest(second) {
+		t.Fatal("same mutation corpus version produced a different digest")
+	}
+	mutated := append([]MutationFixture(nil), second...)
+	mutated[0].After = append([]byte(nil), mutated[0].After...)
+	mutated[0].After[0] ^= 1
+	if MutationCorpusDigest(first) == MutationCorpusDigest(mutated) {
+		t.Fatal("mutation corpus digest did not bind object bytes")
+	}
 	if len(first) != 4 || len(second) != len(first) {
 		t.Fatalf("unexpected mutation corpus size: %d / %d", len(first), len(second))
 	}
@@ -30,6 +39,30 @@ func TestMutationCorpusIsDeterministicAndSegmentExact(t *testing.T) {
 	}
 	if len(first[0].After) != len(first[0].Before)+173 {
 		t.Fatal("shifted-region fixture did not preserve the expected insertion")
+	}
+}
+
+func TestMutationWorkloadsRoundTripThroughFixedAndCDC(t *testing.T) {
+	cfg := CDCConfig{MinChunkSize: 1024, AvgChunkSize: 4096, MaxChunkSize: 16384}
+	for _, fixture := range BuildMutationCorpus() {
+		for _, object := range [][]byte{fixture.Before, fixture.After} {
+			fixed, fixedChunks, err := Chunkify(object, 4096)
+			if err != nil { t.Fatalf("%s fixed chunk: %v", fixture.Name, err) }
+			fixedAvailable, _, err := DeduplicateChunks(fixedChunks)
+			if err != nil { t.Fatalf("%s fixed dedup: %v", fixture.Name, err) }
+			fixedBytes, err := Reconstruct(fixed, fixedAvailable, uint64(len(object)))
+			if err != nil || !bytes.Equal(fixedBytes, object) {
+				t.Fatalf("%s fixed reconstruction: %v", fixture.Name, err)
+			}
+			cdc, cdcChunks, err := ContentDefinedChunkify(object, cfg)
+			if err != nil { t.Fatalf("%s CDC chunk: %v", fixture.Name, err) }
+			cdcAvailable, _, err := DeduplicateChunks(cdcChunks)
+			if err != nil { t.Fatalf("%s CDC dedup: %v", fixture.Name, err) }
+			cdcBytes, err := ReconstructCDC(cdc, cdcAvailable, uint64(len(object)))
+			if err != nil || !bytes.Equal(cdcBytes, object) {
+				t.Fatalf("%s CDC reconstruction: %v", fixture.Name, err)
+			}
+		}
 	}
 }
 
