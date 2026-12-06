@@ -118,9 +118,6 @@ type WitnessStateStore interface {
 // WitnessStateStore for monotonic persistence. The in-memory test store is not
 // a production trust anchor. Production witness state must be durable and
 // independently protected against rollback.
-type CheckpointWitness
-// state must be durably monotonic and independently administered; this type is
-// only a deterministic protocol model.
 type CheckpointWitness struct {
 	mu             sync.Mutex
 	witnessID      [32]byte
