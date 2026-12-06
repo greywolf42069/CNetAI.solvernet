@@ -65,31 +65,42 @@ func (e Envelope) Encode(maxPayload uint32) ([]byte, error) {
 
 // Decode validates framing before allocating or copying payload bytes.
 func Decode(data []byte, maxPayload uint32) (Envelope, error) {
+	typ, err := validate(data, maxPayload)
+	if err != nil {
+		return Envelope{}, err
+	}
+	n := len(data) - HeaderSize
+	payload := make([]byte, n)
+	copy(payload, data[HeaderSize:])
+	return Envelope{Type: typ, Payload: payload}, nil
+}
+
+// validate checks the complete framing without allocating or copying payload
+// bytes. Keep this as the shared trust boundary for decoding and object IDs.
+func validate(data []byte, maxPayload uint32) (Type, error) {
 	if len(data) < HeaderSize {
-		return Envelope{}, fmt.Errorf("%w: truncated header", ErrMalformed)
+		return 0, fmt.Errorf("%w: truncated header", ErrMalformed)
 	}
 	for i := range magic {
 		if data[i] != magic[i] {
-			return Envelope{}, fmt.Errorf("%w: magic/version mismatch", ErrMalformed)
+			return 0, fmt.Errorf("%w: magic/version mismatch", ErrMalformed)
 		}
 	}
 	typ := Type(binary.BigEndian.Uint16(data[8:10]))
 	if !validType(typ) {
-		return Envelope{}, fmt.Errorf("%w: %d", ErrUnknownType, typ)
+		return 0, fmt.Errorf("%w: %d", ErrUnknownType, typ)
 	}
 	if flags := binary.BigEndian.Uint16(data[10:12]); flags != 0 {
-		return Envelope{}, ErrFlagsReserved
+		return 0, ErrFlagsReserved
 	}
 	n := binary.BigEndian.Uint32(data[12:16])
 	if n > maxPayload {
-		return Envelope{}, ErrPayloadTooLarge
+		return 0, ErrPayloadTooLarge
 	}
 	if uint64(len(data)-HeaderSize) != uint64(n) {
-		return Envelope{}, fmt.Errorf("%w: declared payload length does not match input", ErrMalformed)
+		return 0, fmt.Errorf("%w: declared payload length does not match input", ErrMalformed)
 	}
-	payload := make([]byte, int(n))
-	copy(payload, data[HeaderSize:])
-	return Envelope{Type: typ, Payload: payload}, nil
+	return typ, nil
 }
 
 func validType(t Type) bool {
