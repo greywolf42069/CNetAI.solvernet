@@ -27,7 +27,7 @@ type Context struct {
 	PolicySchemaHash [32]byte
 	DataCommitment  [32]byte
 	PolicyCommitment [32]byte
-	KeyEpoch        uint64
+	ContentKeyEpoch uint64
 }
 
 // Sealed is the storage envelope. It contains no plaintext opening fields.
@@ -65,7 +65,7 @@ func (c Context) AssociatedData() ([]byte, error) {
 	out = append(out, c.DataCommitment[:]...)
 	out = append(out, c.PolicyCommitment[:]...)
 	var epoch [8]byte
-	binary.BigEndian.PutUint64(epoch[:], c.KeyEpoch)
+	binary.BigEndian.PutUint64(epoch[:], c.ContentKeyEpoch)
 	out = append(out, epoch[:]...)
 	return out, nil
 }
