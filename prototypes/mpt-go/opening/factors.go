@@ -61,6 +61,7 @@ func generateFactorsFrom(source io.Reader) (Factors, error) {
 
 func readNonZeroFactor(source io.Reader, differentFrom *[factorSize]byte) ([factorSize]byte, error) {
 	var factor [factorSize]byte
+	sawNonZeroCollision := false
 	for attempt := 0; attempt < maxFactorAttempts; attempt++ {
 		if _, err := io.ReadFull(source, factor[:]); err != nil {
 			clear(factor[:])
@@ -70,12 +71,13 @@ func readNonZeroFactor(source io.Reader, differentFrom *[factorSize]byte) ([fact
 			continue
 		}
 		if differentFrom != nil && factor == *differentFrom {
+			sawNonZeroCollision = true
 			continue
 		}
 		return factor, nil
 	}
 	clear(factor[:])
-	if differentFrom != nil {
+	if sawNonZeroCollision {
 		return [factorSize]byte{}, ErrFactorReuse
 	}
 	return [factorSize]byte{}, ErrZeroFactor
