@@ -43,7 +43,7 @@ func OpenFileOpeningStore(path string) (*FileOpeningStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening: inspect storage root: %w", err)
 	}
-	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 || before.Mode().Perm()&0077 != 0 {
+	if !before.IsDir() || before.Mode()&os.ModeSymlink != 0 || (before.Mode().Perm()&0700) != 0700 || before.Mode().Perm()&0077 != 0 {
 		return nil, ErrOpeningStoreRoot
 	}
 	root, err := os.OpenRoot(path)
@@ -55,7 +55,7 @@ func OpenFileOpeningStore(path string) (*FileOpeningStore, error) {
 		_ = root.Close()
 		return nil, fmt.Errorf("opening: stat opened storage root: %w", err)
 	}
-	if !os.SameFile(before, after) || !after.IsDir() || after.Mode().Perm()&0077 != 0 {
+	if !os.SameFile(before, after) || !after.IsDir() || (after.Mode().Perm()&0700) != 0700 || after.Mode().Perm()&0077 != 0 {
 		_ = root.Close()
 		return nil, ErrOpeningStoreRoot
 	}
