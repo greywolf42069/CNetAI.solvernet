@@ -83,7 +83,7 @@ The design follows the broader cross-domain replay and confused-namespace failur
 
 ## Testing and provenance
 
-The native Huff test suite covers the pinned vector, zero-version hashing behavior, non-canonical uint32 rejection, unknown selector, short calldata, and trailing calldata. The ethers reference recomputes the same vector and mutates each of the three inputs independently.
+The native Huff test suite covers the pinned vector, non-canonical uint32 rejection, unknown selector, short calldata, and trailing calldata. Zero namespace versions are not rejected by this pure derivation primitive; they are hashed like any other canonical uint32, and protocol-level registration rules remain external. The ethers reference recomputes the same vector and mutates each of the three inputs independently.
 
 Hosted CI evidence will be recorded after the first successful run against the committed source. Until then, these tests are designed, not reported as passed.
 
