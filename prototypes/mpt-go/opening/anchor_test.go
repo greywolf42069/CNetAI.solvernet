@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"sync"
 	"testing"
 )
 
 type memoryGenerationAnchor struct {
+	mu      sync.Mutex
 	records map[string]AnchorRecord
 }
 
@@ -16,6 +18,8 @@ func newMemoryGenerationAnchor() *memoryGenerationAnchor {
 }
 
 func (a *memoryGenerationAnchor) Load(_ context.Context, id string) (AnchorRecord, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	record, ok := a.records[id]
 	if !ok {
 		return AnchorRecord{}, ErrAnchorNotFound
@@ -24,6 +28,8 @@ func (a *memoryGenerationAnchor) Load(_ context.Context, id string) (AnchorRecor
 }
 
 func (a *memoryGenerationAnchor) CompareAndSwap(_ context.Context, id string, expected *AnchorRecord, next AnchorRecord) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	current, exists := a.records[id]
 	if expected == nil {
 		if exists {
@@ -178,5 +184,51 @@ func TestGenerationAnchorRejectsEncodedIdentityAndGenerationMismatch(t *testing.
 	}
 	if _, err := anchor.Load(ctx, record.Context.RecordID); !errors.Is(err, ErrAnchorNotFound) {
 		t.Fatalf("invalid attempt changed anchor: %v", err)
+	}
+}
+
+func TestGenerationAnchorConcurrentCASHasSingleWinner(t *testing.T) {
+	ctx := context.Background()
+	anchor := newMemoryGenerationAnchor()
+	record, _, _ := testStoredOpening(t)
+	encoded, err := record.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state1, err := AdvanceGenerationAnchor(ctx, anchor, nil, record.Context.RecordID, 1, encoded, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const writers = 32
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	wins := 0
+	conflicts := 0
+	unexpected := make([]error, 0)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := AdvanceGenerationAnchor(ctx, anchor, &state1, record.Context.RecordID, 2, encoded, false)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				wins++
+			case errors.Is(err, ErrAnchorConflict):
+				conflicts++
+			default:
+				unexpected = append(unexpected, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if wins != 1 || conflicts != writers-1 || len(unexpected) != 0 {
+		t.Fatalf("CAS results: wins=%d conflicts=%d unexpected=%v", wins, conflicts, unexpected)
+	}
+	current, err := anchor.Load(ctx, record.Context.RecordID)
+	if err != nil || current.Generation != 2 {
+		t.Fatalf("final anchor=%+v err=%v", current, err)
 	}
 }
