@@ -11,7 +11,7 @@ This is a **public development repository**. It is developed independently from 
 - Product direction and threat model: under active architecture review.
 - Cryptographic primitives: standards and library research committed; suite/backend selections remain open.
 - EVM primitive: native Huff Neo `CapabilityDigest` candidate; 21/21 native tests, alternate verifying-contract test, baseline/relaxed builds, and 20 independent ethers reference assertions pass in hosted CI. Internal source review is recorded; independent security review remains outstanding. It is not an authorization contract.
-- Flagship proof of concept: Private Collateral Verification remains unimplemented. Claim schema, adversarial review, chain-trust profile, and MPT prototype specifications are research artifacts only.
+- Flagship proof of concept: Private Collateral Verification remains unimplemented. The proposed v1 claim/commitment profile now has synthetic cross-language vectors and opening-mutation checks, but no ZK proof, authenticated state provenance, production randomness/opening store, or authorization state machine.
 - MPT research: a Go adapter around pinned Geth v1.17.11 and an independent test-only EthereumJS MPT oracle are implemented. Synthetic inclusion/exclusion and selected node-shape vectors pass hosted CI; no authenticated real-chain proof, header/finality verifier, or privacy-preserving proof is implemented.
 - Security review: no independent project-wide security audit completed.
 
