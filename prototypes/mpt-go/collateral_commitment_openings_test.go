@@ -118,7 +118,7 @@ func TestCollateralCommitmentOpeningsRejectMutations(t *testing.T) {
 		t.Fatal("truncated claim payload accepted")
 	}
 
-	changedThreshold := profilePack(t, []string{"uint256", "uint8"}, profileBigInt(t, v.Inputs.MinimumBalance+ "1"), v.Inputs.OutputMode)
+	changedThreshold := profilePack(t, []string{"uint256", "uint8"}, new(big.Int).Add(profileBigInt(t, v.Inputs.MinimumBalance), big.NewInt(1)), v.Inputs.OutputMode)
 	if verifyPolicyOpeningGeth(t, v, changedThreshold, policyFactor, policySchemaHash) {
 		t.Fatal("changed policy threshold accepted")
 	}
