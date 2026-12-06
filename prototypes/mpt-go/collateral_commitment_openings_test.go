@@ -36,7 +36,7 @@ func openingArgs(t *testing.T, names []string) abi.Arguments {
 
 func verifyDataOpeningGeth(t *testing.T, v collateralProfileVector, payload []byte, factor, schemaHash common.Hash) bool {
 	t.Helper()
-	if len(payload) != 224 {
+	if len(payload) != 224 || factor == (common.Hash{}) {
 		return false
 	}
 	args := openingArgs(t, []string{"uint256", "bytes32", "uint64", "bytes32", "address", "address", "uint256"})
@@ -59,7 +59,7 @@ func verifyDataOpeningGeth(t *testing.T, v collateralProfileVector, payload []by
 
 func verifyPolicyOpeningGeth(t *testing.T, v collateralProfileVector, payload []byte, factor, schemaHash common.Hash) bool {
 	t.Helper()
-	if len(payload) != 64 {
+	if len(payload) != 64 || factor == (common.Hash{}) {
 		return false
 	}
 	args := openingArgs(t, []string{"uint256", "uint8"})
@@ -113,13 +113,18 @@ func TestCollateralCommitmentOpeningsRejectMutations(t *testing.T) {
 		t.Fatal("valid policy opening rejected")
 	}
 
-	mutatedClaim := append([]byte(nil), claimPayload...)
-	mutatedClaim[len(mutatedClaim)-1] ^= 1
-	if verifyDataOpeningGeth(t, v, mutatedClaim, dataFactor, claimSchemaHash) {
-		t.Fatal("mutated claim payload accepted")
+	for offset := 0; offset < len(claimPayload); offset += 32 {
+		mutatedClaim := append([]byte(nil), claimPayload...)
+		mutatedClaim[offset] ^= 1
+		if verifyDataOpeningGeth(t, v, mutatedClaim, dataFactor, claimSchemaHash) {
+			t.Fatalf("mutated claim word at offset %d accepted", offset)
+		}
 	}
 	if verifyDataOpeningGeth(t, v, claimPayload, common.HexToHash("0x"+string(bytes.Repeat([]byte("77"), 32))), claimSchemaHash) {
 		t.Fatal("wrong data factor accepted")
+	}
+	if verifyDataOpeningGeth(t, v, claimPayload, common.Hash{}, claimSchemaHash) {
+		t.Fatal("zero data factor accepted")
 	}
 	if verifyDataOpeningGeth(t, v, claimPayload, dataFactor, common.HexToHash("0x"+string(bytes.Repeat([]byte("88"), 32)))) {
 		t.Fatal("wrong claim schema hash accepted")
@@ -138,6 +143,9 @@ func TestCollateralCommitmentOpeningsRejectMutations(t *testing.T) {
 	}
 	if verifyPolicyOpeningGeth(t, v, policyPayload, common.HexToHash("0x"+string(bytes.Repeat([]byte("99"), 32))), policySchemaHash) {
 		t.Fatal("wrong policy factor accepted")
+	}
+	if verifyPolicyOpeningGeth(t, v, policyPayload, common.Hash{}, policySchemaHash) {
+		t.Fatal("zero policy factor accepted")
 	}
 	if verifyPolicyOpeningGeth(t, v, policyPayload, policyFactor, common.HexToHash("0x"+string(bytes.Repeat([]byte("aa"), 32)))) {
 		t.Fatal("wrong policy schema hash accepted")
