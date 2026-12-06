@@ -182,3 +182,58 @@ func BenchmarkInsertionShiftReuse(b *testing.B) {
 		})
 	}
 }
+
+
+func TestCDCManifestEncodingRoundTripAndBounds(t *testing.T) {
+	data := bytes.Repeat([]byte("content-defined manifest round trip "), 512)
+	m, _, err := ContentDefinedChunkify(data, testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	encoded, err := EncodeCDCManifest(m)
+	if err != nil { t.Fatal(err) }
+	decoded, err := DecodeCDCManifest(encoded, uint32(len(m.Chunks)), uint64(len(data)))
+	if err != nil { t.Fatal(err) }
+	if decoded.Algorithm != m.Algorithm || decoded.TotalLength != m.TotalLength || decoded.Config != m.Config { t.Fatal("decoded metadata mismatch") }
+	if len(decoded.Chunks) != len(m.Chunks) || len(decoded.ChunkLengths) != len(m.ChunkLengths) { t.Fatal("decoded manifest count mismatch") }
+	for i := range m.Chunks {
+		if decoded.Chunks[i] != m.Chunks[i] || decoded.ChunkLengths[i] != m.ChunkLengths[i] { t.Fatalf("decoded entry %d mismatch", i) }
+	}
+	if _, err := DecodeCDCManifest(encoded, 1, uint64(len(data))); !errors.Is(err, ErrManifestLength) { t.Fatalf("chunk bound: %v", err) }
+	if _, err := DecodeCDCManifest(encoded, uint32(len(m.Chunks)), 1); !errors.Is(err, ErrReconstructionTooLarge) { t.Fatalf("object bound: %v", err) }
+	if _, err := DecodeCDCManifest(encoded[:len(encoded)-1], uint32(len(m.Chunks)), uint64(len(data))); !errors.Is(err, ErrManifestLength) { t.Fatalf("truncated: %v", err) }
+	if _, err := DecodeCDCManifest(append(append([]byte(nil), encoded...), 0), uint32(len(m.Chunks)), uint64(len(data))); !errors.Is(err, ErrManifestLength) { t.Fatalf("trailing: %v", err) }
+}
+
+func TestCDCManifestEncodingRejectsMalformedInputs(t *testing.T) {
+	m, _, err := ContentDefinedChunkify(bytes.Repeat([]byte("x"), 8192), testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	encoded, err := EncodeCDCManifest(m)
+	if err != nil { t.Fatal(err) }
+	cases := []struct{name string; mutate func([]byte)}{
+		{"magic", func(b []byte) { b[0] ^= 0xff }},
+		{"version", func(b []byte) { b[4] = 2 }},
+		{"reserved", func(b []byte) { b[6] = 1 }},
+		{"algorithm", func(b []byte) { b[5] = 99 }},
+		{"zero-min", func(b []byte) { b[16], b[17], b[18], b[19] = 0, 0, 0, 0 }},
+		{"bad-count", func(b []byte) { b[31]++ }},
+		{"bad-length", func(b []byte) { b[35]++ }},
+	}
+	for _, tc := range cases {
+		b := append([]byte(nil), encoded...)
+		tc.mutate(b)
+		if _, err := DecodeCDCManifest(b, 1<<20, 1<<20); err == nil { t.Fatalf("%s: expected error", tc.name) }
+	}
+	bad := m
+	bad.ChunkLengths = bad.ChunkLengths[:len(bad.ChunkLengths)-1]
+	if _, err := EncodeCDCManifest(bad); !errors.Is(err, ErrManifestLength) { t.Fatalf("encode inconsistent lengths: %v", err) }
+}
+
+func FuzzDecodeCDCManifestNeverPanics(f *testing.F) {
+	seed, err := EncodeCDCManifest(CDCManifest{Algorithm: CDCAlgorithmGearWindowV1, Config: testCDCConfig})
+	if err != nil { f.Fatal(err) }
+	f.Add(seed)
+	f.Add([]byte("SLCD"))
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = DecodeCDCManifest(data, 4096, 1<<20)
+	})
+}
