@@ -83,6 +83,7 @@ The record format must be versioned and deterministic. It is an encrypted storag
 A logical record contains:
 
 - record format version;
+- stable record identifier (opaque, unique within the storage namespace);
 - owner/tenant identity (opaque internal identifier);
 - application domain and operation hash;
 - claim schema hash and policy schema hash;
@@ -94,7 +95,7 @@ A logical record contains:
 - encryption suite identifier, key identifier, and key epoch;
 - optional proof-job references that contain no opening material.
 
-The encrypted record MUST authenticate its context as AEAD associated data (AAD), or an equivalent authenticated envelope binding. At minimum, AAD must bind the record version, owner/tenant, application domain, operation hash, schema identities, both public commitments, and key epoch. This prevents moving a valid ciphertext into another owner's or another commitment's record slot without detection.
+The encrypted record MUST authenticate its context as AEAD associated data (AAD), or an equivalent authenticated envelope binding. At minimum, AAD must bind the record version, stable record identifier, owner/tenant, application domain, operation hash, schema identities, both public commitments, and content-key epoch. The record identifier prevents ciphertext substitution between distinct records even when their other context fields happen to match. This prevents moving a valid ciphertext into another owner's or another commitment's record slot without detection.
 
 The record MUST be rejected if the decrypted payload length, schema, commitment, owner, app, operation, or version does not match the authenticated envelope. Opening verification MUST recompute both commitments from the exact canonical payload bytes and factors before the material is used in proof generation.
 
