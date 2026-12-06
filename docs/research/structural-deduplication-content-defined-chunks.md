@@ -6,9 +6,9 @@
 ## What is implemented
 
 `sdk/go/storagebench/cdc.go` adds a deterministic gear-hash content-defined chunker with a 64-byte rolling window beside the fixed-size baseline:
-- explicit algorithm identifier `GearV1`;
+- explicit algorithm identifier `GearWindowV1` (2);
 - caller-configured minimum, power-of-two average target, and maximum chunk sizes (the final tail may be smaller than the minimum);
-- deterministic boundary selection with rolling state reset at each chunk;
+- deterministic boundary selection using a 64-byte sliding fingerprint that persists across chunk boundaries;
 - SHA-256 content IDs remain the integrity mechanism; the gear hash only selects boundaries;
 - variable-length manifests record both ordered chunk IDs and exact chunk lengths;
 - reconstruction checks algorithm identity, configuration, lengths, content IDs, total length, and caller output limit;
@@ -22,13 +22,13 @@ Fixed chunks have simple boundaries but a front insertion shifts all subsequent 
 
 ## Boundary algorithm
 
-The prototype uses a deterministic 64-bit gear mixing function over each byte and a 64-byte buzhash-style sliding window. The rolling value advances as:
+The prototype uses a deterministic 64-bit gear mixing function over each byte and a 64-byte buzhash-style sliding window. The rolling fingerprint advances for each incoming byte using a 64-byte circular window:
 
-`h = (h << 1) + gear(byte)`
+`h = ROTL(h, 1) XOR gear(incoming) XOR ROTL(gear(outgoing), 64)`
 
-After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop; only the final object tail may be shorter than the configured minimum. The rolling fingerprint is not reset at chunk boundaries: after a prefix insertion, the outgoing bytes leave the window and subsequent fingerprints can resynchronize. The average target must be a power of two to make the mask unambiguous.
+The outgoing term is omitted until the window is full. After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop; only the final object tail may be shorter than the configured minimum. The fingerprint persists across chunk boundaries. After a prefix insertion, the outgoing bytes eventually leave the window, allowing fingerprints and later boundaries to resynchronize. The average target must be a power of two to make the mask unambiguous.
 
-This is a deliberately small, auditable baseline, not a claim of equivalence to a standardized FastCDC implementation. A future boundary-function or window change must receive a new manifest algorithm ID. The current in-memory ID is GearWindowV1 (2).
+This is a deliberately small, auditable baseline, not a claim of equivalence to a standardized FastCDC implementation. A future boundary-function or window change must receive a new manifest algorithm ID. The current in-memory ID is `GearWindowV1` (2).
 
 ## Correctness and security boundaries
 
@@ -49,7 +49,7 @@ Run fixed and content-defined benchmarks against every deterministic synthetic c
 - random-range reconstruction amplification;
 - missing/corrupt chunk detection.
 
-The existing benchmark reports per-class metrics but does not establish production compression ratios. A duplicated-object benchmark is a controlled upper-bound reuse case, not a realistic workload distribution. Add shifted-overlap and near-duplicate fixtures before choosing an algorithm.
+The exact-duplicate benchmark is a controlled upper-bound reuse case, not a realistic workload distribution. `BenchmarkInsertionShiftReuse` adds a one-byte prefix insertion and reports fixed-vs-CDC duplicate bytes, manifest overhead, and chunk-reference counts for every corpus class. These are benchmark outputs, not production conclusions; near-duplicate fixtures and captured chain data remain necessary.
 
 ## Next gates
 
