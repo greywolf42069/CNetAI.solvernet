@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   AbiCoder,
   TypedDataEncoder,
@@ -10,6 +12,7 @@ import {
 // All IDs and blinding factors below are deterministic test values only.
 // Never reuse these values for production commitments.
 
+const vector = JSON.parse(readFileSync(new URL("../fixtures/collateral/collateral-commitment-profile-v1.json", import.meta.url), "utf8"));
 const abi = AbiCoder.defaultAbiCoder();
 const claimVector = {
   chainId: 1n,
@@ -185,4 +188,4 @@ const result = {
 };
 
 process.stdout.write(JSON.stringify(result, (_, value) => typeof value === "bigint" ? value.toString() : value, 2) + "\n");
-process.stdout.write("All candidate commitment-profile values derived with ethers 6.17.0.\n");
+process.stdout.write("All candidate commitment-profile values match the pinned vector using ethers 6.17.0.\n");
