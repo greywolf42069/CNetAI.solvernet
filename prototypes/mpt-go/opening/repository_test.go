@@ -1,6 +1,7 @@
 package opening
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -24,7 +25,7 @@ func (s *memoryImmutableOpeningStore) PutIfAbsent(_ context.Context, digest [32]
 		return ErrAnchorMismatch
 	}
 	if existing, ok := s.objects[digest]; ok {
-		if string(existing) != string(encoded) {
+		if !bytes.Equal(existing, encoded) {
 			return ErrOpeningObjectConflict
 		}
 		return nil
@@ -70,7 +71,7 @@ func TestOpeningRepositoryCommitAndLoadCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded, err = repo.LoadCurrent(ctx, record.Context)
-	if err != nil || loaded.StorageGeneration != 2 {
+	if err != nil || loaded.StorageGeneration != 2 || state2.Generation != 2 {
 		t.Fatalf("load generation 2: generation=%d err=%v", loaded.StorageGeneration, err)
 	}
 }
