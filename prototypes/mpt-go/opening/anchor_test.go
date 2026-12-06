@@ -161,3 +161,22 @@ func TestGenerationAnchorBindsCompleteEncodingAndRecordIdentity(t *testing.T) {
 		t.Fatal("test mutation did not change bytes")
 	}
 }
+
+func TestGenerationAnchorRejectsEncodedIdentityAndGenerationMismatch(t *testing.T) {
+	ctx := context.Background()
+	anchor := newMemoryGenerationAnchor()
+	record, _, _ := testStoredOpening(t)
+	encoded, err := record.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AdvanceGenerationAnchor(ctx, anchor, nil, "different-record", 1, encoded, false); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("cross-record anchor error=%v, want mismatch", err)
+	}
+	if _, err := AdvanceGenerationAnchor(ctx, anchor, nil, record.Context.RecordID, 2, encoded, false); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("generation mismatch error=%v, want mismatch", err)
+	}
+	if _, err := anchor.Load(ctx, record.Context.RecordID); !errors.Is(err, ErrAnchorNotFound) {
+		t.Fatalf("invalid attempt changed anchor: %v", err)
+	}
+}
