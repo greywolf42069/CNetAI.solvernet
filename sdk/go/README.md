@@ -1,10 +1,14 @@
 # SolverNet Go SDK (prototype)
 
-This module is intentionally independent from 'prototypes/mpt-go'. The MPT adapter currently has a comparatively large dependency graph; the chain SDK must not inherit it.
+This module is intentionally independent from `prototypes/mpt-go`. The MPT adapter currently has a comparatively large dependency graph; the chain SDK must not inherit it.
 
 ## Current scope
 
-The first prototype implements a deterministic, domain-separated canonical-record encoding and an in-memory append validator. It binds chain identity, height, parent hash, protocol epoch, execution-profile digest, transaction commitment, state commitment, evidence digest, and an explicit transition commitment.
+The prototype implements:
+- deterministic, domain-separated canonical journal records and an in-memory append validator;
+- an experimental V1 immutable-object envelope with strict framing, bounded decoding, typed IDs, and fuzz seed coverage.
+
+The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
 It currently does **not** implement:
 - consensus or finality;
@@ -13,9 +17,10 @@ It currently does **not** implement:
 - peer networking or synchronization;
 - authenticated state proofs;
 - a canonical SOLVER ledger, token, bridge, or asset custody;
-- production migration verification.
+- production migration verification;
+- encryption, key management, availability proofs, or authenticated pruning.
 
-A non-zero transition digest is only a commitment to a separately defined transition manifest. It is not proof that a migration is correct. Likewise, a record hash is not proof of consensus acceptance or data availability.
+A record/object hash is not proof of consensus acceptance, execution validity, or data availability. A non-zero transition digest is only a commitment to a separately defined transition manifest.
 
 ## Run tests
 
@@ -30,8 +35,10 @@ The module currently uses only the Go standard library. Dependency and resource 
 
 ## Next implementation gates
 
-1. Add a canonical epoch-transition manifest with old/new profile and state commitments, migration artifact digest, and independent validation evidence.
-2. Add durable append-only storage with atomic head updates and crash-recovery tests.
-3. Add deterministic replay fixtures across supported Go versions and architectures.
-4. Add a minimal local-chain CLI only after the history/state boundary is reviewed.
-5. Keep consensus, networking, and SOLVER asset settlement as separately reviewed modules.
+1. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
+2. Add durable append-only object storage with atomic head publication and crash-recovery tests.
+3. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
+4. Benchmark compression per object class against raw and standard-codec baselines.
+5. Add deterministic replay fixtures across supported Go versions and architectures.
+6. Add a minimal local-chain CLI only after the history/state/storage boundary is reviewed.
+7. Keep consensus, networking, cryptography, and SOLVER asset settlement as separately reviewed modules.
