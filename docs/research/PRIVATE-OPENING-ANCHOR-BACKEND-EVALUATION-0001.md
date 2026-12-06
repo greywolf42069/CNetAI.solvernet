@@ -114,3 +114,15 @@ Do not select a production anchor provider yet. Keep GenerationAnchor as the pro
 - TCG TPM 2.0 Library Specification, Part 1, NV counter indexes: https://trustedcomputinggroup.org/wp-content/uploads/TPM-2.0-1.83-Part-1-Architecture.pdf
 - PostgreSQL transaction isolation: https://www.postgresql.org/docs/current/transaction-iso.html
 - PostgreSQL WAL durability and synchronous commit: https://www.postgresql.org/docs/current/runtime-config-wal.html
+
+## In-memory witness protocol model added
+
+The Go opening package now contains a small deterministic checkpoint/witness state machine:
+
+- Log checkpoints use a versioned, domain-separated canonical message and Ed25519 signature. The checkpoint digest binds the signed fields and signature.
+- A witness bootstraps from an out-of-band trusted checkpoint, pins its log identity, and accepts only a later checkpoint that references the exact prior checkpoint digest.
+- The witness requires strictly increasing tree size and timestamp, verifies an injected consistency-proof verifier before state advancement, and returns an Ed25519 attestation over the checkpoint digest.
+- Identical checkpoint replay is idempotent; rollback, same-size fork, wrong predecessor, wrong log, stale timestamp, invalid signature, and failed consistency proof are rejected without advancing state.
+- A quorum verifier rejects duplicate witness identities and verifies signatures against an independently supplied key registry. The quorum helper enforces n > 3f and computes the minimum quorum with intersection greater than f.
+
+This is only a protocol model. Witness state is in memory, the consistency-proof verifier is an injected interface with a permissive fake in unit tests, there is no RFC 9162 proof implementation selected, no witness registry or key lifecycle, and no distributed consensus or durable checkpoint storage. The model must not be represented as anti-rollback protection until those components are independently implemented and reviewed.
