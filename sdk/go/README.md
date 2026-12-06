@@ -6,7 +6,9 @@ This module is intentionally independent from `prototypes/mpt-go`. The MPT adapt
 
 The prototype implements:
 - deterministic, domain-separated canonical journal records and an in-memory append validator;
-- an experimental V1 immutable-object envelope with strict framing, bounded decoding, typed IDs, and fuzz coverage;\n- a deterministic synthetic storage benchmark corpus with per-class DEFLATE baselines;\n- an experimental fixed-chunk content-addressed deduplication and reconstruction baseline.
+- an experimental V1 immutable-object envelope with strict framing, bounded decoding, typed IDs, and fuzz coverage;
+- a deterministic synthetic storage benchmark corpus with per-class DEFLATE baselines;
+- an experimental fixed-chunk content-addressed deduplication and reconstruction baseline.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
