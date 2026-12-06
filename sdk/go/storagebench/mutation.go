@@ -300,17 +300,33 @@ func measureMutation(fixture MutationFixture, strategy string) (mutationStats, e
 	var chunks []Chunk
 	var manifests [][]byte
 	switch strategy {
-	case "fixed-4k":
+	case "raw-pair":
+		stats.uniqueBytes = stats.originalBytes
+		return stats, nil
+	case "whole-flate":
 		for _, object := range [][]byte{fixture.Before, fixture.After} {
-			m, c, err := Chunkify(object, 4096)
+			compressed, err := compressBytes(object)
+			if err != nil { return stats, err }
+			stats.compressedBytes += compressed
+		}
+		stats.uniqueBytes = stats.originalBytes
+		return stats, nil
+	case "fixed-4k", "fixed-16k":
+		chunkSize := uint32(4096)
+		if strategy == "fixed-16k" { chunkSize = 16384 }
+		for _, object := range [][]byte{fixture.Before, fixture.After} {
+			m, c, err := Chunkify(object, chunkSize)
 			if err != nil { return stats, err }
 			encoded, err := EncodeManifest(m)
 			if err != nil { return stats, err }
 			manifests = append(manifests, encoded)
 			chunks = append(chunks, c...)
 		}
-	case "cdc-4k":
-		cfg := CDCConfig{MinChunkSize: 1024, AvgChunkSize: 4096, MaxChunkSize: 16384}
+	case "cdc-2k", "cdc-4k", "cdc-8k":
+		avg := uint32(4096)
+		if strategy == "cdc-2k" { avg = 2048 }
+		if strategy == "cdc-8k" { avg = 8192 }
+		cfg := CDCConfig{MinChunkSize: avg / 4, AvgChunkSize: avg, MaxChunkSize: avg * 4}
 		for _, object := range [][]byte{fixture.Before, fixture.After} {
 			m, c, err := ContentDefinedChunkify(object, cfg)
 			if err != nil { return stats, err }
