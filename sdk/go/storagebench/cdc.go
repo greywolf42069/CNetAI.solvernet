@@ -30,9 +30,9 @@ type CDCManifest struct {
 	Chunks []ChunkID
 }
 
-// ContentDefinedChunkify uses a deterministic gear hash to choose boundaries.
-// A 64-byte rolling window persists across boundaries so shifted suffixes can resynchronize. Chunk bytes are still authenticated
-// independently by the SHA-256 ChunkID; this hash is only a boundary selector.
+// ContentDefinedChunkify uses a deterministic gear hash and 64-byte sliding
+// window to choose boundaries. The fingerprint persists across chunk boundaries
+// so shifted suffixes can resynchronize. SHA-256 ChunkIDs authenticate chunk bytes.
 func ContentDefinedChunkify(data []byte, cfg CDCConfig) (CDCManifest, []Chunk, error) {
 	if err := validateCDCConfig(cfg); err != nil {
 		return CDCManifest{}, nil, err
@@ -131,7 +131,7 @@ func validateCDCConfig(cfg CDCConfig) error {
 }
 
 // gearValue is a platform-independent deterministic 64-bit mixing function.
- // It avoids a 256-entry mutable table while preserving a stable boundary rule.
+// It avoids a 256-entry mutable table while preserving a stable boundary rule.
 func gearValue(b byte) uint64 {
 	x := uint64(b) + cdcDomainSeed
 	x += 0x9e3779b97f4a7c15
