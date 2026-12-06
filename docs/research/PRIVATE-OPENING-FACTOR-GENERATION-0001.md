@@ -30,7 +30,7 @@ The 256-bit width is a representation size, not a claim that the source provides
 2. All-zero draws are retried and accepted only after a nonzero draw.
 3. Reuse of the data factor as the policy factor is retried.
 4. Entropy-source failure aborts without returning partial factors.
-5. Repeated all-zero draws exhaust the bounded retry and fail closed.
+5. Repeated all-zero draws for either factor exhaust the bounded retry and fail closed.
 6. Repeated policy-factor collisions exhaust the bounded retry and fail closed.
 7. A nil entropy source is rejected.
 8. Concurrent calls through the OS random source return nonzero, non-identical factor pairs.
