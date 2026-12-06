@@ -11,10 +11,11 @@ import (
 const chunkDomain = "SOLVERNET/CHUNK/V1\x00"
 
 var (
-	ErrInvalidChunkSize = errors.New("chunk size must be positive")
+	ErrInvalidChunkSize = errors.New("chunk size must be positive and addressable")
 	ErrChunkMissing = errors.New("manifest references missing chunk")
 	ErrChunkHashMismatch = errors.New("chunk bytes do not match content ID")
-	ErrManifestLength = errors.New("reconstructed length does not match manifest")
+	ErrManifestLength = errors.New("manifest length or chunk layout is invalid")
+	ErrChunkIDCollision = errors.New("distinct chunk bytes share a content ID")
 )
 
 // ChunkID identifies immutable chunk bytes. It is independent of where the
@@ -37,67 +38,80 @@ type Manifest struct {
 // Chunkify uses deterministic fixed-size chunking as a baseline. It is not a
 // content-defined chunker: insertion near the front may shift later boundaries.
 func Chunkify(data []byte, chunkSize uint32) (Manifest, []Chunk, error) {
-	if chunkSize == 0 { return Manifest{}, nil, ErrInvalidChunkSize }
+	if chunkSize == 0 || uint64(chunkSize) > uint64(int(^uint(0)>>1)) {
+		return Manifest{}, nil, ErrInvalidChunkSize
+	}
+	size := int(chunkSize)
+	count := 0
+	if len(data) > 0 { count = (len(data)-1)/size + 1 }
 	m := Manifest{TotalLength: uint64(len(data)), ChunkSize: chunkSize}
-	chunks := make([]Chunk, 0, (len(data)+int(chunkSize)-1)/int(chunkSize))
-	for start := 0; start < len(data); start += int(chunkSize) {
-		end := start + int(chunkSize)
-		if end > len(data) { end = len(data) }
+	chunks := make([]Chunk, 0, count)
+	for start := 0; start < len(data); {
+		end := start + size
+		if end < start || end > len(data) { end = len(data) }
 		part := append([]byte(nil), data[start:end]...)
 		id := chunkID(part)
 		m.Chunks = append(m.Chunks, id)
 		chunks = append(chunks, Chunk{ID: id, Data: part})
+		start = end
 	}
 	return m, chunks, nil
 }
 
-// Reconstruct validates every chunk ID, order, and total length before
-// returning the original byte sequence.
+// Reconstruct validates the complete fixed-chunk layout, each content ID, and
+// total length before returning the original byte sequence.
 func Reconstruct(m Manifest, available map[ChunkID][]byte) ([]byte, error) {
-	if m.ChunkSize == 0 { return nil, ErrInvalidChunkSize }
-	if m.TotalLength > uint64(^uint(0)>>1) { return nil, ErrManifestLength }
-	var out bytes.Buffer
-	out.Grow(int(m.TotalLength))
-	for _, id := range m.Chunks {
+	if m.ChunkSize == 0 || uint64(m.ChunkSize) > uint64(int(^uint(0)>>1)) {
+		return nil, ErrInvalidChunkSize
+	}
+	maxInt := uint64(int(^uint(0) >> 1))
+	if m.TotalLength > maxInt { return nil, ErrManifestLength }
+	expected := uint64(0)
+	if m.TotalLength > 0 { expected = (m.TotalLength-1)/uint64(m.ChunkSize) + 1 }
+	if expected != uint64(len(m.Chunks)) { return nil, ErrManifestLength }
+
+	out := make([]byte, 0, int(m.TotalLength))
+	for i, id := range m.Chunks {
 		data, ok := available[id]
 		if !ok { return nil, fmt.Errorf("%w: %x", ErrChunkMissing, id) }
 		if chunkID(data) != id { return nil, ErrChunkHashMismatch }
-		if len(data) == 0 || uint64(len(data)) > uint64(m.ChunkSize) {
-			return nil, ErrManifestLength
+		want := uint64(m.ChunkSize)
+		if i == len(m.Chunks)-1 {
+			want = m.TotalLength - uint64(i)*uint64(m.ChunkSize)
 		}
-		_, _ = out.Write(data)
+		if uint64(len(data)) != want { return nil, ErrManifestLength }
+		out = append(out, data...)
 	}
-	if uint64(out.Len()) != m.TotalLength { return nil, ErrManifestLength }
-	// Every non-final chunk must have the declared fixed size.
-	for i := 0; i+1 < len(m.Chunks); i++ {
-		if len(available[m.Chunks[i]]) != int(m.ChunkSize) { return nil, ErrManifestLength }
-	}
-	if m.TotalLength == 0 && len(m.Chunks) != 0 { return nil, ErrManifestLength }
-	if m.TotalLength > 0 && len(m.Chunks) == 0 { return nil, ErrManifestLength }
-	return out.Bytes(), nil
+	return out, nil
 }
 
 // DeduplicateChunks returns one stored copy per distinct content ID and the
 // total bytes eliminated relative to storing every chunk occurrence.
-func DeduplicateChunks(chunks []Chunk) (map[ChunkID][]byte, uint64) {
+func DeduplicateChunks(chunks []Chunk) (map[ChunkID][]byte, uint64, error) {
 	unique := make(map[ChunkID][]byte, len(chunks))
 	var saved uint64
 	for _, chunk := range chunks {
+		if chunkID(chunk.Data) != chunk.ID { return nil, 0, ErrChunkHashMismatch }
 		if existing, ok := unique[chunk.ID]; ok {
-			// Treat a same-ID/different-bytes condition as a hard invariant
-			// violation rather than silently accepting a hash collision.
-			if !bytes.Equal(existing, chunk.Data) { panic("chunk ID collision") }
+			if !bytes.Equal(existing, chunk.Data) { return nil, 0, ErrChunkIDCollision }
 			saved += uint64(len(chunk.Data))
 			continue
 		}
 		unique[chunk.ID] = append([]byte(nil), chunk.Data...)
 	}
-	return unique, saved
+	return unique, saved, nil
 }
 
+// EncodeManifest returns a canonical fixed-width encoding for benchmark use.
+// It is not yet the protocol PayloadManifest schema.
 func EncodeManifest(m Manifest) ([]byte, error) {
 	if m.ChunkSize == 0 { return nil, ErrInvalidChunkSize }
-	if uint64(len(m.Chunks)) > uint64(^uint32(0)) { return nil, ErrManifestLength }
+	maxInt := uint64(int(^uint(0) >> 1))
+	count := uint64(len(m.Chunks))
+	if count > (maxInt-16)/32 || count > uint64(^uint32(0)) { return nil, ErrManifestLength }
+	expected := uint64(0)
+	if m.TotalLength > 0 { expected = (m.TotalLength-1)/uint64(m.ChunkSize) + 1 }
+	if expected != count { return nil, ErrManifestLength }
 	out := make([]byte, 16+len(m.Chunks)*32)
 	copy(out[:4], []byte{'S','L','C','M'})
 	binary.BigEndian.PutUint64(out[4:12], m.TotalLength)
