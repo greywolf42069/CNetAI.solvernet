@@ -152,3 +152,17 @@ func BenchmarkFixedChunkDedup(b *testing.B) {
 		})
 	}
 }
+
+
+func FuzzDecodeManifestNeverPanics(f *testing.F) {
+	valid, err := EncodeManifest(Manifest{ChunkSize: 64})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(valid)
+	f.Add([]byte("SLCM"))
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = DecodeManifest(data, 4096, 1<<20)
+	})
+}
