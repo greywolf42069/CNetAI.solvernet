@@ -187,5 +187,6 @@ const result = {
   }
 };
 
+assert.deepEqual(result, vector, "candidate commitment profile differs from pinned vector");
 process.stdout.write(JSON.stringify(result, (_, value) => typeof value === "bigint" ? value.toString() : value, 2) + "\n");
 process.stdout.write("All candidate commitment-profile values match the pinned vector using ethers 6.17.0.\n");
