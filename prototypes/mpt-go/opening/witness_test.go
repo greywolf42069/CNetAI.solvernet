@@ -218,3 +218,31 @@ func TestCheckpointWitnessRejectsWrongLogAndNonAdvancingTimestamp(t *testing.T) 
 		t.Fatalf("witness advanced after rejected checkpoint: %+v", state)
 	}
 }
+
+func TestCheckpointAndWitnessIdentitiesAreBoundToKeys(t *testing.T) {
+	logPublic, logPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	witnessPublic, witnessPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logID := LogIDFromPublicKey(logPublic)
+	witnessID := WitnessIDFromPublicKey(witnessPublic)
+	if logID == witnessID {
+		t.Fatal("log and witness identity domains collided")
+	}
+	root := sha256.Sum256([]byte("trusted root"))
+	checkpoint := checkpointFixture(t, logID, 0, root, [32]byte{}, 1, logPrivate)
+	if _, err := NewCheckpointWitness(sha256.Sum256([]byte("wrong witness ID")), logPublic, witnessPrivate, allowCheckpointConsistency{}, checkpoint); !errors.Is(err, ErrCheckpointInvalid) {
+		t.Fatalf("mismatched witness identity error=%v", err)
+	}
+	if _, err := SignCheckpoint(LogCheckpoint{
+		LogID: sha256.Sum256([]byte("wrong log ID")),
+		RootHash: root,
+		Timestamp: 1,
+	}, logPrivate); !errors.Is(err, ErrCheckpointInvalid) {
+		t.Fatalf("mismatched log identity error=%v", err)
+	}
+}
