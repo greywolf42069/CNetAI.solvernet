@@ -142,6 +142,12 @@ jobs:
           hnc --evm-version cancun test/ExecutionProfileHash.t.huff test 2>&1 | tee toolchain-evidence/execution-profile-tests.log
           hnc --evm-version cancun --relax-jumps test/ExecutionProfileHash.t.huff test 2>&1 | tee toolchain-evidence/execution-profile-relaxed-tests.log
 
+      - name: Audit candidate runtime opcodes and record bytecode hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 toolchain/huff-neo/audit-pure-runtime.py 2>&1 | tee toolchain-evidence/pure-runtime-opcode-audit.log
+
       - name: Cross-check EIP-712 vectors with ethers 6.17.0
         shell: bash
         run: |
