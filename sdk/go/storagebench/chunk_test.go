@@ -13,7 +13,7 @@ func TestChunkifyReconstructRoundTrip(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		available, _, err := DeduplicateChunks(chunks)
 		if err != nil { t.Fatal(err) }
-		got, err := Reconstruct(manifest, available)
+		got, err := Reconstruct(manifest, available, 1<<20)
 		if err != nil { t.Fatalf("chunk size %d: %v", size, err) }
 		if !bytes.Equal(got, input) { t.Fatalf("chunk size %d: reconstruction mismatch", size) }
 		encoded, err := EncodeManifest(manifest)
@@ -26,7 +26,7 @@ func TestChunkifyEmptyAndRejectZeroChunkSize(t *testing.T) {
 	manifest, chunks, err := Chunkify(nil, 8)
 	if err != nil { t.Fatal(err) }
 	if len(chunks) != 0 || manifest.TotalLength != 0 { t.Fatal("unexpected empty object representation") }
-	got, err := Reconstruct(manifest, map[ChunkID][]byte{})
+	got, err := Reconstruct(manifest, map[ChunkID][]byte{}, 1<<20)
 	if err != nil || len(got) != 0 { t.Fatalf("empty reconstruction: %x, %v", got, err) }
 	if _, _, err := Chunkify([]byte("x"), 0); !errors.Is(err, ErrInvalidChunkSize) { t.Fatalf("got %v", err) }
 }
@@ -46,17 +46,18 @@ func TestDeduplicateAcrossManifests(t *testing.T) {
 func TestReconstructRejectsMissingCorruptAndMalformedChunks(t *testing.T) {
 	manifest, chunks, err := Chunkify([]byte("abcdefghijk"), 4)
 	if err != nil { t.Fatal(err) }
-	if _, err := Reconstruct(manifest, map[ChunkID][]byte{}); !errors.Is(err, ErrChunkMissing) { t.Fatalf("missing: %v", err) }
+	if _, err := Reconstruct(manifest, map[ChunkID][]byte{}, 1<<20); !errors.Is(err, ErrChunkMissing) { t.Fatalf("missing: %v", err) }
 	corrupt := map[ChunkID][]byte{chunks[0].ID: []byte("xxxx"), chunks[1].ID: chunks[1].Data, chunks[2].ID: chunks[2].Data}
-	if _, err := Reconstruct(manifest, corrupt); !errors.Is(err, ErrChunkHashMismatch) { t.Fatalf("corrupt: %v", err) }
+	if _, err := Reconstruct(manifest, corrupt, 1<<20); !errors.Is(err, ErrChunkHashMismatch) { t.Fatalf("corrupt: %v", err) }
 	short := map[ChunkID][]byte{chunks[0].ID: chunks[0].Data[:3], chunks[1].ID: chunks[1].Data, chunks[2].ID: chunks[2].Data}
-	if _, err := Reconstruct(manifest, short); !errors.Is(err, ErrChunkHashMismatch) && !errors.Is(err, ErrManifestLength) { t.Fatalf("short: %v", err) }
+	if _, err := Reconstruct(manifest, short, 1<<20); !errors.Is(err, ErrChunkHashMismatch) && !errors.Is(err, ErrManifestLength) { t.Fatalf("short: %v", err) }
 	badCount := manifest
 	badCount.Chunks = badCount.Chunks[:1]
-	if _, err := Reconstruct(badCount, map[ChunkID][]byte{}); !errors.Is(err, ErrManifestLength) { t.Fatalf("bad count: %v", err) }
+	if _, err := Reconstruct(badCount, map[ChunkID][]byte{}, 1<<20); !errors.Is(err, ErrManifestLength) { t.Fatalf("bad count: %v", err) }
 	badChunkSize := manifest
 	badChunkSize.ChunkSize = 0
-	if _, err := Reconstruct(badChunkSize, nil); !errors.Is(err, ErrInvalidChunkSize) { t.Fatalf("bad chunk size: %v", err) }
+	if _, err := Reconstruct(badChunkSize, nil, 1<<20); !errors.Is(err, ErrInvalidChunkSize) { t.Fatalf("bad chunk size: %v", err) }
+	if _, err := Reconstruct(manifest, map[ChunkID][]byte{}, 1); !errors.Is(err, ErrReconstructionTooLarge) { t.Fatalf("byte limit: %v", err) }
 }
 
 func TestDeduplicateRejectsUnverifiedChunk(t *testing.T) {
