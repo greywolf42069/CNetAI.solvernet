@@ -73,6 +73,51 @@ func TestManifestEncodingRejectsInconsistentCount(t *testing.T) {
 	}
 }
 
+func TestDecodeManifestStrictAndBounded(t *testing.T) {
+	m, _, err := Chunkify([]byte("manifest payload spanning multiple chunks"), 7)
+	if err != nil { t.Fatal(err) }
+	encoded, err := EncodeManifest(m)
+	if err != nil { t.Fatal(err) }
+	decoded, err := DecodeManifest(encoded, 16, 1024)
+	if err != nil { t.Fatal(err) }
+	if decoded.TotalLength != m.TotalLength || decoded.ChunkSize != m.ChunkSize || len(decoded.Chunks) != len(m.Chunks) {
+		t.Fatal("decoded manifest differs from original")
+	}
+	for i := range m.Chunks {
+		if decoded.Chunks[i] != m.Chunks[i] { t.Fatalf("chunk ID %d differs", i) }
+	}
+	if _, err := DecodeManifest(encoded[:len(encoded)-1], 16, 1024); !errors.Is(err, ErrManifestLength) {
+		t.Fatalf("truncated: %v", err)
+	}
+	if _, err := DecodeManifest(append(append([]byte(nil), encoded...), 0), 16, 1024); !errors.Is(err, ErrManifestLength) {
+		t.Fatalf("trailing: %v", err)
+	}
+	badMagic := append([]byte(nil), encoded...)
+	badMagic[0] ^= 0xff
+	if _, err := DecodeManifest(badMagic, 16, 1024); !errors.Is(err, ErrManifestLength) {
+		t.Fatalf("magic: %v", err)
+	}
+	if _, err := DecodeManifest(encoded, 1, 1024); !errors.Is(err, ErrManifestLength) {
+		t.Fatalf("chunk limit: %v", err)
+	}
+	if _, err := DecodeManifest(encoded, 16, 1); !errors.Is(err, ErrReconstructionTooLarge) {
+		t.Fatalf("object limit: %v", err)
+	}
+	zeroChunkSize := append([]byte(nil), encoded...)
+	zeroChunkSize[12], zeroChunkSize[13], zeroChunkSize[14], zeroChunkSize[15] = 0, 0, 0, 0
+	if _, err := DecodeManifest(zeroChunkSize, 16, 1024); !errors.Is(err, ErrInvalidChunkSize) {
+		t.Fatalf("zero chunk size: %v", err)
+	}
+}
+
+func TestDecodeManifestEmpty(t *testing.T) {
+	encoded, err := EncodeManifest(Manifest{ChunkSize: 64})
+	if err != nil { t.Fatal(err) }
+	decoded, err := DecodeManifest(encoded, 0, 0)
+	if err != nil { t.Fatal(err) }
+	if decoded.TotalLength != 0 || len(decoded.Chunks) != 0 { t.Fatal("unexpected empty manifest") }
+}
+
 func BenchmarkFixedChunkDedup(b *testing.B) {
 	fixtures := BuildCorpus()
 	data := append(append([]byte(nil), fixtures[0].Data...), fixtures[0].Data...)
