@@ -86,6 +86,13 @@ func VerifyAnchoredOpening(ctx context.Context, anchor GenerationAnchor, encoded
 	if err != nil {
 		return zero, fmt.Errorf("opening: load generation anchor: %w", err)
 	}
+	return verifyAnchoredOpeningState(encoded, expected, state)
+}
+
+// verifyAnchoredOpeningState verifies against one already-read anchor snapshot.
+// This avoids a second anchor read that could spuriously race a concurrent update.
+func verifyAnchoredOpeningState(encoded []byte, expected Context, state AnchorRecord) (StoredOpening, error) {
+	var zero StoredOpening
 	if state.RecordID != expected.RecordID || state.Generation == 0 || state.Deleted ||
 		state.Digest != sha256.Sum256(encoded) {
 		return zero, ErrAnchorMismatch
