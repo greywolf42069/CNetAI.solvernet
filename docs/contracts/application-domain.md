@@ -85,7 +85,7 @@ The design follows the broader cross-domain replay and confused-namespace failur
 
 The native Huff test suite covers the pinned vector, non-canonical uint32 rejection, unknown selector, short calldata, and trailing calldata. Zero namespace versions are not rejected by this pure derivation primitive; they are hashed like any other canonical uint32, and protocol-level registration rules remain external. The ethers reference recomputes the same vector and mutates each of the three inputs independently.
 
-Hosted CI evidence will be recorded after the first successful run against the committed source. Until then, these tests are designed, not reported as passed.
+Hosted Huff CI run [47590930593](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590930593) passed on source revision `47f2c6dce99af748242ebacae13bc3430589efd9`. Baseline and relaxed-jump builds/tests and the ethers reference passed. The shared runtime opcode audit found no storage, log, or external-interaction opcodes in the decoded runtime of CapabilityDigest and the three candidate preimage primitives; runtime sizes and SHA-256 hashes were recorded in the workflow evidence artifact. The native suite contains five tests; the reference checks the canonical vector and three one-field mutations. The internal source review is recorded in `docs/research/APPLICATION-DOMAIN-HUFF-INTERNAL-REVIEW-0001.md`. Independent security review remains outstanding.
 
 ## Decision log
 
