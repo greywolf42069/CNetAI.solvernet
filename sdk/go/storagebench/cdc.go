@@ -1,9 +1,12 @@
 package storagebench
 
-import "fmt"
+import (
+	"fmt"
+	"math/bits"
+)
 
 const (
-	CDCAlgorithmGearV1 uint8 = 1
+	CDCAlgorithmGearWindowV1 uint8 = 2
 	cdcDomainSeed uint64 = 0x534f4c5645524e45
 )
 
@@ -28,19 +31,30 @@ type CDCManifest struct {
 }
 
 // ContentDefinedChunkify uses a deterministic gear hash to choose boundaries.
-// The rolling state resets at each boundary. Chunk bytes are still authenticated
+// A 64-byte rolling window persists across boundaries so shifted suffixes can resynchronize. Chunk bytes are still authenticated
 // independently by the SHA-256 ChunkID; this hash is only a boundary selector.
 func ContentDefinedChunkify(data []byte, cfg CDCConfig) (CDCManifest, []Chunk, error) {
 	if err := validateCDCConfig(cfg); err != nil {
 		return CDCManifest{}, nil, err
 	}
-	m := CDCManifest{Algorithm: CDCAlgorithmGearV1, TotalLength: uint64(len(data)), Config: cfg}
+	m := CDCManifest{Algorithm: CDCAlgorithmGearWindowV1, TotalLength: uint64(len(data)), Config: cfg}
 	chunks := make([]Chunk, 0)
+	var rolling uint64
+	var window [64]byte
+	windowPos := 0
+	windowFilled := 0
 	for start := 0; start < len(data); {
-		var rolling uint64
 		end := start
 		for end < len(data) {
-			rolling = (rolling << 1) + gearValue(data[end])
+			incoming := data[end]
+			rolling = bits.RotateLeft64(rolling, 1) ^ gearValue(incoming)
+			if windowFilled == len(window) {
+				rolling ^= bits.RotateLeft64(gearValue(window[windowPos]), len(window))
+			} else {
+				windowFilled++
+			}
+			window[windowPos] = incoming
+			windowPos = (windowPos + 1) % len(window)
 			end++
 			length := end - start
 			if length >= int(cfg.MaxChunkSize) {
@@ -63,7 +77,7 @@ func ContentDefinedChunkify(data []byte, cfg CDCConfig) (CDCManifest, []Chunk, e
 // ReconstructCDC validates algorithm identity, bounded lengths, chunk IDs, and
 // exact total length before returning a complete object.
 func ReconstructCDC(m CDCManifest, available map[ChunkID][]byte, maxBytes uint64) ([]byte, error) {
-	if m.Algorithm != CDCAlgorithmGearV1 || validateCDCConfig(m.Config) != nil {
+	if m.Algorithm != CDCAlgorithmGearWindowV1 || validateCDCConfig(m.Config) != nil {
 		return nil, ErrInvalidCDCConfig
 	}
 	maxInt := uint64(int(^uint(0) >> 1))
@@ -117,7 +131,7 @@ func validateCDCConfig(cfg CDCConfig) error {
 }
 
 // gearValue is a platform-independent deterministic 64-bit mixing function.
-// It avoids a 256-entry mutable table while preserving a stable boundary rule.
+ // It avoids a 256-entry mutable table while preserving a stable boundary rule.
 func gearValue(b byte) uint64 {
 	x := uint64(b) + cdcDomainSeed
 	x += 0x9e3779b97f4a7c15
