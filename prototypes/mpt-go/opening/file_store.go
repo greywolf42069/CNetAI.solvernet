@@ -27,8 +27,9 @@ var (
 // controlled by the service operator, and mode 0700 (or stricter). The store
 // never writes plaintext openings or DEKs.
 type FileOpeningStore struct {
-	mu   sync.Mutex
-	root *os.Root
+	mu                  sync.Mutex
+	root                *os.Root
+	syncDirectoryHook   func() error
 }
 
 // OpenFileOpeningStore opens an existing private directory. It does not create
@@ -179,6 +180,9 @@ func (s *FileOpeningStore) readObjectLocked(name string, digest [32]byte) ([]byt
 }
 
 func (s *FileOpeningStore) syncDirectoryLocked() error {
+	if s.syncDirectoryHook != nil {
+		return s.syncDirectoryHook()
+	}
 	dir, err := s.root.Open(".")
 	if err != nil {
 		return err
