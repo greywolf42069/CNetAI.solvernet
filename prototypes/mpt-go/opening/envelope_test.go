@@ -22,6 +22,7 @@ func testAEAD(t *testing.T, keyByte byte) cipher.AEAD {
 func testContext() Context {
 	var c Context
 	c.RecordVersion = 1
+	c.RecordID = "opening-record:0001"
 	c.OwnerID = "tenant:alice"
 	c.ApplicationDomain = "solvernet/collateral-v1"
 	c.ContentKeyEpoch = 7
@@ -41,6 +42,7 @@ func TestAssociatedDataBindsEveryContextField(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	mutations := []struct{name string; mutate func(*Context)}{
 		{"version", func(c *Context) { c.RecordVersion++ }},
+		{"record ID", func(c *Context) { c.RecordID = "opening-record:0002" }},
 		{"owner", func(c *Context) { c.OwnerID = "tenant:bob" }},
 		{"domain", func(c *Context) { c.ApplicationDomain += "/other" }},
 		{"operation", func(c *Context) { c.OperationHash[0] ^= 1 }},
@@ -112,8 +114,7 @@ func TestEnvelopeRejectsCrossRecordAndCrossTenantSubstitution(t *testing.T) {
 	aead := testAEAD(t, 0x73)
 	ctxA := testContext()
 	ctxB := ctxA
-	ctxB.OwnerID = "tenant:bob"
-	ctxB.PolicyCommitment[31] ^= 0x01
+	ctxB.RecordID = "opening-record:0002"
 	nonceA := bytes.NewReader(bytes.Repeat([]byte{0x61}, aead.NonceSize()))
 	nonceB := bytes.NewReader(bytes.Repeat([]byte{0x62}, aead.NonceSize()))
 	a, err := sealWithRandom(aead, ctxA, []byte("record A"), nonceA)
@@ -154,9 +155,54 @@ func TestContextEncodingEpochIsBigEndian(t *testing.T) {
 
 func TestContextRejectsMissingAndOversizedIdentifiers(t *testing.T) {
 	c := testContext()
+	c.RecordID = ""
+	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("missing record ID: %v", err) }
+	c = testContext()
 	c.OwnerID = ""
 	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("missing owner: %v", err) }
 	c = testContext()
 	c.ApplicationDomain = string(bytes.Repeat([]byte{'x'}, 65536))
 	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("oversized domain: %v", err) }
+}
+
+
+func TestDEKRotationReencryptsWithoutChangingCommitments(t *testing.T) {
+	ctxOld := testContext()
+	oldDEK := bytes.Repeat([]byte{0xA1}, 32)
+	newDEK := bytes.Repeat([]byte{0xB2}, 32)
+	oldBlock, err := aes.NewCipher(oldDEK)
+	if err != nil { t.Fatal(err) }
+	oldAEAD, err := cipher.NewGCM(oldBlock)
+	if err != nil { t.Fatal(err) }
+	plaintext := []byte("same private opening across content-key rotation")
+	oldSealed, err := sealWithRandom(oldAEAD, ctxOld, plaintext, bytes.NewReader(bytes.Repeat([]byte{0xA3}, oldAEAD.NonceSize())))
+	if err != nil { t.Fatal(err) }
+
+	ctxNew := ctxOld
+	ctxNew.ContentKeyEpoch++
+	newBlock, err := aes.NewCipher(newDEK)
+	if err != nil { t.Fatal(err) }
+	newAEAD, err := cipher.NewGCM(newBlock)
+	if err != nil { t.Fatal(err) }
+	newSealed, err := sealWithRandom(newAEAD, ctxNew, plaintext, bytes.NewReader(bytes.Repeat([]byte{0xB4}, newAEAD.NonceSize())))
+	if err != nil { t.Fatal(err) }
+
+	if ctxOld.DataCommitment != ctxNew.DataCommitment || ctxOld.PolicyCommitment != ctxNew.PolicyCommitment {
+		t.Fatal("DEK rotation changed commitments")
+	}
+	if bytes.Equal(oldSealed.Ciphertext, newSealed.Ciphertext) {
+		t.Fatal("DEK rotation unexpectedly preserved ciphertext")
+	}
+	if _, err := Open(oldAEAD, ctxOld, newSealed); !errors.Is(err, ErrAuthentication) {
+		t.Fatalf("old DEK/context opened rotated ciphertext: %v", err)
+	}
+	if _, err := Open(newAEAD, ctxOld, newSealed); !errors.Is(err, ErrAuthentication) {
+		t.Fatalf("old content-key epoch opened rotated ciphertext: %v", err)
+	}
+	if _, err := Open(oldAEAD, ctxNew, oldSealed); !errors.Is(err, ErrAuthentication) {
+		t.Fatalf("new content-key epoch opened old ciphertext: %v", err)
+	}
+	got, err := Open(newAEAD, ctxNew, newSealed)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(got, plaintext) { t.Fatal("DEK rotation changed opening plaintext") }
 }
