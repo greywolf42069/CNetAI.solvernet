@@ -103,11 +103,16 @@ func TestGenerationAnchorRejectsStaleCASAndGenerationSkip(t *testing.T) {
 		t.Fatalf("generation skip error=%v, want conflict", err)
 	}
 	stale := state1
-	next, err := AdvanceGenerationAnchor(ctx, anchor, &state1, record.Context.RecordID, 2, encoded, false)
+	record.StorageGeneration = 2
+	encodedV2, err := record.MarshalBinary()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AdvanceGenerationAnchor(ctx, anchor, &stale, record.Context.RecordID, 2, encoded, false); !errors.Is(err, ErrAnchorConflict) {
+	next, err := AdvanceGenerationAnchor(ctx, anchor, &state1, record.Context.RecordID, 2, encodedV2, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AdvanceGenerationAnchor(ctx, anchor, &stale, record.Context.RecordID, 2, encodedV2, false); !errors.Is(err, ErrAnchorConflict) {
 		t.Fatalf("stale writer error=%v, want conflict", err)
 	}
 	if next.Generation != 2 {
@@ -199,6 +204,11 @@ func TestGenerationAnchorConcurrentCASHasSingleWinner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	record.StorageGeneration = 2
+	encodedV2, err := record.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	const writers = 32
 	var wg sync.WaitGroup
@@ -210,7 +220,7 @@ func TestGenerationAnchorConcurrentCASHasSingleWinner(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := AdvanceGenerationAnchor(ctx, anchor, &state1, record.Context.RecordID, 2, encoded, false)
+			_, err := AdvanceGenerationAnchor(ctx, anchor, &state1, record.Context.RecordID, 2, encodedV2, false)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
