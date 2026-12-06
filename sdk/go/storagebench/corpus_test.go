@@ -3,7 +3,6 @@ package storagebench
 import (
 	"bytes"
 	"compress/flate"
-	"io"
 	"testing"
 )
 
@@ -82,4 +81,3 @@ func levelName(level int) string {
 	}
 }
 
-var _ io.Writer = (*bytes.Buffer)(nil)
