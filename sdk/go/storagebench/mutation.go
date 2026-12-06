@@ -3,6 +3,7 @@ package storagebench
 import (
 	"bytes"
 	"compress/flate"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 )
@@ -36,6 +37,9 @@ type MutationFixture struct {
 	AfterSegments  []SchemaSegment
 }
 
+// MutationCorpusVersion changes whenever fixture generation semantics change.
+const MutationCorpusVersion = "solvernet-storage-mutation-corpus-v1"
+
 // BuildMutationCorpus exercises four less-friendly update shapes. The corpus
 // is synthetic and intentionally makes no claim about production chain shares.
 func BuildMutationCorpus() []MutationFixture {
@@ -45,6 +49,37 @@ func BuildMutationCorpus() []MutationFixture {
 		buildRepeatedStateSubtrees(),
 		buildObjectSizeDistribution(),
 	}
+}
+
+// MutationCorpusDigest binds the version, fixture names, before/after bytes,
+// and schema segment boundaries so benchmark results have reproducible inputs.
+func MutationCorpusDigest(fixtures []MutationFixture) [32]byte {
+	h := sha256.New()
+	_, _ = h.Write([]byte(MutationCorpusVersion))
+	var word [8]byte
+	for _, fixture := range fixtures {
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(fixture.Name))
+		for _, object := range [][]byte{fixture.Before, fixture.After} {
+			binary.BigEndian.PutUint64(word[:], uint64(len(object)))
+			_, _ = h.Write(word[:])
+			_, _ = h.Write(object)
+		}
+		for _, segments := range [][]SchemaSegment{fixture.BeforeSegments, fixture.AfterSegments} {
+			binary.BigEndian.PutUint64(word[:], uint64(len(segments)))
+			_, _ = h.Write(word[:])
+			for _, segment := range segments {
+				var kind [2]byte
+				binary.BigEndian.PutUint16(kind[:], segment.Kind)
+				_, _ = h.Write(kind[:])
+				binary.BigEndian.PutUint64(word[:], uint64(len(segment.Data)))
+				_, _ = h.Write(word[:])
+			}
+		}
+	}
+	var digest [32]byte
+	copy(digest[:], h.Sum(nil))
+	return digest
 }
 
 func buildShiftedRegions() MutationFixture {
