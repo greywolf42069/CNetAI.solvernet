@@ -152,6 +152,8 @@ func TestSchemaManifestEncodingRejectsInconsistentLayouts(t *testing.T) {
 }
 
 func BenchmarkMutationWorkloads(b *testing.B) {
+	corpus := BuildMutationCorpus()
+	b.Logf("mutation_corpus_version=%s mutation_corpus_digest=%x", MutationCorpusVersion, MutationCorpusDigest(corpus))
 	strategies := []string{"raw-pair", "whole-flate", "fixed-4k", "fixed-16k", "cdc-2k", "cdc-4k", "cdc-8k", "schema-4k"}
 	for _, fixture := range BuildMutationCorpus() {
 		fixture := fixture
