@@ -214,6 +214,30 @@ func FuzzRFC9162ConsistencyVerifierNoPanic(f *testing.F) {
 	})
 }
 
+func referenceMerkleTreeHash(entries [][]byte) []byte {
+	if len(entries) == 0 {
+		empty := sha256.Sum256(nil)
+		return empty[:]
+	}
+	if len(entries) == 1 {
+		preimage := append([]byte{0}, entries[0]...)
+		leaf := sha256.Sum256(preimage)
+		return leaf[:]
+	}
+	k := 1
+	for k<<1 < len(entries) {
+		k <<= 1
+	}
+	left := referenceMerkleTreeHash(entries[:k])
+	right := referenceMerkleTreeHash(entries[k:])
+	preimage := make([]byte, 1, 1+len(left)+len(right))
+	preimage[0] = 1
+	preimage = append(preimage, left...)
+	preimage = append(preimage, right...)
+	node := sha256.Sum256(preimage)
+	return node[:]
+}
+
 func referenceVerifyRFC9162Consistency(first, second uint64, proof [][]byte, firstRoot, secondRoot [32]byte) bool {
 	emptyRoot := sha256.Sum256(nil)
 	if first == 0 {
@@ -284,10 +308,18 @@ func referenceNodeHash(left, right []byte) []byte {
 
 func TestRFC9162VerifierMatchesIndependentReferenceAlgorithm(t *testing.T) {
 	tree := testonly.New(rfc6962.New(crypto.SHA256))
-	for i := 0; i < 31; i++ {
-		tree.AppendData([]byte{byte(i), byte(i * 3), byte(i * 11)})
+	entries := make([][]byte, 31)
+	for i := range entries {
+		entries[i] = []byte{byte(i), byte(i * 3), byte(i * 11)}
+		tree.AppendData(entries[i])
 	}
 	verifier := RFC9162ConsistencyVerifier{}
+	for size := uint64(0); size <= tree.Size(); size++ {
+		wantRoot := referenceMerkleTreeHash(entries[:size])
+		if !bytes.Equal(tree.HashAt(size), wantRoot) {
+			t.Fatalf("reference Merkle root mismatch at size %d", size)
+		}
+	}
 	for oldSize := uint64(1); oldSize <= tree.Size(); oldSize++ {
 		for newSize := oldSize; newSize <= tree.Size(); newSize++ {
 			proof, err := tree.ConsistencyProof(oldSize, newSize)
