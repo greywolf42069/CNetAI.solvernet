@@ -184,8 +184,13 @@ func TestGenerationAnchorRejectsEncodedIdentityAndGenerationMismatch(t *testing.
 	if _, err := AdvanceGenerationAnchor(ctx, anchor, nil, "different-record", 1, encoded, false); !errors.Is(err, ErrAnchorMismatch) {
 		t.Fatalf("cross-record anchor error=%v, want mismatch", err)
 	}
-	if _, err := AdvanceGenerationAnchor(ctx, anchor, nil, record.Context.RecordID, 2, encoded, false); !errors.Is(err, ErrAnchorMismatch) {
-		t.Fatalf("generation mismatch error=%v, want mismatch", err)
+	record.StorageGeneration = 2
+	encodedGeneration2, err := record.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AdvanceGenerationAnchor(ctx, anchor, nil, record.Context.RecordID, 1, encodedGeneration2, false); !errors.Is(err, ErrAnchorMismatch) {
+		t.Fatalf("encoded generation mismatch error=%v, want mismatch", err)
 	}
 	if _, err := anchor.Load(ctx, record.Context.RecordID); !errors.Is(err, ErrAnchorNotFound) {
 		t.Fatalf("invalid attempt changed anchor: %v", err)
