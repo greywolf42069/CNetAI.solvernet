@@ -1,0 +1,61 @@
+{
+  "profile": "PrivateCollateralCommitmentProfileV1",
+  "provenance": "synthetic deterministic test vector; not production randomness or real-chain evidence",
+  "typeStrings": {
+    "claim": "CollateralBalanceClaimV1(uint256 chainId,bytes32 chainTrustProfileHash,uint64 blockNumber,bytes32 blockHash,address asset,address account,uint256 balance)",
+    "applicationDomain": "ApplicationDomain(bytes32 applicationId,uint32 namespaceVersion,bytes32 chainTrustProfileHash)",
+    "executionProfile": "CollateralThresholdExecutionV1(uint8 predicate,uint8 outputMode)",
+    "output": "CollateralPredicateResultV1(bool satisfied)",
+    "operation": "Operation(bytes32 applicationDomain,bytes32 operationId,bytes32 inputSchemaHash,bytes32 outputSchemaHash,bytes32 executionProfileHash)",
+    "dataCommitment": "DataCommitment(bytes32 schemaHash,bytes32 payloadHash,bytes32 blindingFactor)",
+    "policy": "CollateralThresholdPolicyV1(uint256 minimumBalance,uint8 outputMode)",
+    "policyCommitment": "PolicyCommitment(bytes32 policySchemaHash,bytes32 policyPayloadHash,bytes32 blindingFactor)",
+    "capability": "Capability(address issuer,address subject,bytes32 applicationDomain,bytes32 operationHash,bytes32 dataCommitment,bytes32 policyCommitment,uint48 validAfter,uint48 expiry,uint256 nonce)"
+  },
+  "typeHashes": {
+    "claimSchemaHash": "0xaf3be9e0cd64f959a348352109ba24fb2abafd057c8283c01b9879a664e42bf6",
+    "applicationDomainTypeHash": "0x0d655936d5065656f20b1c192ddca5903652e405430aac4d8c641fce335f0e4b",
+    "executionProfileTypeHash": "0xc51aa9f838ed899fa554c52e418ad7a95b47a6dde158123119378afbbcc49867",
+    "outputSchemaHash": "0x6d2217391183816b48eb06239196bf203df77ff2e4a782cdbf6c4d803fa22f3c",
+    "operationTypeHash": "0xbc6606c5c73e5114d4a28006b22f72c7f7b767ca59e7172a1aacea5c2cfa27af",
+    "dataCommitmentTypeHash": "0x71f7dc4fbd9a9d2da4cbf207a917164594415053ca594f0ceae53e25c7e68767",
+    "policySchemaHash": "0xae2b4a6c27f2d865e6ee7d85cd5238825c9bb570545d0a196bff25ef48d4e529",
+    "policyCommitmentTypeHash": "0x7e0be38c4d6580af7b27428e5f7d8e7cee03dae15cc216cc2900bd1c8ee60059",
+    "capabilityTypeHash": "0xfc680be5131b6ab0d3bbad3504785a017a442d8707eb2173ae7b010e6f8a24d1"
+  },
+  "inputs": {
+    "applicationId": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "namespaceVersion": 1,
+    "chainTrustProfileHash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "operationId": "0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "predicate": 1,
+    "outputMode": 1,
+    "minimumBalance": "100000000",
+    "dataBlindingFactor": "0x5555555555555555555555555555555555555555555555555555555555555555",
+    "policyBlindingFactor": "0x6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "claim": {
+    "chainId": "1",
+    "chainTrustProfileHash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "blockNumber": "20000000",
+    "blockHash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+    "asset": "0x3333333333333333333333333333333333333333",
+    "account": "0x4444444444444444444444444444444444444444",
+    "balance": "123456789",
+    "canonicalPayloadBytes": "0x000000000000000000000000000000000000000000000000000000000000000111111111111111111111111111111111111111111111111111111111111111110000000000000000000000000000000000000000000000000000000001312d0022222222222222222222222222222222222222222222222222222222222222220000000000000000000000003333333333333333333333333333333333333333000000000000000000000000444444444444444444444444444444444444444400000000000000000000000000000000000000000000000000000000075bcd15",
+    "canonicalPayloadLength": 224,
+    "payloadHash": "0x90bfff144041626d2b6831cea229f881b765f6bd1086aebed4d91b13a49658b3"
+  },
+  "derived": {
+    "applicationDomain": "0xbf77fa8f14ab708026c3d232a3ba26b49cc9f75d0f9376324afc9829ff73b368",
+    "executionProfileHash": "0x195497d72ab530f2771296414b0530fcc32f4cfe9f96312a4a7a4198da2f6dee",
+    "operationHash": "0x685341e3b79564b7d311ac42b17ed68aa693bcef62454d70b3b7d1a9080939c6",
+    "dataCommitment": "0x1797c9d4907c6425108d04889dbc797d5e23fb6056bd1c1751cdd88488ef7d99",
+    "policyPayloadBytes": "0x0000000000000000000000000000000000000000000000000000000005f5e1000000000000000000000000000000000000000000000000000000000000000001",
+    "policyPayloadLength": 64,
+    "policyPayloadHash": "0x7db46e15284ad5b04f79ac14c69e539264f4c7d962dae2ae0cc1a3a5de95b4cb",
+    "policyCommitment": "0x7375df46a55bd10a0b722d19a704d65dcb23128ba57fc5d96d0a491bc065ba75",
+    "capabilityStructHash": "0xd4aa9142403d18ae58fab8808fa6aacc4dbab43a55d32309d4aa738fc6c15ce7",
+    "capabilityDigest": "0x5955b5880fd3877dbf10f5a461ea714601a3098f029536cb708cbef539e1f7e7"
+  }
+}
