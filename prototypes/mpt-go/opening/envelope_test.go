@@ -110,7 +110,7 @@ func TestEnvelopeRejectsCiphertextNonceAndTagMutation(t *testing.T) {
 	}
 }
 
-func TestEnvelopeRejectsCrossRecordAndCrossTenantSubstitution(t *testing.T) {
+func TestEnvelopeRejectsSameContextCrossRecordSubstitution(t *testing.T) {
 	aead := testAEAD(t, 0x73)
 	ctxA := testContext()
 	ctxB := ctxA
