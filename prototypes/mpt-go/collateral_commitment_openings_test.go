@@ -3,6 +3,7 @@ package mpt
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"math/big"
 	"testing"
 
@@ -10,6 +11,16 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )
+
+
+func profileDerivedString(t *testing.T, v collateralProfileVector, key string) string {
+	t.Helper()
+	var value string
+	if err := json.Unmarshal(v.Derived[key], &value); err != nil {
+		t.Fatalf("derived.%s is not a string: %v", key, err)
+	}
+	return value
+}
 
 func openingArgs(t *testing.T, names []string) abi.Arguments {
 	t.Helper()
@@ -44,7 +55,7 @@ func verifyDataOpeningGeth(t *testing.T, v collateralProfileVector, payload []by
 		[]string{"bytes32", "bytes32", "bytes32"},
 		schemaHash, payloadHash, factor,
 	)
-	return commitment == profileHash(t, v.Derived["dataCommitment"])
+	return commitment == profileDerivedHash(t, v, "dataCommitment")
 }
 
 func verifyPolicyOpeningGeth(t *testing.T, v collateralProfileVector, payload []byte, factor, schemaHash common.Hash) bool {
@@ -75,7 +86,7 @@ func verifyPolicyOpeningGeth(t *testing.T, v collateralProfileVector, payload []
 		[]string{"bytes32", "bytes32", "bytes32"},
 		schemaHash, payloadHash, factor,
 	)
-	return commitment == profileHash(t, v.Derived["policyCommitment"])
+	return commitment == profileDerivedHash(t, v, "policyCommitment")
 }
 
 func TestCollateralCommitmentOpeningsRejectMutations(t *testing.T) {
@@ -84,7 +95,7 @@ func TestCollateralCommitmentOpeningsRejectMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policyPayload, err := hex.DecodeString(v.Derived["policyPayloadBytes"][2:])
+	policyPayload, err := hex.DecodeString(profileDerivedString(t, v, "policyPayloadBytes")[2:])
 	if err != nil {
 		t.Fatal(err)
 	}
