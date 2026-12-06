@@ -69,7 +69,7 @@ The test suite now also exercises a DEK rotation: the same opening plaintext is 
 
 The package now defines a narrow `DEKWrapper` interface and `RewrapDEK` operation in `opening/wrap.go`. The wrapper returns an opaque blob plus a key identifier and wrapping-key epoch. The interface contract requires the provider adapter to authenticate the supplied record context and its own key ID/epoch; no KMS/HSM provider or wire format is implemented.
 
-A test-only in-memory wrapper uses synthetic AES-GCM keys to exercise the contract. Tests verify that KEK rewrapping changes only wrapped-DEK metadata/blob while preserving the exact opening ciphertext, content-key epoch, and both commitments. They also reject wrong-context use, key-ID substitution, epoch substitution, and destination-wrapper failure. The test wrapper is not production key management and its fixed synthetic keys/nonces are not suitable outside tests.
+A test-only in-memory wrapper uses synthetic AES-GCM keys to exercise the contract. Tests verify that KEK rewrapping changes only wrapped-DEK metadata/blob while preserving the exact opening ciphertext, content-key epoch, and both commitments. They also reject wrong-context use, key-ID substitution, epoch substitution, malformed input metadata, empty unwrapped DEKs, and destination-wrapper failure. The test wrapper is not production key management and its fixed synthetic keys/nonces are not suitable outside tests.
 
 The distinction is now explicit:
 
