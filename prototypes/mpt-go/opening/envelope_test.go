@@ -161,6 +161,12 @@ func TestContextRejectsMissingAndOversizedIdentifiers(t *testing.T) {
 	c.OwnerID = ""
 	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("missing owner: %v", err) }
 	c = testContext()
+	c.ContentKeyEpoch = 0
+	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("zero content-key epoch: %v", err) }
+	c = testContext()
+	c.RecordID = string(bytes.Repeat([]byte{'x'}, 65536))
+	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("oversized record ID: %v", err) }
+	c = testContext()
 	c.ApplicationDomain = string(bytes.Repeat([]byte{'x'}, 65536))
 	if _, err := c.AssociatedData(); !errors.Is(err, ErrInvalidContext) { t.Fatalf("oversized domain: %v", err) }
 }
