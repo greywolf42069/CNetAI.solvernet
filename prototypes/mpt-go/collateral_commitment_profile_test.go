@@ -17,14 +17,14 @@ type collateralProfileVector struct {
 	TypeStrings map[string]string `json:"typeStrings"`
 	TypeHashes  map[string]string `json:"typeHashes"`
 	Inputs      struct {
-		ApplicationID       string `json:"applicationId"`
-		NamespaceVersion    uint32 `json:"namespaceVersion"`
-		ChainTrustProfile   string `json:"chainTrustProfileHash"`
-		OperationID         string `json:"operationId"`
-		Predicate           uint8  `json:"predicate"`
-		OutputMode          uint8  `json:"outputMode"`
-		MinimumBalance      string `json:"minimumBalance"`
-		DataBlindingFactor  string `json:"dataBlindingFactor"`
+		ApplicationID        string `json:"applicationId"`
+		NamespaceVersion     uint32 `json:"namespaceVersion"`
+		ChainTrustProfile    string `json:"chainTrustProfileHash"`
+		OperationID          string `json:"operationId"`
+		Predicate            uint8  `json:"predicate"`
+		OutputMode           uint8  `json:"outputMode"`
+		MinimumBalance       string `json:"minimumBalance"`
+		DataBlindingFactor   string `json:"dataBlindingFactor"`
 		PolicyBlindingFactor string `json:"policyBlindingFactor"`
 	} `json:"inputs"`
 	Claim struct {
@@ -121,15 +121,15 @@ func TestCollateralCommitmentProfileV1MatchesIndependentGethReference(t *testing
 
 	// Recompute every type hash from the exact committed type string.
 	typeKeys := map[string]string{
-		"claim": "claimSchemaHash",
+		"claim":             "claimSchemaHash",
 		"applicationDomain": "applicationDomainTypeHash",
-		"executionProfile": "executionProfileTypeHash",
-		"output": "outputSchemaHash",
-		"operation": "operationTypeHash",
-		"dataCommitment": "dataCommitmentTypeHash",
-		"policy": "policySchemaHash",
-		"policyCommitment": "policyCommitmentTypeHash",
-		"capability": "capabilityTypeHash",
+		"executionProfile":  "executionProfileTypeHash",
+		"output":            "outputSchemaHash",
+		"operation":         "operationTypeHash",
+		"dataCommitment":    "dataCommitmentTypeHash",
+		"policy":            "policySchemaHash",
+		"policyCommitment":  "policyCommitmentTypeHash",
+		"capability":        "capabilityTypeHash",
 	}
 	for typeName, expectedKey := range typeKeys {
 		got := profileTypeHash(v.TypeStrings[typeName])
