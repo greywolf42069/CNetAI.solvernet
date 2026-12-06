@@ -147,9 +147,10 @@ func NewCheckpointWitness(ctx context.Context, witnessID [32]byte, logPublicKey 
 		if bootstrap == nil || !VerifyLogCheckpoint(*bootstrap, logPublicKey) {
 			return nil, ErrCheckpointInvalid
 		}
-		if err := stateStore.CreateIfAbsent(ctx, witnessID, logID, *bootstrap); err != nil {
-			if !errors.Is(err, ErrWitnessStateConflict) {
-				return nil, fmt.Errorf("opening: initialize witness state: %w", err)
+		createErr := stateStore.CreateIfAbsent(ctx, witnessID, logID, *bootstrap)
+		if createErr != nil {
+			if !errors.Is(createErr, ErrWitnessStateConflict) {
+				return nil, fmt.Errorf("opening: initialize witness state: %w", createErr)
 			}
 			current, err = stateStore.Load(ctx, witnessID, logID)
 		} else {
