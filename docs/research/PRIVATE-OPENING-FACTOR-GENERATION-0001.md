@@ -63,3 +63,18 @@ The tests instantiate AES-GCM with fixed synthetic test keys solely as an authen
 Adversarial tests cover round-trip, every AAD field mutation, cross-owner and cross-commitment substitution, cross-record swaps, nonce/ciphertext/tag mutation, truncated envelope fields, nonce-source failure, variable-length field ambiguity, and content-key epoch encoding. The nonce-source injection is unexported and exists only for deterministic failure testing.
 
 This increment still does not implement a durable storage adapter, wrapped-DEK format, access-control service, recovery workflow, KEK/DEK rotation, deletion, or telemetry redaction. Those remain separate gates.
+
+
+## Wrapped-DEK rotation boundary experiment
+
+The package now defines a narrow `DEKWrapper` interface and `RewrapDEK` operation in `opening/wrap.go`. The wrapper returns an opaque blob plus a key identifier and wrapping-key epoch. The interface contract requires the provider adapter to authenticate the supplied record context and its own key ID/epoch; no KMS/HSM provider or wire format is implemented.
+
+A test-only in-memory wrapper uses synthetic AES-GCM keys to exercise the contract. Tests verify that KEK rewrapping changes only wrapped-DEK metadata/blob while preserving the exact opening ciphertext, content-key epoch, and both commitments. They also reject wrong-context use, key-ID substitution, epoch substitution, and destination-wrapper failure. The test wrapper is not production key management and its fixed synthetic keys/nonces are not suitable outside tests.
+
+The distinction is now explicit:
+
+- **KEK rewrap:** same DEK, same opening ciphertext, same content-key epoch, same commitments; only wrapped-key blob and wrapping-key metadata change.
+- **DEK rotation:** same opening plaintext and commitments, but a new DEK and new ciphertext; content-key epoch advances.
+- **Blinding-factor rotation:** new factors and new commitments; this is a protocol/capability migration.
+
+The DEK rotation flow and durable recovery/storage are not implemented yet. The current tests prove the KEK-rewrap contract only.
