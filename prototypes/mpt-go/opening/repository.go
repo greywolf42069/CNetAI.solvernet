@@ -1,7 +1,6 @@
 package opening
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -78,7 +77,7 @@ func (r OpeningRepository) LoadCurrent(ctx context.Context, expected Context) (S
 	if err != nil {
 		return zero, fmt.Errorf("opening: load immutable object: %w", err)
 	}
-	return VerifyAnchoredOpening(ctx, r.Anchor, encoded, expected)
+	return verifyAnchoredOpeningState(encoded, expected, state)
 }
 
 // Delete commits a terminal tombstone. It deliberately does not erase objects:
@@ -100,5 +99,3 @@ func VerifyObjectDigest(digest [32]byte, encoded []byte) error {
 	}
 	return nil
 }
-
-var _ = bytes.Equal
