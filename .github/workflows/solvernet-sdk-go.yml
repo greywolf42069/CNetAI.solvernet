@@ -31,6 +31,15 @@ jobs:
       - name: Vet
         working-directory: sdk/go
         run: go vet ./...
+      - name: Mutation workload benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -bench '^BenchmarkMutationWorkloads        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -benchtime=1x -benchmem ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
