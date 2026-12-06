@@ -160,3 +160,83 @@ func hexDigest(digest [32]byte) string {
 	}
 	return string(out)
 }
+
+func TestFileOpeningStoreDirectorySyncFailureIsIndeterminateAndRetryable(t *testing.T) {
+	store, err := OpenFileOpeningStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := []byte("encrypted failure-injection fixture")
+	digest := sha256.Sum256(payload)
+	store.syncDirectoryHook = func() error { return errors.New("injected directory sync failure") }
+	if err := store.PutIfAbsent(context.Background(), digest, payload); !errors.Is(err, ErrOpeningStoreCommitIndeterminate) {
+		t.Fatalf("put error=%v, want indeterminate commit", err)
+	}
+	got, err := store.Get(context.Background(), digest)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("published object unavailable after injected sync failure: got=%q err=%v", got, err)
+	}
+	store.syncDirectoryHook = nil
+	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
+		t.Fatalf("retry after indeterminate publication: %v", err)
+	}
+}
+
+func TestFileOpeningStorePublishesPrivateRegularObjectWithoutTempFiles(t *testing.T) {
+	root := t.TempDir()
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := []byte("ciphertext only")
+	digest := sha256.Sum256(payload)
+	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != hexDigest(digest) {
+		t.Fatalf("unexpected directory entries: %+v", entries)
+	}
+	info, err := entries[0].Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		t.Fatalf("published object mode=%v, want regular 0600", info.Mode())
+	}
+}
+
+func TestOpeningRepositoryWithFileStoreSurvivesStoreReopen(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	anchor := newMemoryGenerationAnchor()
+	record, _, _ := testStoredOpening(t)
+
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := OpeningRepository{Objects: store, Anchor: anchor}
+	if _, err := repo.Commit(ctx, nil, record); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	repo = OpeningRepository{Objects: reopened, Anchor: anchor}
+	loaded, err := repo.LoadCurrent(ctx, record.Context)
+	if err != nil || loaded.StorageGeneration != 1 {
+		t.Fatalf("reopened repository load: generation=%d err=%v", loaded.StorageGeneration, err)
+	}
+}
