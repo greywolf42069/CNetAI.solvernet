@@ -28,7 +28,7 @@ type DEKWrapper interface {
 // or commitments. The plaintext DEK is cleared on return on a best-effort
 // basis; implementations may retain internal copies.
 func RewrapDEK(context []byte, oldWrapper, newWrapper DEKWrapper, old WrappedDEK) (WrappedDEK, error) {
-	if len(context) == 0 || oldWrapper == nil || newWrapper == nil {
+	if len(context) == 0 || oldWrapper == nil || newWrapper == nil || old.KeyID == "" || old.KeyEpoch == 0 || len(old.Blob) == 0 {
 		return WrappedDEK{}, ErrKeyWrap
 	}
 	dek, err := oldWrapper.Unwrap(context, old)
@@ -37,6 +37,9 @@ func RewrapDEK(context []byte, oldWrapper, newWrapper DEKWrapper, old WrappedDEK
 		return WrappedDEK{}, ErrKeyWrap
 	}
 	defer clear(dek)
+	if len(dek) == 0 {
+		return WrappedDEK{}, ErrKeyWrap
+	}
 	rotated, err := newWrapper.Wrap(context, dek)
 	if err != nil {
 		clear(rotated.Blob)
