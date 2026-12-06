@@ -78,3 +78,10 @@ The distinction is now explicit:
 - **Blinding-factor rotation:** new factors and new commitments; this is a protocol/capability migration.
 
 A separate test proves DEK rotation semantics: new DEK, new ciphertext, incremented content-key epoch, same plaintext and commitments, and rejection under old-key or old-epoch contexts. This remains a test harness rather than an operational rotation workflow. Durable storage and recovery are not implemented.
+
+
+## Versioned stored-record codec experiment
+
+`opening/record.go` adds a bounded, deterministic binary codec for a complete stored-opening object: authenticated context, nonce/ciphertext, and opaque wrapped-DEK metadata. The decoder rejects unknown format versions, malformed magic, truncated fields, oversized declared lengths, missing required fields, and trailing bytes. Round-trip tests require byte-for-byte canonical re-encoding and then authenticate the decoded ciphertext with the context.
+
+This codec is framing only. It does not provide integrity for serialized metadata, freshness, rollback protection, atomic persistence, access control, or recovery. The decoded context is untrusted and must be checked against independently expected record identity; the opening AEAD and provider wrapper must authenticate their respective contexts. The opaque wrapped blob remains provider-defined. No durable storage adapter has been selected.
