@@ -125,6 +125,7 @@ jobs:
           go test -run=^$ -fuzz=FuzzDecodeHexBytesNoPanic -fuzztime=5s
           go test -run=^$ -fuzz=FuzzParseCanonicalUintNoPanic -fuzztime=5s .
           go test -run=^$ -fuzz=FuzzDecodeStoredOpeningNoPanic -fuzztime=5s ./opening
+          go test -run=^$ -fuzz=FuzzRFC9162ConsistencyVerifierNoPanic -fuzztime=5s ./opening
       - name: Build and measure
         run: |
           go build -trimpath -o /tmp/mpt-go-smoke ./cmd/mpt-smoke
