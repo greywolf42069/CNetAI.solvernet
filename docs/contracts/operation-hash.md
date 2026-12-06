@@ -85,7 +85,7 @@ The operation identity addresses confused-deputy and cross-interface substitutio
 
 The native Huff suite covers the pinned synthetic vector, unknown selector, short calldata, and trailing calldata. The ethers 6.17.0 reference independently derives the type hash and operation hash, then mutates each of the five fields independently.
 
-Hosted CI evidence will be recorded after the first successful run against the committed source. Tests are designed, not yet reported as passed.
+Hosted Huff CI run [47590380989](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47590380989) passed on source revision `cd67a83bbc16da3a28c54ab78eefc5fae884da5d`: baseline and relaxed-jump compilation/tests plus the ethers 6.17.0 reference. The native suite contains four tests; the reference checks the type hash, canonical vector, and five one-field mutations. The internal source review is recorded in `docs/research/OPERATION-HASH-HUFF-INTERNAL-REVIEW-0001.md`. Independent security review remains outstanding.
 
 ## Decision log
 
