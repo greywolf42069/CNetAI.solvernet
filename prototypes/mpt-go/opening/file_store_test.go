@@ -12,7 +12,7 @@ import (
 )
 
 func TestFileOpeningStoreDurableContentAddressedRoundTrip(t *testing.T) {
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	store, err := OpenFileOpeningStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestFileOpeningStoreDurableContentAddressedRoundTrip(t *testing.T) {
 }
 
 func TestFileOpeningStoreRejectsBadDigestAndCorruption(t *testing.T) {
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	store, err := OpenFileOpeningStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestFileOpeningStoreRejectsSymlinkAndPermissiveRoot(t *testing.T) {
 }
 
 func TestFileOpeningStoreRejectsSymlinkEscapeAndNonRegularObjects(t *testing.T) {
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.WriteFile(outside, []byte("outside"), 0600); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestFileOpeningStoreRejectsSymlinkEscapeAndNonRegularObjects(t *testing.T) 
 }
 
 func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
-	store, err := OpenFileOpeningStore(t.TempDir())
+	store, err := OpenFileOpeningStore(makePrivateStoreRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func hexDigest(digest [32]byte) string {
 }
 
 func TestFileOpeningStoreDirectorySyncFailureIsIndeterminateAndRetryable(t *testing.T) {
-	store, err := OpenFileOpeningStore(t.TempDir())
+	store, err := OpenFileOpeningStore(makePrivateStoreRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestFileOpeningStoreDirectorySyncFailureIsIndeterminateAndRetryable(t *test
 }
 
 func TestFileOpeningStorePublishesPrivateRegularObjectWithoutTempFiles(t *testing.T) {
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	store, err := OpenFileOpeningStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +213,7 @@ func TestFileOpeningStorePublishesPrivateRegularObjectWithoutTempFiles(t *testin
 
 func TestOpeningRepositoryWithFileStoreSurvivesStoreReopen(t *testing.T) {
 	ctx := context.Background()
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	anchor := newMemoryGenerationAnchor()
 	record, _, _ := testStoredOpening(t)
 
@@ -242,7 +242,7 @@ func TestOpeningRepositoryWithFileStoreSurvivesStoreReopen(t *testing.T) {
 }
 
 func TestFileOpeningStoreCleansCrashLeftTemporaryNamesOnly(t *testing.T) {
-	root := t.TempDir()
+	root := makePrivateStoreRoot(t)
 	store, err := OpenFileOpeningStore(root)
 	if err != nil {
 		t.Fatal(err)
@@ -272,4 +272,16 @@ func TestFileOpeningStoreCleansCrashLeftTemporaryNamesOnly(t *testing.T) {
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("committed object affected by cleanup: got=%q err=%v", got, err)
 	}
+}
+
+func makePrivateStoreRoot(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "private-store")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
 }
