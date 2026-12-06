@@ -1,0 +1,42 @@
+// Native Huff Neo tests for the proposed Operation preimage.
+// All identifiers and hashes are synthetic test constants.
+
+#include "../contracts/huff/OperationHash.huff"
+
+#[calldata(
+    __FUNC_SIG(operationHash),
+    0xbf77fa8f14ab708026c3d232a3ba26b49cc9f75d0f9376324afc9829ff73b368,
+    0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2,
+    0xaf3be9e0cd64f959a348352109ba24fb2abafd057c8283c01b9879a664e42bf6,
+    0x6d2217391183816b48eb06239196bf203df77ff2e4a782cdbf6c4d803fa22f3c,
+    0x195497d72ab530f2771296414b0530fcc32f4cfe9f96312a4a7a4198da2f6dee
+)]
+#[expect_return(0x685341e3b79564b7d311ac42b17ed68aa693bcef62454d70b3b7d1a9080939c6)]
+#define test MATCHES_PRIVATE_COLLATERAL_OPERATION_VECTOR() = { MAIN() }
+
+#[calldata(0xdeadbeef), expect_revert]
+#define test UNKNOWN_SELECTOR_REVERTS() = { MAIN() }
+
+// Four ABI words only: executionProfileHash is missing.
+#[calldata(
+    __FUNC_SIG(operationHash),
+    0xbf77fa8f14ab708026c3d232a3ba26b49cc9f75d0f9376324afc9829ff73b368,
+    0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2,
+    0xaf3be9e0cd64f959a348352109ba24fb2abafd057c8283c01b9879a664e42bf6,
+    0x6d2217391183816b48eb06239196bf203df77ff2e4a782cdbf6c4d803fa22f3c
+)]
+#[expect_revert]
+#define test SHORT_CALLDATA_REVERTS() = { MAIN() }
+
+// A sixth ABI word must not be silently ignored.
+#[calldata(
+    __FUNC_SIG(operationHash),
+    0xbf77fa8f14ab708026c3d232a3ba26b49cc9f75d0f9376324afc9829ff73b368,
+    0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2,
+    0xaf3be9e0cd64f959a348352109ba24fb2abafd057c8283c01b9879a664e42bf6,
+    0x6d2217391183816b48eb06239196bf203df77ff2e4a782cdbf6c4d803fa22f3c,
+    0x195497d72ab530f2771296414b0530fcc32f4cfe9f96312a4a7a4198da2f6dee,
+    0x0000000000000000000000000000000000000000000000000000000000000001
+)]
+#[expect_revert]
+#define test TRAILING_CALLDATA_REVERTS() = { MAIN() }
