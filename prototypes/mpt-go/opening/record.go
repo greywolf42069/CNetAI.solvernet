@@ -24,6 +24,7 @@ var storedRecordMagic = [8]byte{'C', 'S', 'O', 'L', 'V', 'O', 'P', 'N'}
 // wrapped-key metadata are untrusted when decoded; callers must compare Context
 // with independently expected identity and authenticate via Open/DEKWrapper.
 type StoredOpening struct {
+	StorageGeneration uint64
 	Context Context
 	Sealed Sealed
 	WrappedDEK WrappedDEK
@@ -33,6 +34,7 @@ type StoredOpening struct {
 // It provides framing, not authenticity, confidentiality, freshness, or
 // rollback protection; those come from the cryptographic and storage layers.
 func (r StoredOpening) MarshalBinary() ([]byte, error) {
+	if r.StorageGeneration == 0 { return nil, ErrStoredRecord }
 	if _, err := r.Context.AssociatedData(); err != nil {
 		return nil, ErrStoredRecord
 	}
@@ -48,6 +50,7 @@ func (r StoredOpening) MarshalBinary() ([]byte, error) {
 	b.Grow(256 + len(r.Context.RecordID) + len(r.Context.OwnerID) + len(r.Context.ApplicationDomain) + len(r.Sealed.Nonce) + len(r.Sealed.Ciphertext) + len(r.WrappedDEK.KeyID) + len(r.WrappedDEK.Blob))
 	b.Write(storedRecordMagic[:])
 	writeU16(&b, storedRecordFormat)
+	writeU64(&b, r.StorageGeneration)
 	writeU16(&b, r.Context.RecordVersion)
 	if err := writeString16(&b, r.Context.RecordID); err != nil { return nil, ErrStoredRecord }
 	if err := writeString16(&b, r.Context.OwnerID); err != nil { return nil, ErrStoredRecord }
@@ -94,6 +97,7 @@ func DecodeStoredOpening(encoded []byte) (StoredOpening, error) {
 	if _, err := io.ReadFull(rd, magic[:]); err != nil || magic != storedRecordMagic { return out, ErrStoredRecord }
 	format, err := readU16(rd)
 	if err != nil || format != storedRecordFormat { return out, ErrStoredRecord }
+	if out.StorageGeneration, err = readU64(rd); err != nil || out.StorageGeneration == 0 { return StoredOpening{}, ErrStoredRecord }
 	if out.Context.RecordVersion, err = readU16(rd); err != nil { return StoredOpening{}, ErrStoredRecord }
 	if out.Context.RecordID, err = readString16(rd); err != nil { return StoredOpening{}, ErrStoredRecord }
 	if out.Context.OwnerID, err = readString16(rd); err != nil { return StoredOpening{}, ErrStoredRecord }
