@@ -240,3 +240,36 @@ func TestOpeningRepositoryWithFileStoreSurvivesStoreReopen(t *testing.T) {
 		t.Fatalf("reopened repository load: generation=%d err=%v", loaded.StorageGeneration, err)
 	}
 }
+
+func TestFileOpeningStoreCleansCrashLeftTemporaryNamesOnly(t *testing.T) {
+	root := t.TempDir()
+	store, err := OpenFileOpeningStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	payload := []byte("committed object")
+	digest := sha256.Sum256(payload)
+	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".tmp-crash-left"), []byte("encrypted temp"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, ".tmp-directory"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CleanupAbandonedTemporaryObjects(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".tmp-crash-left")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary file remains: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".tmp-directory")); err != nil {
+		t.Fatalf("unexpected directory cleanup: %v", err)
+	}
+	got, err := store.Get(context.Background(), digest)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("committed object affected by cleanup: got=%q err=%v", got, err)
+	}
+}
