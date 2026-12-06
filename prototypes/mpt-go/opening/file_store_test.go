@@ -17,7 +17,7 @@ func TestFileOpeningStoreDurableContentAddressedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := []byte("encrypted stored-opening fixture")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	ctx := context.Background()
 
@@ -56,7 +56,7 @@ func TestFileOpeningStoreRejectsBadDigestAndCorruption(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	payload := []byte("encrypted fixture")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	wrong := sha256.Sum256([]byte("wrong"))
 	if err := store.PutIfAbsent(context.Background(), wrong, payload); !errors.Is(err, ErrAnchorMismatch) {
@@ -108,7 +108,7 @@ func TestFileOpeningStoreRejectsSymlinkEscape(t *testing.T) {
 	}
 	defer store.Close()
 
-	payload := []byte("expected object")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	name := hexDigest(digest)
 	if err := os.Symlink(outside, filepath.Join(root, name)); err != nil {
@@ -131,7 +131,7 @@ func TestFileOpeningStoreConcurrentPutIsIdempotent(t *testing.T) {
 		stores[i] = store
 		defer store.Close()
 	}
-	payload := []byte("same immutable bytes")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 
 	const writers = 24
@@ -174,7 +174,7 @@ func TestFileOpeningStoreDirectorySyncFailureIsIndeterminateAndRetryable(t *test
 		t.Fatal(err)
 	}
 	defer store.Close()
-	payload := []byte("encrypted failure-injection fixture")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	store.syncDirectoryHook = func() error { return errors.New("injected directory sync failure") }
 	if err := store.PutIfAbsent(context.Background(), digest, payload); !errors.Is(err, ErrOpeningStoreCommitIndeterminate) {
@@ -197,7 +197,7 @@ func TestFileOpeningStorePublishesPrivateRegularObjectWithoutTempFiles(t *testin
 		t.Fatal(err)
 	}
 	defer store.Close()
-	payload := []byte("ciphertext only")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestFileOpeningStoreCleansCrashLeftTemporaryNamesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	payload := []byte("committed object")
+	payload := encodedOpeningFixture(t)
 	digest := sha256.Sum256(payload)
 	if err := store.PutIfAbsent(context.Background(), digest, payload); err != nil {
 		t.Fatal(err)
@@ -291,4 +291,14 @@ func makePrivateStoreRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func encodedOpeningFixture(t *testing.T) []byte {
+	t.Helper()
+	record, _, _ := testStoredOpening(t)
+	encoded, err := record.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
 }
