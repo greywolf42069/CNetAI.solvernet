@@ -218,8 +218,8 @@ The Go prototype lives in `prototypes/mpt-go/`, with a module path aligned to th
 - `.github/workflows/mpt-go.yml`: Go/Geth pins, Node/npm oracle, gofmt, race tests, go vet, fixture JSON Schema validation, Go and npm dependency evidence, source and binary vulnerability scans, fuzz smoke, and build measurements.
 
 Verified hosted run:
-- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47586606150
-- Source commit: `6649040ed478f1bae4b4d68b4006accd38d7cbd0`
+- Workflow run: https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47586921943
+- Source commit: `baad0babaa5997da8ae844b9b8593dc58a5b5e24`
 - Runner: Ubuntu 24.04.5, Go 1.27.4, linux/amd64, CGO_ENABLED=1; Node 26.14.0 / npm 11.21.3 for the independent oracle.
 - Go unit tests: 41/41 pass under `go test -race -count=1 ./...`.
 - `go vet ./...`: pass.
@@ -227,8 +227,8 @@ Verified hosted run:
 - EthereumJS differential oracle: both fixture account/storage checks, shared non-empty exclusion, hashed-branch inclusion, and embedded-extension inclusion pass. The canonical empty-root/empty-proof case is handled through the documented narrow adapter because EthereumJS v10.1.3's proof helper reports a missing-node error for that exact combination.
 - Cross-language roots: hashed branch `0x535df6b268df8f90be93a34d0fc19315581a29315b4ec2cfa0ab5fe3b95a4b2c`; embedded extension `0x0fc9034c342f6791e5e994a57a9edf1b8cab16abb49efd167d6a66cbdb7b06f5`. Geth RLP and EthereumJS RLP independently produce these same roots.
 - npm audit: zero vulnerabilities in the locked EthereumJS test-oracle dependency tree.
-- Fuzz smoke: pass; four independent fuzz targets passed: proof 178,711 executions; strict JSON 33,901; hex decoder 131,037; canonical uint parser 230,740. Counts are per target, not additive security coverage..
-- Build: pass; smoke executable 7,863,968 bytes; root test binary 9,782,264 bytes.
+- Fuzz smoke: pass; four independent fuzz targets passed: proof 72,218 executions; strict JSON 75,069; hex decoder 104,859; canonical uint parser 196,006. Counts are per target, not additive security coverage..
+- Build: pass; smoke executable 7,863,968 bytes; root test binary 9,782,472 bytes.
 - Go dependency evidence: 236 compiled Go packages (including standard library), 179 modules in the selected module graph, 19 indirect requirements, and 66 lines in `go.sum`. The module graph includes Geth's broad root-module requirements; it is not a claim that every listed module is linked into the smoke executable.
 - License inventory: `go-licenses` v2.0.1 report generated and preserved as a workflow artifact. It exposes a Geth root-license classification discrepancy and the still-unlicensed SolverNet module; see `docs/research/MPT-GO-LICENSE-REVIEW-0001.md`.
 - Vulnerability scan: `govulncheck` v1.10.0 source mode and built-binary mode both report no known vulnerabilities for this build. This is point-in-time evidence, not a security guarantee.
