@@ -1,9 +1,13 @@
 package mpt
 
 import (
+	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"math/big"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -70,10 +74,14 @@ func profileBigInt(t *testing.T, value string) *big.Int {
 
 func profileHash(t *testing.T, value string) common.Hash {
 	t.Helper()
-	if !common.IsHexHash(value) {
+	if !strings.HasPrefix(value, "0x") {
 		t.Fatalf("invalid bytes32 value %q", value)
 	}
-	return common.HexToHash(value)
+	raw, err := hex.DecodeString(value[2:])
+	if err != nil || len(raw) != 32 {
+		t.Fatalf("invalid bytes32 value %q", value)
+	}
+	return common.BytesToHash(raw)
 }
 
 func profileTypeHash(typeString string) common.Hash {
@@ -169,21 +177,33 @@ func TestCollateralCommitmentProfileV1MatchesIndependentGethReference(t *testing
 	)
 	assertProfileHash(t, v, "operationHash", operationHash)
 
-	claimPayload, err := profilePack(
+	blockNumber, err := strconv.ParseUint(v.Claim.BlockNumber, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimPayload := profilePack(
 		t,
 		[]string{"uint256", "bytes32", "uint64", "bytes32", "address", "address", "uint256"},
 		profileBigInt(t, v.Claim.ChainID),
 		profileHash(t, v.Claim.ChainTrustProfileHash),
-		uint64(20_000_000),
+		blockNumber,
 		profileHash(t, v.Claim.BlockHash),
 		common.HexToAddress(v.Claim.Asset),
 		common.HexToAddress(v.Claim.Account),
 		profileBigInt(t, v.Claim.Balance),
-	), error(nil)
-	_ = err
-	_ = claimPayload
+	)
+	wantPayload, err := hex.DecodeString(strings.TrimPrefix(v.Claim.CanonicalPayloadBytes, "0x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(claimPayload) != v.Claim.CanonicalPayloadLength || !bytes.Equal(claimPayload, wantPayload) {
+		t.Fatal("Geth claim ABI payload differs from pinned canonical bytes")
+	}
 
-	payloadHash := profileHash(t, v.Claim.PayloadHash)
+	payloadHash := crypto.Keccak256Hash(claimPayload)
+	if payloadHash != profileHash(t, v.Claim.PayloadHash) {
+		t.Fatalf("claim payload hash = %s, want %s", payloadHash, v.Claim.PayloadHash)
+	}
 	dataCommitment := profileTypedHash(
 		t, v.TypeStrings["dataCommitment"],
 		[]string{"bytes32", "bytes32", "bytes32"},
