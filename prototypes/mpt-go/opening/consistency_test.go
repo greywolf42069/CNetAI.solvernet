@@ -65,6 +65,9 @@ func TestRFC9162ConsistencyVerifierRejectsMutatedAndTruncatedProofs(t *testing.T
 	newRoot := hash32FromBytes(t, tree.HashAt(newSize))
 	verifier := RFC9162ConsistencyVerifier{}
 
+	if len(validProof) == 0 {
+		t.Fatal("fixture consistency proof unexpectedly empty")
+	}
 	mutated := make([][]byte, len(validProof))
 	for i := range validProof {
 		mutated[i] = append([]byte(nil), validProof[i]...)
@@ -82,6 +85,10 @@ func TestRFC9162ConsistencyVerifierRejectsMutatedAndTruncatedProofs(t *testing.T
 	wrongRoot := sha256.Sum256([]byte("wrong root"))
 	if err := verifier.VerifyConsistency(context.Background(), oldSize, newSize, oldRoot, wrongRoot, validProof); err == nil {
 		t.Fatal("wrong new root accepted")
+	}
+	wrongOldRoot := sha256.Sum256([]byte("wrong old root"))
+	if err := verifier.VerifyConsistency(context.Background(), oldSize, newSize, wrongOldRoot, newRoot, validProof); err == nil {
+		t.Fatal("wrong old root accepted")
 	}
 }
 
