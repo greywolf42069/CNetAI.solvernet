@@ -17,7 +17,7 @@ func TestContentDefinedChunkifyDeterministicAndBounded(t *testing.T) {
 	if len(c1) == 0 || len(c1) != len(c2) { t.Fatal("unexpected chunk count") }
 	for i := range c1 {
 		if c1[i].ID != c2[i].ID || !bytes.Equal(c1[i].Data, c2[i].Data) { t.Fatalf("chunk %d is nondeterministic", i) }
-		if uint32(len(c1[i].Data)) < testCDCConfig.MinChunkSize || uint32(len(c1[i].Data)) > testCDCConfig.MaxChunkSize { t.Fatalf("chunk %d violates size bounds: %d", i, len(c1[i].Data)) }
+		if (i < len(c1)-1 && uint32(len(c1[i].Data)) < testCDCConfig.MinChunkSize) || uint32(len(c1[i].Data)) > testCDCConfig.MaxChunkSize { t.Fatalf("chunk %d violates size bounds: %d", i, len(c1[i].Data)) }
 	}
 	if m1.Algorithm != CDCAlgorithmGearV1 || m1.TotalLength != uint64(len(data)) { t.Fatal("manifest metadata mismatch") }
 	for i := range m1.Chunks {
@@ -87,4 +87,19 @@ func BenchmarkContentDefinedChunkDedup(b *testing.B) {
 			}
 		})
 	}
+}
+
+
+func TestContentDefinedAllowsShortFinalChunkOnly(t *testing.T) {
+	data := bytes.Repeat([]byte("z"), int(testCDCConfig.MinChunkSize)+17)
+	m, chunks, err := ContentDefinedChunkify(data, testCDCConfig)
+	if err != nil { t.Fatal(err) }
+	if len(chunks) == 0 { t.Fatal("expected at least one chunk") }
+	for i, chunk := range chunks {
+		if uint32(len(chunk.Data)) > testCDCConfig.MaxChunkSize { t.Fatalf("chunk %d exceeds maximum", i) }
+		if i < len(chunks)-1 && uint32(len(chunk.Data)) < testCDCConfig.MinChunkSize { t.Fatalf("non-final chunk %d below minimum", i) }
+	}
+	available, _, err := DeduplicateChunks(chunks)
+	if err != nil { t.Fatal(err) }
+	if _, err := ReconstructCDC(m, available, uint64(len(data))); err != nil { t.Fatal(err) }
 }
