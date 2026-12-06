@@ -14,7 +14,7 @@
 - reconstruction checks algorithm identity, configuration, lengths, content IDs, total length, and caller output limit;
 - per-corpus-class benchmarks measure duplicate-object chunking and deduplication.
 
-The manifest is an in-memory experiment structure only. No canonical wire encoding, persistence, authenticated root, or availability protocol is defined.
+The manifest has a strict, bounded benchmark encoding (`SLCD`, encoding version 1) with caller-supplied object and chunk limits. This is an experimental encoding, not the canonical protocol PayloadManifest schema. No persistence, authenticated root, or availability protocol is defined.
 
 ## Why compare fixed and content-defined chunking
 
@@ -55,6 +55,6 @@ The exact-duplicate benchmark is a controlled upper-bound reuse case, not a real
 
 1. Measure shifted-overlap resynchronization against fixed chunks over each corpus class.
 2. Benchmark multiple min/average/max profiles rather than selecting one from synthetic data.
-3. Define a canonical versioned manifest encoding with bounded decoding.
+3. Review the bounded benchmark encoding and define the canonical protocol manifest schema separately.
 4. Specify authenticated manifest commitments, reference roots, atomic publication, and crash-safe GC before persistence.
 5. Compare CDC against schema-aware segmentation and structural/state-subtree reuse.
