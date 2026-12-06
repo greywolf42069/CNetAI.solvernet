@@ -88,6 +88,18 @@ func TestGenerateFactorsRejectsRepeatedAllZeroDraws(t *testing.T) {
 	}
 }
 
+func TestGenerateFactorsRejectsAllZeroPolicyDrawsAsZeroFactor(t *testing.T) {
+	chunks := make([][]byte, 1+maxFactorAttempts)
+	chunks[0] = repeatedByte(0x51)
+	for i := 1; i < len(chunks); i++ {
+		chunks[i] = repeatedByte(0)
+	}
+	_, err := generateFactorsFrom(&scriptedReader{chunks: chunks})
+	if !errors.Is(err, ErrZeroFactor) {
+		t.Fatalf("error = %v, want ErrZeroFactor", err)
+	}
+}
+
 func TestGenerateFactorsRejectsRepeatedPolicyFactor(t *testing.T) {
 	chunks := make([][]byte, 1+maxFactorAttempts)
 	chunks[0] = repeatedByte(0x51)
