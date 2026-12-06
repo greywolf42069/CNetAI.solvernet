@@ -105,23 +105,27 @@ These are general failure classes, not claims that the candidate contract is exp
 
 **CI status:** passed on the recorded source commit.
 
-Current source and tests were checked at commit `fc46e4f4802a06a3b77516c622b0ff0b8c2f1695`, workflow run [47584191711](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584191711), job [145875086591](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47584191711/job/145875086591).
+Current source and tests were checked at commit `d4e3f17f16863931fffc52871f363d12ede72187`, workflow run [47585909609](https://github.com/greywolf42069/CNetAI.solvernet/actions/runs/47585909609).
 
 | Check | Result |
 |---|---|
 | Huff Neo 1.7.1 install on Ubuntu 24.04 x86-64 | Passed |
 | Baseline compile, Cancun target | Passed |
 | Relaxed-jump compile, Cancun target | Passed |
-| Native base tests, baseline | 21/21 |
+| Native base tests, baseline | 22/22 |
 | Alternate verifying-contract test, baseline | 1/1 |
-| Native base tests, relaxed jumps | 21/21 |
+| Native base tests, relaxed jumps | 22/22 |
 | Alternate verifying-contract test, relaxed jumps | 1/1 |
 | Independent ethers 6.17.0 reference | 20/20 assertions |
 | Canonical function selector | `0x3a507b61`, passed |
 | Independent security review | Not performed |
 
-The 20 reference assertions cover the selector, EIP-712 type/name/version hashes, domain separator, struct hash, final digest, chain-ID separation, alternate verifying-contract separation, equal-validity-boundary vector, one-field mutations for all nine struct fields, and the maximum canonical values for both uint48 validity fields, uint256 nonce, both addresses, and all four bytes32 fields.
+The 20 EIP-712 reference assertions cover the selector, EIP-712 type/name/version hashes, domain separator, struct hash, final digest, chain-ID separation, alternate verifying-contract separation, equal-validity-boundary vector, one-field mutations for all nine struct fields, and the maximum canonical values for both uint48 validity fields, uint256 nonce, both addresses, and all four bytes32 fields.
 
+
+### Private collateral composition vector
+
+The native test `PRIVATE_COLLATERAL_PROFILE_BINDS_TO_CAPABILITY_DIGEST` now feeds the independently derived applicationDomain, operationHash, dataCommitment, and policyCommitment from the proposed Private Collateral Commitment Profile V1 into this Huff contract. It expects the final digest `0x5955b5880fd3877dbf10f5a461ea714601a3098f029536cb708cbef539e1f7e7`. It passes in both baseline and relaxed-jump builds. The companion ethers script verifies every intermediate value against `test/fixtures/collateral/collateral-commitment-profile-v1.json`; the Go/Geth suite independently recomputes the same vector. This is synthetic composition evidence, not owner acceptance of the profile or a privacy proof.
 
 ### Additional width-boundary evidence
 
