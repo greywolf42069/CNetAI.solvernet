@@ -7,7 +7,77 @@ import (
 	"crypto/sha256"
 	"errors"
 	"testing"
+	"sync"
 )
+
+
+type memoryWitnessStateKey struct {
+	witnessID [32]byte
+	logID     [32]byte
+}
+
+type memoryWitnessStateStore struct {
+	mu     sync.Mutex
+	states map[memoryWitnessStateKey]LogCheckpoint
+}
+
+func newMemoryWitnessStateStore() *memoryWitnessStateStore {
+	return &memoryWitnessStateStore{states: make(map[memoryWitnessStateKey]LogCheckpoint)}
+}
+
+func (s *memoryWitnessStateStore) Load(ctx context.Context, witnessID, logID [32]byte) (LogCheckpoint, error) {
+	if err := ctx.Err(); err != nil {
+		return LogCheckpoint{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	checkpoint, ok := s.states[memoryWitnessStateKey{witnessID: witnessID, logID: logID}]
+	if !ok {
+		return LogCheckpoint{}, ErrWitnessStateNotFound
+	}
+	return cloneCheckpoint(checkpoint), nil
+}
+
+func (s *memoryWitnessStateStore) CreateIfAbsent(ctx context.Context, witnessID, logID [32]byte, initial LogCheckpoint) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if witnessID == ([32]byte{}) || initial.LogID != logID {
+		return ErrCheckpointInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := memoryWitnessStateKey{witnessID: witnessID, logID: logID}
+	if current, ok := s.states[key]; ok {
+		currentDigest, _ := current.Digest()
+		initialDigest, _ := initial.Digest()
+		if currentDigest == initialDigest {
+			return nil
+		}
+		return ErrWitnessStateConflict
+	}
+	s.states[key] = cloneCheckpoint(initial)
+	return nil
+}
+
+func (s *memoryWitnessStateStore) CompareAndSwap(ctx context.Context, witnessID, logID, expectedCheckpointHash [32]byte, next LogCheckpoint) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := memoryWitnessStateKey{witnessID: witnessID, logID: logID}
+	current, ok := s.states[key]
+	if !ok || next.LogID != logID {
+		return ErrWitnessStateConflict
+	}
+	currentDigest, err := current.Digest()
+	if err != nil || currentDigest != expectedCheckpointHash || next.TreeSize <= current.TreeSize {
+		return ErrWitnessStateConflict
+	}
+	s.states[key] = cloneCheckpoint(next)
+	return nil
+}
 
 type allowCheckpointConsistency struct {
 	err error
@@ -54,7 +124,8 @@ func TestCheckpointWitnessAdvancesAndMakesIdenticalReplayIdempotent(t *testing.T
 	root0 := sha256.Sum256([]byte("root zero"))
 	root1 := sha256.Sum256([]byte("root one"))
 	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 1, logPrivate)
-	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, genesis)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +147,16 @@ func TestCheckpointWitnessAdvancesAndMakesIdenticalReplayIdempotent(t *testing.T
 	if state := witness.State(); state.TreeSize != 1 || state.RootHash != root1 {
 		t.Fatalf("witness state did not advance: %+v", state)
 	}
+	restarted, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state := restarted.State(); state.TreeSize != 1 || state.RootHash != root1 {
+		t.Fatalf("restarted witness did not reload monotonic state: %+v", state)
+	}
+	if _, err := restarted.Observe(context.Background(), genesis, nil); !errors.Is(err, ErrCheckpointRollback) {
+		t.Fatalf("restarted witness accepted rollback: %v", err)
+	}
 }
 
 func TestCheckpointWitnessRejectsRollbackForkAndWrongPredecessor(t *testing.T) {
@@ -88,7 +169,8 @@ func TestCheckpointWitnessRejectsRollbackForkAndWrongPredecessor(t *testing.T) {
 	root1 := sha256.Sum256([]byte("root one"))
 	rootFork := sha256.Sum256([]byte("fork root"))
 	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 1, logPrivate)
-	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, genesis)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +202,8 @@ func TestCheckpointWitnessDoesNotAdvanceOnInvalidConsistencyProof(t *testing.T) 
 	root1 := sha256.Sum256([]byte("root one"))
 	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 1, logPrivate)
 	consistencyFailure := errors.New("invalid proof")
-	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{err: consistencyFailure}, genesis)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{err: consistencyFailure}, store, &genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +226,8 @@ func TestCheckpointWitnessRejectsInvalidLogSignature(t *testing.T) {
 	root0 := sha256.Sum256([]byte("root zero"))
 	root1 := sha256.Sum256([]byte("root one"))
 	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 1, logPrivate)
-	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, genesis)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +297,8 @@ func TestCheckpointWitnessRejectsWrongLogAndNonAdvancingTimestamp(t *testing.T) 
 	root0 := sha256.Sum256([]byte("root zero"))
 	root1 := sha256.Sum256([]byte("root one"))
 	genesis := checkpointFixture(t, logID, 0, root0, [32]byte{}, 10, logPrivate)
-	witness, err := NewCheckpointWitness(witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, genesis)
+	store := newMemoryWitnessStateStore()
+	witness, err := NewCheckpointWitness(context.Background(), witnessID, logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &genesis)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +334,7 @@ func TestCheckpointAndWitnessIdentitiesAreBoundToKeys(t *testing.T) {
 	}
 	root := sha256.Sum256([]byte("trusted root"))
 	checkpoint := checkpointFixture(t, logID, 0, root, [32]byte{}, 1, logPrivate)
-	if _, err := NewCheckpointWitness(sha256.Sum256([]byte("wrong witness ID")), logPublic, witnessPrivate, allowCheckpointConsistency{}, checkpoint); !errors.Is(err, ErrCheckpointInvalid) {
+	if _, err := NewCheckpointWitness(context.Background(), sha256.Sum256([]byte("wrong witness ID")), logPublic, witnessPrivate, allowCheckpointConsistency{}, store, &checkpoint); !errors.Is(err, ErrCheckpointInvalid) {
 		t.Fatalf("mismatched witness identity error=%v", err)
 	}
 	if _, err := SignCheckpoint(LogCheckpoint{
