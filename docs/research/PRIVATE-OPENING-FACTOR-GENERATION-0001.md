@@ -43,3 +43,23 @@ The concurrent uniqueness test is a regression check, not a statistical RNG test
 This code does not protect factors at rest or in transit. It does not bind openings to owner, tenant, application domain, operation hash, schema identities, commitments, or key epoch. It does not define access control, backup/recovery, deletion, rotation, or audit semantics. It is not called by the MPT proof adapter or any production service.
 
 Next, define a narrow storage/envelope interface and adversarially test its context binding, corruption handling, recovery, and rotation with test doubles. Only after those boundaries are reviewed should a concrete AEAD/KMS/HSM provider or service runtime be selected. Never route raw factors through logs, traces, metrics, command arguments, public proof inputs, or ordinary queue payloads.
+
+
+## Context-bound envelope experiment
+
+A second isolated package increment now exists in `opening/envelope.go`. It accepts a caller-supplied Go `cipher.AEAD` implementation and authenticates a canonical associated-data encoding containing:
+
+- record format version;
+- owner/tenant identifier and application domain (length-prefixed);
+- operation hash;
+- claim and policy schema hashes;
+- data and policy commitments;
+- **content-key epoch**.
+
+The epoch is deliberately named `ContentKeyEpoch`, not a generic wrapping-key epoch. It identifies the encryption epoch of the ciphertext. A KEK rewrap must not silently change this AAD field: the wrapped-DEK metadata and its key-service context need a separately specified integrity contract so that KEK rotation can preserve the ciphertext and commitments.
+
+The tests instantiate AES-GCM with fixed synthetic test keys solely as an authenticated-encryption test vehicle. This does **not** select AES-GCM, define production nonce limits, choose a key hierarchy, or implement KMS/HSM wrapping. Production callers must supply a reviewed AEAD and key lifecycle; the prototype does not construct or persist keys.
+
+Adversarial tests cover round-trip, every AAD field mutation, cross-owner and cross-commitment substitution, cross-record swaps, nonce/ciphertext/tag mutation, truncated envelope fields, nonce-source failure, variable-length field ambiguity, and content-key epoch encoding. The nonce-source injection is unexported and exists only for deterministic failure testing.
+
+This increment still does not implement a durable storage adapter, wrapped-DEK format, access-control service, recovery workflow, KEK/DEK rotation, deletion, or telemetry redaction. Those remain separate gates.
