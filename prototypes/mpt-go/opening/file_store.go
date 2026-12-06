@@ -12,8 +12,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sync"
 	"strings"
+	"sync"
 )
 
 var (
@@ -191,7 +191,6 @@ func (s *FileOpeningStore) readObjectLocked(name string, digest [32]byte) ([]byt
 }
 
 
- 
 // CleanupAbandonedTemporaryObjects removes stale .tmp-* names left by a
 // process crash. The caller must externally ensure that no process is
 // currently writing through this store; the in-process mutex cannot establish
