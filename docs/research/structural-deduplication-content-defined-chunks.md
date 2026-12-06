@@ -7,7 +7,7 @@
 
 `sdk/go/storagebench/cdc.go` adds a deterministic gear-hash content-defined chunker beside the fixed-size baseline:
 - explicit algorithm identifier `GearV1`;
-- caller-configured minimum, power-of-two average target, and maximum chunk sizes;
+- caller-configured minimum, power-of-two average target, and maximum chunk sizes (the final tail may be smaller than the minimum);
 - deterministic boundary selection with rolling state reset at each chunk;
 - SHA-256 content IDs remain the integrity mechanism; the gear hash only selects boundaries;
 - variable-length manifests record both ordered chunk IDs and exact chunk lengths;
@@ -26,7 +26,7 @@ The prototype uses a deterministic 64-bit gear mixing function over each byte. T
 
 `h = (h << 1) + gear(byte)`
 
-After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop. The rolling state resets at every boundary. The average target must be a power of two to make the mask unambiguous.
+After the minimum size, a boundary is selected when the low bits match the average-size mask. The maximum size is a hard stop; only the final object tail may be shorter than the configured minimum. The rolling state resets at every boundary. The average target must be a power of two to make the mask unambiguous.
 
 This is a deliberately small, auditable baseline, not a claim of equivalence to a standardized FastCDC implementation. A future algorithm change must receive a new manifest algorithm ID.
 
