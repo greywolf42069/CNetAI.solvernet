@@ -8,6 +8,7 @@ import (
 	"time"
 	"path/filepath"
 	"testing"
+	"strings"
 )
 
 func TestChunkArchiveSnapshotRoundTripAndRandomRead(t *testing.T) {
@@ -129,6 +130,19 @@ func TestChunkArchiveProcessTerminationBoundaries(t *testing.T) {
 			// A writer must reacquire the kernel lock after abrupt child exit.
 			if _, err := WriteChunkArchiveSnapshot(dir, oldChunks); err != nil {
 				t.Fatalf("writer lock remained held after child exit: %v", err)
+			}
+			if _, err := PruneChunkArchiveGenerations(dir, 1); err != nil {
+				t.Fatalf("offline prune failed after interrupted publication: %v", err)
+			}
+			genEntries, err := os.ReadDir(filepath.Join(dir, "archive-generations"))
+			if err != nil { t.Fatal(err) }
+			for _, entry := range genEntries {
+				if strings.HasPrefix(entry.Name(), ".stage-") { t.Fatalf("orphan staging directory remains: %s", entry.Name()) }
+			}
+			baseEntries, err := os.ReadDir(dir)
+			if err != nil { t.Fatal(err) }
+			for _, entry := range baseEntries {
+				if strings.HasPrefix(entry.Name(), ".ARCHIVE_HEAD-") { t.Fatalf("orphan temporary HEAD remains: %s", entry.Name()) }
 			}
 		})
 	}
