@@ -211,7 +211,10 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 		if len(pack) != 0 { return "", ErrArchivePackV2 }
 		return "", nil
 	}
-	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return "", err }
+	packLocations := archivePackV2LocationsForPack(packID, locations)
+	if err := VerifyArchivePackV2(packID, pack, packLocations); err != nil { return "", err }
+	references, err := EncodeArchivePackV2Locations(packLocations)
+	if err != nil { return "", err }
 	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
 	unlock, err := acquireChunkArchiveLock(baseDir)
 	if err != nil { return "", err }
@@ -230,7 +233,9 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 		closeErr := existingFile.Close()
 		if readErr != nil { return "", readErr }
 		if closeErr != nil { return "", closeErr }
-		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, locations) != nil { return "", ErrArchivePackV2 }
+		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, packLocations) != nil { return "", ErrArchivePackV2 }
+		if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil { return "", err }
+		if err := syncDirectory(packsDir); err != nil { return "", err }
 		return final, nil
 	} else if !os.IsNotExist(statErr) { return "", statErr }
 	stage, err := os.CreateTemp(packsDir, ".stage-pack-")
@@ -245,6 +250,7 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 	if err := stage.Close(); err != nil { return "", err }
 	if err := os.Rename(stageName, final); err != nil { return "", err }
 	published = true
+	if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil { return "", err }
 	if err := syncDirectory(packsDir); err != nil { return "", err }
 	return final, nil
 }
@@ -262,12 +268,53 @@ func ReadArchivePackV2File(baseDir string, packID ArchivePackID, locations map[C
 	closeErr := file.Close()
 	if readErr != nil { return nil, readErr }
 	if closeErr != nil { return nil, closeErr }
-	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return nil, err }
+	referenceBytes, err := readArchiveV2RegularFile(path+".refs")
+	if err != nil { return nil, err }
+	packLocations, err := DecodeArchivePackV2Locations(referenceBytes, uint32(len(referenceBytes)/archivePackV2LocationSize))
+	if err != nil { return nil, err }
+	if err := VerifyArchivePackV2(packID, pack, packLocations); err != nil { return nil, err }
+	for id, location := range locations {
+		if location.PackID != packID { continue }
+		if packLocations[id] != location { return nil, ErrArchivePackV2 }
+	}
 	return pack, nil
 }
 func validateArchiveV2Directory(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil { return err }
 	if !info.IsDir() { return ErrArchivePackV2 }
+	return nil
+}
+
+
+// archivePackV2LocationsForPack extracts the complete pack-local inventory
+// from a generation's location table. A later generation may reference only a
+// subset; the pack sidecar preserves the immutable full inventory.
+func archivePackV2LocationsForPack(packID ArchivePackID, locations map[ChunkID]ArchivePackLocation) map[ChunkID]ArchivePackLocation {
+	out := make(map[ChunkID]ArchivePackLocation)
+	for id, location := range locations {
+		if location.PackID == packID { out[id] = location }
+	}
+	return out
+}
+
+func writeArchiveV2ImmutableFile(path string, data []byte) error {
+	if existing, err := readArchiveV2RegularFile(path); err == nil {
+		if !bytes.Equal(existing, data) { return ErrArchivePackV2 }
+		return nil
+	} else if !os.IsNotExist(err) { return err }
+	dir := filepath.Dir(path)
+	stage, err := os.CreateTemp(dir, ".stage-meta-")
+	if err != nil { return err }
+	stageName := stage.Name()
+	published := false
+	defer func() { if !published { _ = os.Remove(stageName) } }()
+	n, err := stage.Write(data)
+	if err != nil { _ = stage.Close(); return err }
+	if n != len(data) { _ = stage.Close(); return io.ErrShortWrite }
+	if err := stage.Sync(); err != nil { _ = stage.Close(); return err }
+	if err := stage.Close(); err != nil { return err }
+	if err := os.Rename(stageName, path); err != nil { return err }
+	published = true
 	return nil
 }
