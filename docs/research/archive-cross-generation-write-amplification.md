@@ -32,6 +32,27 @@ Each before/after pair is independently chunked using fixed 4 KiB, fixed 16 KiB,
 
 The accounting is checked against generated files: payload write bytes must equal the new generation's unique payload bytes, and generation bytes must equal payload plus root/page metadata.
 
+## First measured baseline
+
+Linux GitHub Actions run 47910899976 completed the accounting test and one-iteration benchmark smoke on commit b8fa2e9. The mutation corpus was v1 with digest:
+
+`bd7caff6d6a35764903295346b1888bd9e2a255d5aceddb60d4944d0d8cffcec`
+
+Across the six chunking strategies, the first-pass ranges were:
+
+| Fixture | Changed logical bytes | New-generation file bytes incl. HEAD | File-byte write amplification |
+|---|---:|---:|---:|
+| shifted regions | 173 B | 270,645–418,101 B | 1,564–2,417× |
+| partial record updates | 43 B | 401,544–405,640 B | 9,338–9,433× |
+| repeated state subtrees | 16 B | 286,856–532,616 B | 17,928–33,288× |
+| object-size distribution | 20 B | 777,960–790,248 B | 38,898–39,512× |
+
+Reusable payload candidates were material in most configurations: 131,072–266,418 B for shifted regions, 0–239,616 B for partial records, 262,144–458,752 B for repeated subtrees, and 442,368–738,400 B for the object-size fixture. Reusable index metadata was small (0–4,096 B) in this first workload.
+
+**Interpretation:** the current generation writer is rewriting hundreds of KiB to roughly 0.8 MiB for logical changes of 16–173 bytes in these synthetic fixtures. This is strong evidence to prototype cross-generation immutable chunk sharing. It is not evidence that a production chain workload has the same mutation distribution, nor does it establish an SSD-level write-amplification ratio.
+
+These are single-iteration benchmark-smoke observations, not statistically stable latency measurements. The byte-accounting assertions are deterministic; timing and allocation columns should not be used for comparative performance claims until repeated controlled runs.
+
 ## Interpretation limits
 
 This harness measures bytes submitted as regular files by the current implementation. It does not measure physical NAND/SSD writes, filesystem journal traffic, copy-on-write metadata, allocation block rounding, writeback coalescing, controller amplification, or directory metadata. It must not be reported as device write amplification.
