@@ -107,6 +107,23 @@ func TestArchivePackV2FileRejectsSymlinkAndEmptyIdentity(t *testing.T) {
 	}
 }
 
+func TestArchivePackV2RejectsTamperedInventorySidecar(t *testing.T) {
+	base := t.TempDir()
+	data := []byte("sidecar integrity chunk")
+	pack, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
+	if err != nil { t.Fatal(err) }
+	path, err := WriteArchivePackV2File(base, pack.ID, pack.NewPack, pack.Locations)
+	if err != nil { t.Fatal(err) }
+	sidecar := path+".refs"
+	refs, err := os.ReadFile(sidecar)
+	if err != nil { t.Fatal(err) }
+	refs[len(refs)-1] ^= 1
+	if err := os.WriteFile(sidecar, refs, 0o600); err != nil { t.Fatal(err) }
+	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); !errors.Is(err, ErrArchivePackV2) {
+		t.Fatalf("tampered pack inventory accepted: %v", err)
+	}
+}
+
 func TestBuildArchivePackV2IsDeterministicAndRejectsEmptyChunks(t *testing.T) {
 	a := []byte("deterministic A")
 	b := []byte("deterministic B")
