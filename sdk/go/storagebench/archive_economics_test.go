@@ -192,6 +192,7 @@ func BenchmarkArchiveCrossGenerationWriteAmplification(b *testing.B) {
 				stats, err := measureArchiveUpdate(fixture, strategy)
 				if err != nil { b.Fatal(err) }
 				if stats.changedLogicalBytes == 0 { b.Fatal("zero logical mutation") }
+				b.ResetTimer()
 				b.ReportAllocs()
 				b.ReportMetric(float64(stats.changedLogicalBytes), "changed-B/op")
 				b.ReportMetric(float64(stats.oldUniquePayloadBytes), "old-payload-B/op")
@@ -208,7 +209,6 @@ func BenchmarkArchiveCrossGenerationWriteAmplification(b *testing.B) {
 					amp := float64(stats.generationBytesWritten+stats.headBytesWritten)/float64(stats.changedLogicalBytes)
 					b.ReportMetric(amp, "write-amp-x")
 				}
-				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					if _, err := measureArchiveUpdate(fixture, strategy); err != nil { b.Fatal(err) }
 				}
