@@ -6,9 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
-	"time"
 )
 
 // PruneArchivePackV2Generations removes old V2 generations and packs that are
@@ -27,8 +25,7 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 	if err := validateArchiveV2Directory(gensDir); err != nil { return nil, err }
 	entries, err := os.ReadDir(gensDir)
 	if err != nil { return nil, err }
-	type generationInfo struct { name string; modTime time.Time }
-	var generations []generationInfo
+	generations := make([]string, 0, len(entries))
 	removed := make([]string, 0)
 	for _, entry := range entries {
 		path := filepath.Join(gensDir, entry.Name())
@@ -42,18 +39,25 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 		info, err := os.Lstat(path)
 		if err != nil { return removed, err }
 		if !info.IsDir() { return removed, ErrArchiveGenerationV2 }
-		generations = append(generations, generationInfo{name:entry.Name(), modTime:info.ModTime()})
+		generations = append(generations, entry.Name())
 	}
-	sort.Slice(generations, func(i, j int) bool {
-		if generations[i].modTime.Equal(generations[j].modTime) { return generations[i].name > generations[j].name }
-		return generations[i].modTime.After(generations[j].modTime)
-	})
+	// Retention follows the committed predecessor chain rather than filesystem
+	// mtimes, whose resolution and copy semantics are not a reliable ordering.
 	retained := make(map[string]bool, keepGenerations+1)
-	for i := 0; i < len(generations) && i < keepGenerations; i++ { retained[generations[i].name] = true }
-	retained[current] = true
+	cursor := current
+	for i := 0; i < keepGenerations && cursor != ""; i++ {
+		if retained[cursor] { break }
+		retained[cursor] = true
+		snapshot, err := loadArchiveGenerationV2ByName(baseDir, cursor)
+		if err != nil { return removed, err }
+		if snapshot.Previous == ([32]byte{}) { break }
+		cursor = hex.EncodeToString(snapshot.Previous[:])
+		if _, err := os.Lstat(filepath.Join(gensDir, cursor)); os.IsNotExist(err) { break
+		} else if err != nil { return removed, err }
+	}
 	leasesDir := filepath.Join(baseDir, "archive-leases")
 	for _, generation := range generations {
-		if retained[generation.name] { continue }
+		if retained[generation] { continue }
 		lease, err := acquireChunkArchiveGenerationLease(baseDir, "v2-"+generation.name, true, true)
 		if err != nil {
 			if isChunkArchiveLeaseBusy(err) { retained[generation.name] = true; continue }
