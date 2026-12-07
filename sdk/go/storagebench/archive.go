@@ -68,8 +68,8 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	if err := syncDirectory(stage); err != nil { return "", err }
 	final := filepath.Join(gens, name)
 	if _, err := os.Lstat(final); err == nil {
-		existingRoot, existingPages, existingPayload, readErr := readChunkArchiveGeneration(final)
-		if readErr != nil || sha256.Sum256(existingPayload) != payloadHash || chunkArchiveDigest(existingRoot, existingPages, sha256.Sum256(existingPayload), uint64(len(existingPayload))) != generation { return "", ErrChunkArchiveGeneration }
+		existingRoot, existingPages, _, existingPayloadHash, existingPayloadSize, readErr := readChunkArchiveGeneration(final)
+		if readErr != nil || existingPayloadHash != payloadHash || chunkArchiveDigest(existingRoot, existingPages, existingPayloadHash, existingPayloadSize) != generation { return "", ErrChunkArchiveGeneration }
 		if err := os.RemoveAll(stage); err != nil { return "", err }
 		keep = true
 	} else if !os.IsNotExist(err) { return "", err
@@ -108,10 +108,10 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 	if err != nil { return ChunkIndex{}, "", "", err }
 	name := hex.EncodeToString(head.Generation[:])
 	dir := filepath.Join(baseDir, "archive-generations", name)
-	root, pages, payload, err := readChunkArchiveGeneration(dir)
+	root, pages, payloadPath, payloadHash, payloadSize, err := readChunkArchiveGeneration(dir)
 	if err != nil { return ChunkIndex{}, "", "", err }
-	if sha256.Sum256(root) != head.IndexRoot || sha256.Sum256(payload) != head.PayloadHash ||
-		chunkArchiveDigest(root, pages, head.PayloadHash, uint64(len(payload))) != head.Generation {
+	if sha256.Sum256(root) != head.IndexRoot || payloadHash != head.PayloadHash ||
+		chunkArchiveDigest(root, pages, head.PayloadHash, payloadSize) != head.Generation {
 		return ChunkIndex{}, "", "", ErrChunkArchiveGeneration
 	}
 	index, err := DecodeChunkIndex(root, pages)
@@ -121,8 +121,8 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 		if entry.Offset != expected { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
 		expected += uint64(entry.StoredLength)
 	}
-	if expected != uint64(len(payload)) { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
-	return index, filepath.Join(dir, "chunks.dat"), name, nil
+	if expected != payloadSize { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
+	return index, payloadPath, name, nil
 }
 
 // ReadChunkArchiveChunks reads only the selected content-addressed chunks from
@@ -160,38 +160,54 @@ func uniqueChunkIDs(ids []ChunkID) []ChunkID {
 	return out
 }
 
-func readChunkArchiveGeneration(dir string) ([]byte, map[uint32][]byte, []byte, error) {
+func readChunkArchiveGeneration(dir string) ([]byte, map[uint32][]byte, string, [32]byte, uint64, error) {
 	info, err := os.Lstat(dir)
-	if err != nil { return nil, nil, nil, err }
-	if !info.IsDir() { return nil, nil, nil, ErrChunkArchiveGeneration }
+	if err != nil { return nil, nil, "", [32]byte{}, 0, err }
+	if !info.IsDir() { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
 	entries, err := os.ReadDir(dir)
-	if err != nil { return nil, nil, nil, err }
-	var root, payload []byte
+	if err != nil { return nil, nil, "", [32]byte{}, 0, err }
+	var root []byte
+	var payloadPath string
+	var payloadHash [32]byte
+	var payloadSize uint64
 	pages := make(map[uint32][]byte)
 	for _, entry := range entries {
 		path := filepath.Join(dir, entry.Name())
 		fi, err := os.Lstat(path)
-		if err != nil || !fi.Mode().IsRegular() { return nil, nil, nil, ErrChunkArchiveGeneration }
-		data, err := os.ReadFile(path)
-		if err != nil { return nil, nil, nil, err }
+		if err != nil || !fi.Mode().IsRegular() { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
 		switch entry.Name() {
-		case "root.bin": root = data
-		case "chunks.dat": payload = data
+		case "root.bin":
+			if root != nil { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+			root, err = os.ReadFile(path)
+			if err != nil { return nil, nil, "", [32]byte{}, 0, err }
+		case "chunks.dat":
+			if payloadPath != "" { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+			file, openErr := os.Open(path)
+			if openErr != nil { return nil, nil, "", [32]byte{}, 0, openErr }
+			h := sha256.New()
+			written, copyErr := io.Copy(h, file)
+			closeErr := file.Close()
+			if copyErr != nil { return nil, nil, "", [32]byte{}, 0, copyErr }
+			if closeErr != nil { return nil, nil, "", [32]byte{}, 0, closeErr }
+			copy(payloadHash[:], h.Sum(nil))
+			payloadSize = uint64(written)
+			payloadPath = path
 		default:
 			name := entry.Name()
-			if len(name) != len("page-0000000001.bin") || name[:5] != "page-" || name[len(name)-4:] != ".bin" { return nil,nil,nil,ErrChunkArchiveGeneration }
+			if len(name) != len("page-0000000001.bin") || name[:5] != "page-" || name[len(name)-4:] != ".bin" { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
 			var id uint32
-			if _, err := fmt.Sscanf(name, "page-%010d.bin", &id); err != nil || id == 0 { return nil,nil,nil,ErrChunkArchiveGeneration }
-			pageID, _, err := DecodeChunkIndexPage(data)
-			if err != nil || pageID != id { return nil,nil,nil,ErrChunkArchiveGeneration }
-			if _, exists := pages[id]; exists { return nil,nil,nil,ErrChunkArchiveGeneration }
+			if _, err := fmt.Sscanf(name, "page-%010d.bin", &id); err != nil || id == 0 { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+			data, readErr := os.ReadFile(path)
+			if readErr != nil { return nil, nil, "", [32]byte{}, 0, readErr }
+			pageID, _, decodeErr := DecodeChunkIndexPage(data)
+			if decodeErr != nil || pageID != id { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+			if _, exists := pages[id]; exists { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
 			pages[id] = data
 		}
 	}
-	if root == nil || payload == nil { return nil,nil,nil,ErrChunkArchiveGeneration }
-	return root, pages, payload, nil
+	if root == nil || payloadPath == "" { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+	return root, pages, payloadPath, payloadHash, payloadSize, nil
 }
-
 func encodeChunkArchiveHead(h chunkArchiveHead) []byte {
 	out := make([]byte, chunkArchiveHeadSize)
 	copy(out[:4], "SLCH")
