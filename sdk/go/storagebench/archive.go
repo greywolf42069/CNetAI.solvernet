@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 var (
@@ -31,10 +32,6 @@ type chunkArchiveHead struct {
 // ChunkID order, builds matching index offsets, and atomically publishes HEAD.
 // The archive is immutable and single-writer; this is a local prototype.
 func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
-	return writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)
-}
-
-func writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func(string) error) (string, error) {
 	return writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)
 }
 
@@ -287,4 +284,49 @@ func runChunkArchiveHook(hook func(string) error, stage string) error { if hook 
 func runChunkArchiveHook(hook func(string) error, stage string) error {
 	if hook == nil { return nil }
 	return hook(stage)
+}
+
+// PruneChunkArchiveGenerations removes old immutable generations while holding
+// the process writer lock. Callers MUST quiesce all archive readers first:
+// path-based readers do not yet hold generation leases. keepGenerations counts
+// the newest generations to retain; the current ARCHIVE_HEAD is always retained.
+func PruneChunkArchiveGenerations(baseDir string, keepGenerations int) ([]string, error) {
+	if keepGenerations < 1 { return nil, errors.New("keepGenerations must be at least one") }
+	unlock, err := acquireChunkArchiveLock(baseDir)
+	if err != nil { return nil, err }
+	defer unlock()
+	_, _, current, err := LoadChunkArchiveSnapshot(baseDir)
+	if err != nil { return nil, err }
+	gensDir := filepath.Join(baseDir, "archive-generations")
+	info, err := os.Lstat(gensDir)
+	if err != nil { return nil, err }
+	if !info.IsDir() { return nil, ErrChunkArchiveGeneration }
+	entries, err := os.ReadDir(gensDir)
+	if err != nil { return nil, err }
+	type generationInfo struct { name string; modTime time.Time }
+	var generations []generationInfo
+	for _, entry := range entries {
+		if !entry.IsDir() || len(entry.Name()) != 64 { continue }
+		if _, err := hex.DecodeString(entry.Name()); err != nil { continue }
+		path := filepath.Join(gensDir, entry.Name())
+		fi, err := os.Lstat(path)
+		if err != nil { return nil, err }
+		if !fi.IsDir() { return nil, ErrChunkArchiveGeneration }
+		generations = append(generations, generationInfo{name:entry.Name(), modTime:fi.ModTime()})
+	}
+	sort.Slice(generations, func(i,j int) bool {
+		if generations[i].modTime.Equal(generations[j].modTime) { return generations[i].name > generations[j].name }
+		return generations[i].modTime.After(generations[j].modTime)
+	})
+	keep := make(map[string]bool, keepGenerations+1)
+	for i:=0; i<len(generations) && i<keepGenerations; i++ { keep[generations[i].name]=true }
+	keep[current]=true
+	removed := make([]string,0)
+	for _, gen := range generations {
+		if keep[gen.name] { continue }
+		if err := os.RemoveAll(filepath.Join(gensDir,gen.name)); err != nil { return removed, err }
+		removed=append(removed,gen.name)
+	}
+	if len(removed)>0 { if err := syncDirectory(gensDir); err != nil { return removed, err } }
+	return removed,nil
 }
