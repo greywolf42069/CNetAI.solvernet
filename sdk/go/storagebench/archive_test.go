@@ -194,3 +194,29 @@ func TestPruneChunkArchiveGenerationsQuiescent(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(gensDir, second)); err != nil { t.Fatalf("current generation removed: %v", err) }
 	if _, _, got, err := LoadChunkArchiveSnapshot(dir); err != nil || got != second { t.Fatalf("current archive broken after prune: %s %v", got, err) }
 }
+
+
+func BenchmarkArchiveReaderOpenVsFullAudit(b *testing.B) {
+	data := deterministicBytes(8<<20, 0x7301)
+	_, chunks, err := Chunkify(data, 4096)
+	if err != nil { b.Fatal(err) }
+	dir := b.TempDir()
+	if _, err := WriteChunkArchiveSnapshot(dir, chunks); err != nil { b.Fatal(err) }
+
+	b.Run("metadata_reader_open", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			snapshot, err := OpenChunkArchiveSnapshot(dir)
+			if err != nil { b.Fatal(err) }
+			if err := snapshot.Close(); err != nil { b.Fatal(err) }
+		}
+	})
+	b.Run("full_payload_integrity_audit", func(b *testing.B) {
+		b.ReportAllocs()
+		b.SetBytes(int64(len(data)))
+		for i := 0; i < b.N; i++ {
+			if _, _, _, err := LoadChunkArchiveSnapshot(dir); err != nil { b.Fatal(err) }
+		}
+	})
+}
+
