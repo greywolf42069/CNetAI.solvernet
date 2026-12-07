@@ -78,4 +78,4 @@ jobs:
           cache-dependency-path: sdk/go/go.mod
       - name: Archive durability and process-lock tests
         working-directory: sdk/go
-        run: go test -race -count=1 -run 'TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+        run: go test -race -count=1 -run 'TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
