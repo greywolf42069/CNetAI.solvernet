@@ -122,12 +122,9 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 	}
 	index, err := DecodeChunkIndex(root, pages)
 	if err != nil { return ChunkIndex{}, "", "", err }
-	var expected uint64
-	for _, entry := range index.Entries {
-		if entry.Offset != expected { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
-		expected += uint64(entry.StoredLength)
+	if err := validateChunkArchiveIndex(index, payloadSize); err != nil {
+		return ChunkIndex{}, "", "", err
 	}
-	if expected != payloadSize { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
 	return index, payloadPath, name, nil
 }
 
@@ -154,13 +151,28 @@ func LoadChunkArchiveSnapshotMetadata(baseDir string) (ChunkIndex, string, strin
 	}
 	index, err := DecodeChunkIndex(root, pages)
 	if err != nil { return ChunkIndex{}, "", "", err }
+	if err := validateChunkArchiveIndex(index, payloadSize); err != nil {
+		return ChunkIndex{}, "", "", err
+	}
+	return index, payloadPath, name, nil
+}
+
+func validateChunkArchiveIndex(index ChunkIndex, payloadSize uint64) error {
 	var expected uint64
 	for _, entry := range index.Entries {
-		if entry.Offset != expected { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
-		expected += uint64(entry.StoredLength)
+		if entry.Offset != expected || entry.StoredLength != entry.PlainLength {
+			return ErrChunkArchiveGeneration
+		}
+		length := uint64(entry.StoredLength)
+		if length > ^uint64(0)-expected {
+			return ErrChunkArchiveGeneration
+		}
+		expected += length
 	}
-	if expected != payloadSize { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
-	return index, payloadPath, name, nil
+	if expected != payloadSize {
+		return ErrChunkArchiveGeneration
+	}
+	return nil
 }
 
 // ReadChunkArchiveChunks reads only the selected content-addressed chunks from
