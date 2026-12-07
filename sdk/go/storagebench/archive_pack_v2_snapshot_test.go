@@ -61,6 +61,6 @@ func TestArchivePackV2SnapshotSupportsEmptyGeneration(t *testing.T) {
 	snapshot, err := OpenArchivePackV2Snapshot(base)
 	if err != nil { t.Fatal(err) }
 	defer snapshot.Close()
-	if len(snapshot.Locations) != 0 { t.Fatalf("empty generation has %d locations", len(snapshot.Locations)) }
+	if snapshot.LocationCount() != 0 { t.Fatalf("empty generation has %d locations", len(snapshot.Locations)) }
 	if err := snapshot.FullAudit(); err != nil { t.Fatal(err) }
 }
