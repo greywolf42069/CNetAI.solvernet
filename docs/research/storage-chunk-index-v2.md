@@ -27,6 +27,8 @@ This leaves 84 leaf records (84 × 48 = 4,032 bytes) or 101 internal fences (101
 
 The checksum detects accidental corruption; it is not an authenticated root or proof against an attacker who can rewrite both page and checksum. A future authenticated index must bind page hashes into a commitment.
 
+The complete-tree API is also implemented: EncodeChunkIndex serializes the root and every child page; DecodeChunkIndex reconstructs the tree and entry list. ValidateChunkIndex checks root/child levels, sorted fences, first-key consistency, unique page ownership, reachability, leaf ordering, non-overlapping stored offsets, and equality with the global sorted entry array. Missing, extra, shared, cyclic, or incorrectly leveled pages are rejected.
+
 The index still uses fixed-width chunk IDs, stored offsets, stored lengths, and plain lengths. Raw and compressed stores share the same key order and fanout; only stored offsets and lengths differ.
 
 ## Scale test
