@@ -1,6 +1,6 @@
 # Immutable Chunk-Index Snapshot Store V1
 
-**Status:** Local filesystem persistence prototype with atomic HEAD publication. Not a production database or authenticated availability system.
+**Status:** Local filesystem persistence prototype with atomic HEAD publication; CI run 47725086665 passed. Not a production database or authenticated availability system.
 
 ## On-disk layout
 
