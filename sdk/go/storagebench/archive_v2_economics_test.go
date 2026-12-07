@@ -16,6 +16,7 @@ type archiveV2Economics struct {
 	generationMetadataBytes uint64
 	headBytes uint64
 	totalFileBytesWritten uint64
+	v1FileBytesWritten uint64
 }
 
 func measureArchiveV2Update(f MutationFixture, strategy string) (archiveV2Economics, error) {
@@ -29,6 +30,9 @@ func measureArchiveV2Update(f MutationFixture, strategy string) (archiveV2Econom
 	newUnique, newBytes, err := uniquePayload(newChunks)
 	if err != nil { return stats, err }
 	stats.changedLogicalBytes = changedLogicalBytes(f.Before, f.After)
+	v1, err := measureArchiveUpdate(f, strategy)
+	if err != nil { return stats, err }
+	stats.v1FileBytesWritten = v1.generationBytesWritten + v1.headBytesWritten
 	stats.oldUniquePayloadBytes = oldBytes
 	stats.newUniquePayloadBytes = newBytes
 	stats.reusablePayloadBytes = commonPayloadBytes(oldUnique, newUnique)
@@ -102,6 +106,9 @@ func TestArchiveV2CrossGenerationWriteAmplificationAccounting(t *testing.T) {
 			if stats.newPackPayloadBytes > stats.newUniquePayloadBytes {
 				t.Fatalf("%s/%s new pack exceeds current unique payload: %+v", fixture.Name, strategy, stats)
 			}
+			if stats.newPackPayloadBytes != stats.newUniquePayloadBytes-stats.reusablePayloadBytes {
+				t.Fatalf("%s/%s new pack bytes %d != unique minus reusable %d", fixture.Name, strategy, stats.newPackPayloadBytes, stats.newUniquePayloadBytes-stats.reusablePayloadBytes)
+			}
 		}
 	}
 }
@@ -128,8 +135,13 @@ func BenchmarkArchiveV2CrossGenerationWriteAmplification(b *testing.B) {
 				b.ReportMetric(float64(stats.generationMetadataBytes), "generation-metadata-B/op")
 				b.ReportMetric(float64(stats.headBytes), "head-B/op")
 				b.ReportMetric(float64(stats.totalFileBytesWritten), "v2-write-B/op")
+				b.ReportMetric(float64(stats.v1FileBytesWritten), "v1-write-B/op")
 				if stats.changedLogicalBytes > 0 {
 					b.ReportMetric(float64(stats.totalFileBytesWritten)/float64(stats.changedLogicalBytes), "v2-write-amp-x")
+					b.ReportMetric(float64(stats.v1FileBytesWritten)/float64(stats.changedLogicalBytes), "v1-write-amp-x")
+				}
+				if stats.v1FileBytesWritten > 0 {
+					b.ReportMetric(100*(1-float64(stats.totalFileBytesWritten)/float64(stats.v1FileBytesWritten)), "write-reduction-pct")
 				}
 				for i := 0; i < b.N; i++ {
 					if _, err := measureArchiveV2Update(fixture, strategy); err != nil { b.Fatal(err) }
