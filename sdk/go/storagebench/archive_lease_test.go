@@ -67,7 +67,10 @@ func TestLeasedSnapshotDefersPayloadIntegrityToSelectedChunks(t *testing.T) {
 	corrupt := index.Entries[0]
 	file, err := os.OpenFile(payloadPath, os.O_RDWR, 0)
 	if err != nil { t.Fatal(err) }
-	if _, err := file.WriteAt([]byte{0xff}, int64(corrupt.Offset)); err != nil { _ = file.Close(); t.Fatal(err) }
+	original := []byte{0}
+	if _, err := file.ReadAt(original, int64(corrupt.Offset)); err != nil { _ = file.Close(); t.Fatal(err) }
+	original[0] ^= 0xff
+	if _, err := file.WriteAt(original, int64(corrupt.Offset)); err != nil { _ = file.Close(); t.Fatal(err) }
 	if err := file.Close(); err != nil { t.Fatal(err) }
 
 	snapshot, err := OpenChunkArchiveSnapshot(dir)
