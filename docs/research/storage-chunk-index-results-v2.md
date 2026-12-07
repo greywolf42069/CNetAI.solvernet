@@ -9,8 +9,8 @@
 
 The uncached Go test suite, race tests, vet, mutation benchmark smoke, random-range benchmark smoke, chunk-index benchmark smoke, and standard-library-only dependency check all passed.
 
-The new multi-level test builds 8,671 unique chunks:
-- 103 leaf pages;
+The new multi-level test builds 8,485 unique chunks:
+- 102 leaf pages;
 - 2 internal pages;
 - 2 root fences;
 - one batch querying three deliberately separated leaves touches 1 root + 2 internal + 3 leaf pages = 6 pages, or 24,576 modeled index bytes.
