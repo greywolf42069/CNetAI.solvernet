@@ -46,7 +46,7 @@ func TestLeasedSnapshotPinsGenerationAcrossHeadSwitchAndPrune(t *testing.T) {
 	for _, name := range removed { if name == oldGeneration { found = true } }
 	if !found { t.Fatalf("released generation was not collected: %v", removed) }
 	if _, err := os.Stat(filepath.Join(dir, "archive-generations", newGeneration)); err != nil { t.Fatalf("current generation removed: %v", err) }
-	if _, err := snapshot.ReadChunks(ids); err == nil { t.Fatal("read succeeded after snapshot Close") }
+	if _, _, _, err := snapshot.ReadChunks(ids); err == nil { t.Fatal("read succeeded after snapshot Close") }
 }
 
 func TestArchiveLeaseChild(t *testing.T) {
