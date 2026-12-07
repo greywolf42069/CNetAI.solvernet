@@ -11,7 +11,8 @@ The prototype implements:
 - experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;
 - experimental fixed, CDC, and schema-aware random-range readers, including bounded per-chunk DEFLATE reads, that verify only intersecting chunks;
 - a multi-level chunk index with checksummed fixed-size pages and an immutable local snapshot store with atomic HEAD publication;
-- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction;\n- leased archive snapshot handles and online-safe generation GC using shared reader leases and an exclusive publication/GC lock.
+- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction;
+- leased archive snapshot handles and online-safe generation GC using shared reader leases and an exclusive publication/GC lock.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
