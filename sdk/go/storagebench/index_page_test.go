@@ -47,6 +47,83 @@ func TestChunkIndexPagesRoundTripAtEveryLevel(t *testing.T) {
 	if !seenLevels[0] || !seenLevels[1] { t.Fatalf("missing leaf/internal page levels: %+v", seenLevels) }
 }
 
+func TestCompleteChunkIndexTreeEncodingRoundTrips(t *testing.T) {
+	const count = chunkIndexEntriesPerPage*chunkIndexChildrenPerPage + 1
+	chunks := make([]Chunk, count)
+	for i := range chunks {
+		data := make([]byte, 8)
+		data[0] = byte(i >> 24)
+		data[1] = byte(i >> 16)
+		data[2] = byte(i >> 8)
+		data[3] = byte(i)
+		data[4] = 0x5a
+		chunks[i] = Chunk{ID: chunkID(data), Data: data}
+	}
+	index, err := BuildChunkIndex(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	root, pages, err := EncodeChunkIndex(index)
+	if err != nil { t.Fatal(err) }
+	decoded, err := DecodeChunkIndex(root, pages)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(decoded, index) { t.Fatal("complete tree round trip differs") }
+	if err := ValidateChunkIndex(decoded); err != nil { t.Fatalf("decoded tree invalid: %v", err) }
+
+	missing := make(map[uint32][]byte, len(pages)-1)
+	skipped := false
+	for id, page := range pages {
+		if !skipped { skipped = true; continue }
+		missing[id] = page
+	}
+	if _, err := DecodeChunkIndex(root, missing); !errors.Is(err, ErrChunkIndexTree) {
+		t.Fatalf("missing child page: %v", err)
+	}
+	extra := make(map[uint32][]byte, len(pages)+1)
+	for id, page := range pages { extra[id] = page }
+	extra[0xffffffff] = append([]byte(nil), pages[1]...)
+	if _, err := DecodeChunkIndex(root, extra); !errors.Is(err, ErrChunkIndexTree) {
+		t.Fatalf("unreferenced page: %v", err)
+	}
+	corrupt := make(map[uint32][]byte, len(pages))
+	for id, page := range pages { corrupt[id] = append([]byte(nil), page...) }
+	for id := range corrupt { corrupt[id][ChunkIndexPageSize-1] ^= 1; break }
+	if _, err := DecodeChunkIndex(root, corrupt); !errors.Is(err, ErrChunkIndexPageChecksum) {
+		t.Fatalf("corrupt child page: %v", err)
+	}
+}
+
+func TestValidateChunkIndexRejectsBrokenTreeRelationships(t *testing.T) {
+	data := deterministicBytes(200*1024, 0xface)
+	_, chunks, err := Chunkify(data, 1024)
+	if err != nil { t.Fatal(err) }
+	index, err := BuildChunkIndex(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateChunkIndex(index); err != nil { t.Fatal(err) }
+
+	badRoot := index
+	badRoot.RootFences = append([]ChunkIndexFence(nil), index.RootFences...)
+	badRoot.RootFences[0].FirstID[0] ^= 1
+	if err := ValidateChunkIndex(badRoot); !errors.Is(err, ErrChunkIndexTree) {
+		t.Fatalf("wrong root fence: %v", err)
+	}
+	badPages := index
+	badPages.Pages = make(map[uint32]ChunkIndexPage, len(index.Pages))
+	for id, page := range index.Pages { badPages.Pages[id] = page }
+	for id, page := range badPages.Pages {
+		page.Level++
+		badPages.Pages[id] = page
+		break
+	}
+	if err := ValidateChunkIndex(badPages); !errors.Is(err, ErrChunkIndexTree) {
+		t.Fatalf("wrong child level: %v", err)
+	}
+	badEntries := index
+	badEntries.Entries = append([]ChunkIndexEntry(nil), index.Entries...)
+	badEntries.Entries[0].StoredLength++
+	if err := ValidateChunkIndex(badEntries); !errors.Is(err, ErrChunkIndexTree) {
+		t.Fatalf("entry array mismatch: %v", err)
+	}
+}
+
 func TestChunkIndexPageEncodingRejectsMalformedAndCorruptPages(t *testing.T) {
 	data := deterministicBytes(4*1024, 0x1ced)
 	_, chunks, err := Chunkify(data, 1024)
