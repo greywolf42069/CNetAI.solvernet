@@ -126,6 +126,10 @@ func TestChunkArchiveProcessTerminationBoundaries(t *testing.T) {
 			} else if gotGeneration != oldGeneration {
 				t.Fatalf("HEAD changed before publication at %s: %s != %s", stage, gotGeneration, oldGeneration)
 			}
+			// A writer must reacquire the kernel lock after abrupt child exit.
+			if _, err := WriteChunkArchiveSnapshot(dir, oldChunks); err != nil {
+				t.Fatalf("writer lock remained held after child exit: %v", err)
+			}
 		})
 	}
 }
