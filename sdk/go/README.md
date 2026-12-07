@@ -14,7 +14,7 @@ The object envelope is a draft research format, not a frozen network protocol. T
 
 It currently does **not** implement:
 - consensus or finality;
-- a general durable journal/object store or production crash-recovery protocol (the chunk-index snapshot store is a narrow local prototype);
+- a general durable journal/object store or production crash-recovery protocol (the index and chunk-archive stores are narrow local prototypes with single-writer semantics);
 - transaction execution or a VM;
 - peer networking or synchronization;
 - authenticated state proofs;
