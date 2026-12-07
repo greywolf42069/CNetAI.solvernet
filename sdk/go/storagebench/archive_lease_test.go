@@ -141,7 +141,7 @@ func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 
 	close(start)
 	for generation := 1; generation <= publications; generation++ {
-		data := deterministicBytes(4096, int64(0x7100+generation))
+		data := deterministicBytes(4096, uint32(0x7100+generation))
 		_, nextChunks, err := Chunkify(data, 256)
 		if err != nil { t.Fatal(err) }
 		if _, err := WriteChunkArchiveSnapshot(dir, nextChunks); err != nil {
