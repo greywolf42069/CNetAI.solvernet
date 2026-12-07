@@ -9,8 +9,8 @@ The V1 single-root prototype could address only 102 leaf pages × 85 chunk recor
 ## Layout
 
 - 4 KiB leaf pages with 48-byte chunk records (85 entries per page).
-- 4 KiB internal pages with 40-byte child fences (102 children per page).
-- A 4 KiB root/fence page with up to 102 child pages.
+- 4 KiB internal pages with 40-byte child fences (101 children per page).
+- A 4 KiB root/fence page with up to 101 child pages.
 - Additional internal levels are built until the root can address the top level.
 - Page IDs are assigned deterministically from one; chunk records remain globally sorted by content ID.
 
