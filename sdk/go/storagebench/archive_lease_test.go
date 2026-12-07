@@ -38,12 +38,12 @@ func TestLeasedSnapshotPinsGenerationAcrossHeadSwitchAndPrune(t *testing.T) {
 		want := oldData[(i+1)*512:(i+2)*512]
 		if !bytes.Equal(got[id], want) { t.Fatalf("leased read returned wrong bytes for %x", id) }
 	}
-	removed, err := PruneLeasedChunkArchiveGenerations(dir, 1)
+	removed, err := PruneChunkArchiveGenerations(dir, 1)
 	if err != nil { t.Fatal(err) }
 	for _, name := range removed { if name == oldGeneration { t.Fatal("GC removed a generation pinned by an active reader") } }
 	if _, err := os.Stat(filepath.Join(dir, "archive-generations", oldGeneration)); err != nil { t.Fatalf("leased generation disappeared: %v", err) }
 	if err := snapshot.Close(); err != nil { t.Fatal(err) }
-	removed, err = PruneLeasedChunkArchiveGenerations(dir, 1)
+	removed, err = PruneChunkArchiveGenerations(dir, 1)
 	if err != nil { t.Fatal(err) }
 	found := false
 	for _, name := range removed { if name == oldGeneration { found = true } }
