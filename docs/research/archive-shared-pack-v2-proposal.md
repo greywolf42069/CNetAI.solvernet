@@ -105,6 +105,22 @@ This is intentionally an intermediate persistence milestone, not yet a complete 
 
 The accounting assertion requires new pack payload bytes to equal current unique payload bytes minus byte-identical predecessor-reusable payload bytes. This is still filesystem file-byte accounting, not physical device write amplification. It is a deterministic synthetic comparison; the benchmark smoke is not a production latency claim. The workflow now includes the V2 accounting test and one-iteration benchmark smoke alongside the V1 baseline.
 
+### First measured V1 versus V2 result
+
+Linux CI run `47931386784`, commit `2c60861`, Go 1.25, one-iteration benchmark smoke. All 24 fixture/strategy pairs passed accounting. The same helper measured V1 and V2 on the exact same synthetic mutation pair.
+
+| Mutation fixture | V1 file-byte write amp | V2 file-byte write amp | V2 file-byte reduction |
+|---|---:|---:|---:|
+| shifted regions | 1,564–2,417× | 33.32–1,633× | 31.73–97.87% |
+| partial record updates | 9,338–9,433× | 3,897–9,241× | 1.04–58.68% |
+| repeated state subtrees | 17,928–33,288× | 1,404–5,575× | 83.25–92.91% |
+| object-size distribution | 38,898–39,512× | 2,861–16,647× | 57.20–92.76% |
+
+Across all 24 pairs, V2 reduced accounted final-file bytes by **1.04%–97.87%**. The weakest case is partial-record updates with fixed 16 KiB chunking: reuse found zero common payload bytes, so V2's generation/pack metadata overhead produced only a 1.04% reduction. The strongest is shifted regions with schema-aware 4 KiB chunking: 97.87% reduction (V1 270,645 B versus V2 5,765 B). These numbers show the chunking/reuse policy is a first-order economic lever; V2 does not guarantee large savings when the chosen segmentation fails to preserve chunk identity.
+
+V2 accounting includes new pack payload bytes, the full pack-local inventory sidecar, generation reference table, manifest, and V2 HEAD. V1 accounting includes the complete new V1 generation files plus V1 HEAD. This remains final-file byte accounting, not filesystem journal traffic or physical SSD/NAND writes. The benchmark is one iteration per pair and is not a stable latency measurement; the mutation corpus is synthetic and not a claim about production chain workloads. Linux unit/race/vet and all benchmark smoke steps passed; the macOS archive job was still queued at the time this result was recorded.
+
+
 ## Acceptance gates
 
 - V1 tests remain unchanged and green.
