@@ -76,7 +76,7 @@ func (s *ChunkArchiveSnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, In
 	var bytesRead uint64
 	for _, id := range unique {
 		entry := entries[id]
-		if entry.Offset > uint64(^uint64(0)>>1) || entry.StoredLength > uint64(int(^uint(0)>>1)) || entry.StoredLength != entry.PlainLength {
+		if entry.Offset > uint64(^uint64(0)>>1) || uint64(entry.StoredLength) > uint64(int(^uint(0)>>1)) || entry.StoredLength != entry.PlainLength {
 			return nil, stats, bytesRead, ErrChunkArchiveGeneration
 		}
 		data := make([]byte, int(entry.StoredLength))
