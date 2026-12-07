@@ -76,6 +76,51 @@ func TestPublishArchiveGenerationV2RequiresImmediateParentLocation(t *testing.T)
 	}
 }
 
+func TestArchiveGenerationV2PublicationCrashRecovery(t *testing.T) {
+	base := t.TempDir()
+	oldData := []byte("old committed generation")
+	oldArchive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(oldData), Data:oldData}}, nil)
+	if err != nil { t.Fatal(err) }
+	parent, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	if err != nil { t.Fatal(err) }
+	newData := []byte("new candidate generation")
+	newArchive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(newData), Data:newData}}, nil)
+	if err != nil { t.Fatal(err) }
+	crash := errors.New("injected stop after generation directory publication")
+	_, err = publishArchivePackV2GenerationWithHook(base, parent, newArchive, func(stage string) error {
+		if stage == "v2_generation_published" { return crash }
+		return nil
+	})
+	if !errors.Is(err, crash) { t.Fatalf("expected injected stop, got %v", err) }
+	afterCrash, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	if hex.EncodeToString(afterCrash.Generation[:]) != parent { t.Fatal("pre-HEAD crash changed visible HEAD") }
+	// Retrying the exact generation must reuse the already-published immutable
+	// directory and finish HEAD publication rather than failing on EEXIST.
+	recovered, err := PublishArchivePackV2Generation(base, parent, newArchive)
+	if err != nil { t.Fatalf("resume publication: %v", err) }
+	if recovered == parent { t.Fatal("recovery did not advance generation") }
+	afterRecovery, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	if hex.EncodeToString(afterRecovery.Generation[:]) != recovered { t.Fatal("recovery did not publish new HEAD") }
+}
+
+func TestArchiveGenerationV2PostHeadHookReportsCommittedState(t *testing.T) {
+	base := t.TempDir()
+	data := []byte("post HEAD hook payload")
+	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
+	if err != nil { t.Fatal(err) }
+	injected := errors.New("stop after head rename")
+	_, err = publishArchivePackV2GenerationWithHook(base, "", archive, func(stage string) error {
+		if stage == "v2_head_published" { return injected }
+		return nil
+	})
+	if !errors.Is(err, injected) { t.Fatalf("expected injected post-commit error, got %v", err) }
+	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil {
+		t.Fatalf("HEAD hook fired after commit but generation is unreadable: %v", err)
+	}
+}
+
 func TestLoadArchiveGenerationV2RejectsManifestAndReferenceTampering(t *testing.T) {
 	base := t.TempDir()
 	data := []byte("tamper-evident generation")
