@@ -41,6 +41,9 @@ jobs:
       - name: Chunk index benchmark smoke
         working-directory: sdk/go
         run: go test -run '^$' -bench '^BenchmarkChunkIndexRangeLookup$' -benchtime=1x -benchmem -count=1 -v ./storagebench
+      - name: Chunk index page encoding smoke
+        working-directory: sdk/go
+        run: go test -run TestChunkIndexPage -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
