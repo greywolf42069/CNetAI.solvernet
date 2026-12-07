@@ -1,0 +1,165 @@
+package storagebench
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+var ErrArchivePackV2SnapshotClosed = errors.New("shared archive v2 snapshot is closed")
+
+type ArchivePackV2Snapshot struct {
+	Generation string
+	Locations map[ChunkID]ArchivePackLocation
+	packs map[ArchivePackID]*os.File
+	lease *os.File
+	closed bool
+	mu sync.RWMutex
+}
+
+// OpenArchivePackV2Snapshot resolves V2 HEAD, acquires a generation lease, and
+// opens every referenced pack descriptor while holding the shared publication
+// lock. Metadata and pack-local sidecars are validated without hashing payloads.
+func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
+	unlock, err := acquireChunkArchiveReadLock(baseDir)
+	if err != nil { return nil, err }
+	defer unlock()
+	metadata, err := LoadArchiveGenerationV2Snapshot(baseDir)
+	if err != nil { return nil, err }
+	generation := hex.EncodeToString(metadata.Generation[:])
+	lease, err := acquireChunkArchiveGenerationLease(baseDir, "v2-"+generation, false, false)
+	if err != nil { return nil, err }
+	snapshot := &ArchivePackV2Snapshot{
+		Generation:generation, Locations:metadata.Locations,
+		packs:make(map[ArchivePackID]*os.File), lease:lease,
+	}
+	fail := func(cause error) (*ArchivePackV2Snapshot, error) {
+		for _, file := range snapshot.packs { _ = file.Close() }
+		_ = releaseChunkArchiveLock(lease)
+		return nil, cause
+	}
+	packsDir := filepath.Join(baseDir, "packs")
+	if err := validateArchiveV2Directory(packsDir); err != nil { return fail(err) }
+	packIDs := make(map[ArchivePackID]struct{})
+	for _, location := range metadata.Locations { packIDs[location.PackID] = struct{}{} }
+	for packID := range packIDs {
+		name := hex.EncodeToString(packID[:])+".dat"
+		path := filepath.Join(packsDir, name)
+		file, err := openChunkArchiveRegularFile(path)
+		if err != nil { return fail(err) }
+		info, err := file.Stat()
+		if err != nil { _ = file.Close(); return fail(err) }
+		if !info.Mode().IsRegular() { _ = file.Close(); return fail(ErrArchivePackV2) }
+		sidecar, err := readArchiveV2RegularFile(path+".refs")
+		if err != nil { _ = file.Close(); return fail(err) }
+		packLocations, err := DecodeArchivePackV2Locations(sidecar, uint32(len(sidecar)/archivePackV2LocationSize))
+		if err != nil { _ = file.Close(); return fail(err) }
+		if err := validateArchivePackV2Layout(packID, packLocations, uint64(info.Size())); err != nil {
+			_ = file.Close()
+			return fail(err)
+		}
+		for id, location := range metadata.Locations {
+			if location.PackID != packID { continue }
+			if packLocations[id] != location || uint64(location.StoredLength) > uint64(info.Size())-location.Offset {
+				_ = file.Close()
+				return fail(ErrArchivePackV2)
+			}
+		}
+		snapshot.packs[packID] = file
+	}
+	return snapshot, nil
+}
+
+// ReadChunks verifies selected records by content ID through already-open pack
+// descriptors. It does not reopen paths and remains safe while the generation
+// lease pins every referenced pack against pack-aware GC.
+func (s *ArchivePackV2Snapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, uint64, error) {
+	if s == nil { return nil, 0, ErrArchivePackV2SnapshotClosed }
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed { return nil, 0, ErrArchivePackV2SnapshotClosed }
+	unique := uniqueChunkIDs(ids)
+	out := make(map[ChunkID][]byte, len(unique))
+	var bytesRead uint64
+	for _, id := range unique {
+		location, ok := s.Locations[id]
+		if !ok { return nil, bytesRead, ErrChunkMissing }
+		file := s.packs[location.PackID]
+		if file == nil || location.Offset > uint64(^uint64(0)>>1) ||
+			uint64(location.StoredLength) > uint64(int(^uint(0)>>1)) ||
+			uint64(location.StoredLength) > ^uint64(0)-location.Offset {
+			return nil, bytesRead, ErrArchivePackV2
+		}
+		data := make([]byte, int(location.StoredLength))
+		n, err := file.ReadAt(data, int64(location.Offset))
+		if err != nil && err != io.EOF { return nil, bytesRead, err }
+		if n != len(data) { return nil, bytesRead, io.ErrUnexpectedEOF }
+		if chunkID(data) != id { return nil, bytesRead, ErrChunkHashMismatch }
+		out[id] = data
+		bytesRead += uint64(n)
+	}
+	return out, bytesRead, nil
+}
+
+// FullAudit hashes every referenced pack against its complete pack-local
+// inventory sidecar. Selected reads remain cheaper and verify only requested chunks.
+func (s *ArchivePackV2Snapshot) FullAudit() error {
+	if s == nil { return ErrArchivePackV2SnapshotClosed }
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed { return ErrArchivePackV2SnapshotClosed }
+	for packID, file := range s.packs {
+		if _, err := file.Seek(0, io.SeekStart); err != nil { return err }
+		pack, err := io.ReadAll(file)
+		if err != nil { return err }
+		if _, err := file.Seek(0, io.SeekStart); err != nil { return err }
+		path := filepath.Join(filepath.Dir(file.Name()), hex.EncodeToString(packID[:])+".dat.refs")
+		refs, err := readArchiveV2RegularFile(path)
+		if err != nil { return err }
+		locations, err := DecodeArchivePackV2Locations(refs, uint32(len(refs)/archivePackV2LocationSize))
+		if err != nil { return err }
+		if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return err }
+	}
+	return nil
+}
+
+// Close closes all pinned pack descriptors and releases the generation lease.
+// It is safe to call more than once.
+func (s *ArchivePackV2Snapshot) Close() error {
+	if s == nil { return nil }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed { return nil }
+	s.closed = true
+	var first error
+	for _, file := range s.packs {
+		if err := file.Close(); err != nil && first == nil { first = err }
+	}
+	if err := releaseChunkArchiveLock(s.lease); err != nil && first == nil { first = err }
+	return first
+}
+
+func validateArchivePackV2Layout(packID ArchivePackID, locations map[ChunkID]ArchivePackLocation, packSize uint64) error {
+	ids := make([]ChunkID, 0, len(locations))
+	for id, location := range locations {
+		if location.PackID == packID { ids = append(ids, id) }
+	}
+	if len(ids) == 0 || packID == (ArchivePackID{}) { return ErrArchivePackV2 }
+	sortChunkIDs(ids)
+	var expected uint64
+	for _, id := range ids {
+		location := locations[id]
+		if location.Offset != expected || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+			uint64(location.StoredLength) > ^uint64(0)-expected { return ErrArchivePackV2 }
+		expected += uint64(location.StoredLength)
+	}
+	if expected != packSize { return ErrArchivePackV2 }
+	return nil
+}
+
+func sortChunkIDs(ids []ChunkID) {
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+}
