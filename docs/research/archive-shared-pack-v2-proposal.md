@@ -92,8 +92,9 @@ A second prototype layer now exists in `sdk/go/storagebench/archive_generation_v
 - The writer requires an explicit expected-parent generation. If HEAD changed since the caller prepared its predecessor reuse map, publication fails with `ErrArchiveGenerationV2Conflict`; an already-written pack can remain as a harmless orphan.
 - Every inherited chunk location must exactly match the immediate predecessor's location table. All referenced packs are opened without following symlinks and fully verified before HEAD publication.
 - `LoadArchiveGenerationV2Snapshot` validates V2 HEAD, manifest checksum/commitment, reference-table hash/length, and canonical location encoding. It does not open packs or claim reader lease safety.
+- Publication fault hooks cover generation sync, generation rename, temporary HEAD sync, and post-HEAD publication. A retry can validate and reuse an identical generation directory left by a crash after generation rename but before HEAD publication, then complete the HEAD commit.
 
-This is intentionally an intermediate persistence milestone, not yet a complete archive reader. The reference table is currently a flat canonical table rather than the proposed paged 80-byte index tree. There is not yet a V2 snapshot handle, generation lease integration, pack-aware GC, or crash-injection matrix. The V2 directory and HEAD namespace are isolated from V1. Linux and macOS CI now include the generation codec/publication tests.
+This is intentionally an intermediate persistence milestone, not yet a complete archive reader. The reference table is currently a flat canonical table rather than the proposed paged 80-byte index tree. There is not yet a V2 snapshot handle, generation lease integration, or pack-aware GC. Initial deterministic fault-injection tests now cover a stop after generation rename (old HEAD remains visible, retry completes publication) and a stop after HEAD publication (new generation remains readable). The full crash matrix is still outstanding. The V2 directory and HEAD namespace are isolated from V1. Linux and macOS CI now include the generation codec/publication tests.
 
 ## Acceptance gates
 
