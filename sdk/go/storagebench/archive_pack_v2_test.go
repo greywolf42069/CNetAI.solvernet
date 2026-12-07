@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"math"
+	"os"
 	"testing"
 )
 
@@ -35,6 +36,27 @@ func TestBuildArchivePackV2ReusesVerifiedPredecessorChunks(t *testing.T) {
 	}
 	newLocation := current.Locations[chunkID(newC)]
 	if newLocation.PackID != current.ID || newLocation.Offset != 0 || newLocation.StoredLength != uint32(len(newC)) { t.Fatalf("bad new location: %+v", newLocation) }
+}
+
+func TestArchivePackV2FilePublicationAndReadVerification(t *testing.T) {
+	base := t.TempDir()
+	a := []byte("durable pack chunk A")
+	b := []byte("durable pack chunk B")
+	pack, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b}}, nil)
+	if err != nil { t.Fatal(err) }
+	path, err := WriteArchivePackV2File(base, pack.ID, pack.NewPack, pack.Locations)
+	if err != nil { t.Fatal(err) }
+	if _, err := os.Stat(path); err != nil { t.Fatalf("published pack missing: %v", err) }
+	loaded, err := ReadArchivePackV2File(base, pack.ID, pack.Locations)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(loaded, pack.NewPack) { t.Fatal("loaded pack bytes differ") }
+	// Re-publishing identical content is idempotent and does not change identity.
+	again, err := WriteArchivePackV2File(base, pack.ID, pack.NewPack, pack.Locations)
+	if err != nil { t.Fatal(err) }
+	if again != path { t.Fatalf("idempotent publication path %q != %q", again, path) }
+	// Pack paths are content-derived; tampering is detected on read.
+	if err := os.WriteFile(path, []byte("tampered"), 0o600); err != nil { t.Fatal(err) }
+	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("tampered pack accepted: %v", err) }
 }
 
 func TestBuildArchivePackV2IsDeterministicAndRejectsEmptyChunks(t *testing.T) {
