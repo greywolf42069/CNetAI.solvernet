@@ -13,8 +13,9 @@ import (
 // unlinking it could let competing processes lock different inodes.
 func acquireChunkArchiveLock(baseDir string) (func() error, error) {
 	path := filepath.Join(baseDir, ".archive.lock")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil { return nil, err }
+	file := os.NewFile(uintptr(fd), path)
 	info, err := file.Stat()
 	if err != nil { _ = file.Close(); return nil, err }
 	if !info.Mode().IsRegular() { _ = file.Close(); return nil, ErrChunkArchiveLock }
