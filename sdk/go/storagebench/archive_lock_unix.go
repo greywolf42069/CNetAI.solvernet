@@ -3,7 +3,8 @@
 package storagebench
 
 import (
-	"errors"\n\t"os"
+	"errors"
+	"os"
 	"path/filepath"
 	"syscall"
 )
