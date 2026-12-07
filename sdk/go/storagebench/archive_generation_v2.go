@@ -126,10 +126,34 @@ func PublishArchivePackV2Generation(baseDir, expectedParent string, archive Arch
 	current, err := readArchiveGenerationV2Head(baseDir)
 	if err != nil && !os.IsNotExist(err) { return "", err }
 	currentName := ""
-	if err == nil { currentName = hex.EncodeToString(current.Generation[:]) }
+	var parentSnapshot ArchiveGenerationV2Snapshot
+	if err == nil {
+		currentName = hex.EncodeToString(current.Generation[:])
+		parentSnapshot, err = LoadArchiveGenerationV2Snapshot(baseDir)
+		if err != nil { return "", err }
+	}
 	if currentName != expectedParent { return "", ErrArchiveGenerationV2Conflict }
 	var previous [32]byte
 	if currentName != "" { previous = current.Generation }
+	// Every inherited location must be an exact location in the immediate
+	// predecessor. This enforces predecessor-only reuse and prevents a caller
+	// from smuggling an untracked historical pack into the new generation.
+	packIDs := make(map[ArchivePackID]struct{})
+	for id, location := range archive.Locations {
+		if location.PackID == archive.ID && archive.ID != (ArchivePackID{}) {
+			// Newly introduced chunks must reside in this generation's new pack.
+		} else {
+			parentLocation, ok := parentSnapshot.Locations[id]
+			if !ok || parentLocation != location { return "", ErrArchiveGenerationV2 }
+		}
+		packIDs[location.PackID] = struct{}{}
+	}
+	if archive.ID == (ArchivePackID{}) && len(archive.NewPack) != 0 { return "", ErrArchiveGenerationV2 }
+	// Validate every referenced pack while publication is serialized. A pack
+	// must be durable and byte-valid before the generation can become visible.
+	for packID := range packIDs {
+		if _, err := ReadArchivePackV2File(baseDir, packID, archive.Locations); err != nil { return "", err }
+	}
 	refsHash := sha256.Sum256(refs)
 	manifest, generation, err := EncodeArchiveGenerationV2Manifest(ArchiveGenerationV2Manifest{
 		Previous:previous, ReferencesHash:refsHash, ReferencesSize:uint64(len(refs)),
