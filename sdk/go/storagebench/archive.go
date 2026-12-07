@@ -18,7 +18,7 @@ var (
 	ErrChunkArchiveGeneration = errors.New("chunk archive generation mismatch")
 )
 
-const chunkArchiveHeadSize = 104
+const chunkArchiveHeadSize = 136
 
 type chunkArchiveHead struct {
 	Generation [32]byte
@@ -195,16 +195,15 @@ func encodeChunkArchiveHead(h chunkArchiveHead) []byte {
 	copy(out[8:40], h.Generation[:])
 	copy(out[40:72], h.IndexRoot[:])
 	copy(out[72:104], h.PayloadHash[:])
-	sum := chunkArchiveHeadChecksum(out[:72])
-	copy(out[72:104], sum[:])
-	copy(out[72:104], h.PayloadHash[:])
-	_ = binary.BigEndian
+	sum := chunkArchiveHeadChecksum(out[:104])
+	copy(out[104:136], sum[:])
 	return out
 }
 
 func decodeChunkArchiveHead(data []byte) (chunkArchiveHead, error) {
 	if len(data) != chunkArchiveHeadSize || !bytes.Equal(data[:4], []byte("SLCH")) || data[4] != 1 || data[5] != 0 || data[6] != 0 || data[7] != 0 { return chunkArchiveHead{}, ErrChunkArchiveHead }
-	// The checksum is carried in the final 32 bytes; payload hash is bound by generation digest.
+	expected := chunkArchiveHeadChecksum(data[:104])
+	if !bytes.Equal(data[104:136], expected[:]) { return chunkArchiveHead{}, ErrChunkArchiveHead }
 	var h chunkArchiveHead
 	copy(h.Generation[:], data[8:40])
 	copy(h.IndexRoot[:], data[40:72])
