@@ -3,6 +3,7 @@ package storagebench
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -119,6 +120,60 @@ func TestIndexSnapshotRejectsMissingAndUnexpectedPageFiles(t *testing.T) {
 			if _, _, err := LoadIndexSnapshot(dir); err == nil { t.Fatal("expected invalid generation error") }
 		})
 	}
+}
+
+func TestIndexSnapshotSurvivesSubprocessTerminationAtPublicationBoundaries(t *testing.T) {
+	stages := []struct {
+		name string
+		wantNew bool
+	}{
+		{"generation_synced", false},
+		{"generation_published", false},
+		{"head_temp_synced", false},
+		{"head_published", true},
+	}
+	for _, stage := range stages {
+		t.Run(stage.name, func(t *testing.T) {
+			dir := t.TempDir()
+			oldIndex := buildSnapshotTestIndex(t, 0x21)
+			newIndex := buildSnapshotTestIndex(t, 0x82)
+			if _, err := WriteIndexSnapshot(dir, oldIndex); err != nil { t.Fatal(err) }
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestIndexSnapshotCrashHelper$")
+			cmd.Env = append(os.Environ(),
+				"SOLVERNET_INDEX_CRASH_DIR="+dir,
+				"SOLVERNET_INDEX_CRASH_STAGE="+stage.name,
+			)
+			err := cmd.Run()
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 86 {
+				t.Fatalf("helper exit=%v, want simulated crash code 86", err)
+			}
+
+			got, _, err := LoadIndexSnapshot(dir)
+			if err != nil { t.Fatal(err) }
+			want := oldIndex
+			if stage.wantNew { want = newIndex }
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("stage %s exposed partial or wrong generation", stage.name)
+			}
+		})
+	}
+}
+
+// TestIndexSnapshotCrashHelper runs only in the subprocess launched by the
+// parent test. os.Exit deliberately bypasses cleanup to model process death.
+func TestIndexSnapshotCrashHelper(t *testing.T) {
+	dir := os.Getenv("SOLVERNET_INDEX_CRASH_DIR")
+	stage := os.Getenv("SOLVERNET_INDEX_CRASH_STAGE")
+	if dir == "" || stage == "" { return }
+	index := buildSnapshotTestIndex(t, 0x82)
+	_, err := writeIndexSnapshotWithHook(dir, index, func(current string) error {
+		if current == stage { os.Exit(86) }
+		return nil
+	})
+	if err != nil { os.Exit(87) }
+	os.Exit(88)
 }
 
 func TestIndexSnapshotRoundTripsEmptyIndex(t *testing.T) {
