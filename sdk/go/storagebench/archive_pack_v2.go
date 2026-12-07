@@ -101,7 +101,7 @@ func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandi
 // EncodeArchivePackV2Locations serializes the complete location map in sorted
 // ChunkID order. The encoding is canonical and rejects invalid lengths/offsets.
 func EncodeArchivePackV2Locations(locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
-	if uint64(len(locations)) > ((uint64(int(^uint(0)>>1))-archivePackV2HeaderSize-32)/archivePackV2LocationSize || uint64(len(locations)) > math.MaxUint32 {
+	if uint64(len(locations)) > (uint64(int(^uint(0)>>1))-archivePackV2HeaderSize-32)/archivePackV2LocationSize || uint64(len(locations)) > math.MaxUint32 {
 		return nil, ErrArchivePackV2
 	}
 	ids := make([]ChunkID, 0, len(locations))
