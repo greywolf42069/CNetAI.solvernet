@@ -53,6 +53,45 @@ jobs:
       - name: Persistent chunk archive smoke
         working-directory: sdk/go
         run: go test -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' -count=1 ./storagebench
+      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -bench '^BenchmarkArchiveReaderOpenVsFullAudit
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
