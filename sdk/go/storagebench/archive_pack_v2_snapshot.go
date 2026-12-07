@@ -15,7 +15,7 @@ var ErrArchivePackV2SnapshotClosed = errors.New("shared archive v2 snapshot is c
 
 type ArchivePackV2Snapshot struct {
 	Generation string
-	Locations map[ChunkID]ArchivePackLocation
+	locations map[ChunkID]ArchivePackLocation
 	packs map[ArchivePackID]*os.File
 	lease *os.File
 	closed bool
@@ -35,7 +35,7 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 	lease, err := acquireChunkArchiveGenerationLease(baseDir, "v2-"+generation, false, false)
 	if err != nil { return nil, err }
 	snapshot := &ArchivePackV2Snapshot{
-		Generation:generation, Locations:metadata.Locations,
+		Generation:generation, locations:metadata.Locations,
 		packs:make(map[ArchivePackID]*os.File), lease:lease,
 	}
 	fail := func(cause error) (*ArchivePackV2Snapshot, error) {
@@ -77,6 +77,15 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 	return snapshot, nil
 }
 
+// LocationCount returns the number of chunk IDs in this immutable snapshot.
+func (s *ArchivePackV2Snapshot) LocationCount() int {
+	if s == nil { return 0 }
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed { return 0 }
+	return len(s.locations)
+}
+
 // ReadChunks verifies selected records by content ID through already-open pack
 // descriptors. It does not reopen paths and remains safe while the generation
 // lease pins every referenced pack against pack-aware GC.
@@ -89,7 +98,7 @@ func (s *ArchivePackV2Snapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, u
 	out := make(map[ChunkID][]byte, len(unique))
 	var bytesRead uint64
 	for _, id := range unique {
-		location, ok := s.Locations[id]
+		location, ok := s.locations[id]
 		if !ok { return nil, bytesRead, ErrChunkMissing }
 		file := s.packs[location.PackID]
 		if file == nil || location.Offset > uint64(^uint64(0)>>1) ||
