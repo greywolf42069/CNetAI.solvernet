@@ -8,7 +8,7 @@ The V1 single-root prototype could address only 102 leaf pages × 85 chunk recor
 
 ## Layout
 
-- 4 KiB leaf pages with 48-byte chunk records (85 entries per page).
+- 4 KiB leaf pages with 48-byte chunk records (84 entries per page).
 - 4 KiB internal pages with 40-byte child fences (101 children per page).
 - A 4 KiB root/fence page with up to 101 child pages.
 - Additional internal levels are built until the root can address the top level.
@@ -33,7 +33,7 @@ The index still uses fixed-width chunk IDs, stored offsets, stored lengths, and 
 
 ## Scale test
 
-The test corpus creates 8,671 unique chunks, enough to require 103 leaf pages. V2 builds two internal pages above those leaves and a two-entry root. A batch targeting the first leaf, the final leaf in the first internal page, and the final leaf in the second internal page touches six pages total: one root, two internal pages, and three leaves.
+The test corpus creates 8,485 unique chunks, enough to require 102 leaf pages. V2 builds two internal pages above those leaves and a two-entry root. A batch targeting the first leaf, the final leaf in the first internal page, and the final leaf in the second internal page touches six pages total: one root, two internal pages, and three leaves.
 
 This specifically crosses the V1 single-root boundary. It proves the in-memory traversal handles multiple levels; it does not establish production-scale throughput or durability.
 
@@ -55,7 +55,7 @@ go test -run '^$' -bench '^BenchmarkChunkIndexRangeLookup$' -benchtime=1x -bench
 ## Limits
 
 - This is a sorted-page tree model, not a B-tree implementation with sibling links, split/merge, rebalancing, WAL, or crash recovery.
-- It builds the entire index in memory and assigns deterministic offsets; no page serialization or disk I/O exists.
+- It builds the entire index in memory and assigns deterministic offsets. Page serialization exists, but no disk I/O, WAL, or crash recovery exists.
 - Root and internal pages are charged once per batch. Cache residency and repeated requests are not modeled.
 - It indexes chunks only. Object manifests, version roots, and lifecycle records need separate authenticated lookup paths.
 - The page-ID and maximum-level bounds remain explicit implementation limits.
