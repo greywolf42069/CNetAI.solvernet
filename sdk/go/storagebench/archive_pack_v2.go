@@ -212,6 +212,7 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 		return "", nil
 	}
 	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return "", err }
+	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
 	unlock, err := acquireChunkArchiveLock(baseDir)
 	if err != nil { return "", err }
 	defer unlock()
