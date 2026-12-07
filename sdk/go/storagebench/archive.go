@@ -30,7 +30,15 @@ type chunkArchiveHead struct {
 // WriteChunkArchiveSnapshot persists deduplicated raw chunk payloads in sorted
 // ChunkID order, builds matching index offsets, and atomically publishes HEAD.
 // The archive is immutable and single-writer; this is a local prototype.
-func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {\n\treturn writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)\n}\n\nfunc writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func(string) error) (string, error) {
+func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
+	return writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)
+}
+
+func writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func(string) error) (string, error) {
+	return writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)
+}
+
+func writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func(string) error) (string, error) {
 	unique, _, err := DeduplicateChunks(chunks)
 	if err != nil { return "", err }
 	ids := make([]ChunkID, 0, len(unique))
@@ -41,6 +49,9 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	root, pages, err := EncodeChunkIndex(index)
 	if err != nil { return "", err }
 	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
+	unlock, err := acquireChunkArchiveLock(baseDir)
+	if err != nil { return "", err }
+	defer unlock()
 	gens := filepath.Join(baseDir, "archive-generations")
 	if err := os.MkdirAll(gens, 0o700); err != nil { return "", err }
 	info, err := os.Lstat(gens)
@@ -61,6 +72,7 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	generation := chunkArchiveDigest(root, pages, payloadHash, payloadSize)
 	name := hex.EncodeToString(generation[:])
 	if err := syncDirectory(stage); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "generation_synced"); err != nil { return "", err }
 	final := filepath.Join(gens, name)
 	if _, err := os.Lstat(final); err == nil {
 		existingRoot, existingPages, _, existingPayloadHash, existingPayloadSize, readErr := readChunkArchiveGeneration(final)
@@ -73,6 +85,7 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 		keep = true
 		if err := syncDirectory(gens); err != nil { return "", err }
 	}
+	if err := runChunkArchiveHook(hook, "generation_published"); err != nil { return "", err }
 	head := encodeChunkArchiveHead(chunkArchiveHead{Generation:generation, IndexRoot:sha256.Sum256(root), PayloadHash:payloadHash})
 	tmp, err := os.CreateTemp(baseDir, ".ARCHIVE_HEAD-")
 	if err != nil { return "", err }
@@ -84,9 +97,11 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	if n != len(head) { _ = tmp.Close(); return "", io.ErrShortWrite }
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return "", err }
 	if err := tmp.Close(); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "head_temp_synced"); err != nil { return "", err }
 	if err := os.Rename(tmpName, filepath.Join(baseDir, "ARCHIVE_HEAD")); err != nil { return "", err }
 	published = true
 	if err := syncDirectory(baseDir); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "head_published"); err != nil { return "", err }
 	return name, nil
 }
 
@@ -266,4 +281,10 @@ func chunkArchiveDigest(root []byte, pages map[uint32][]byte, payloadHash [32]by
 	binary.BigEndian.PutUint64(word[:],payloadSize); _, _ = h.Write(word[:])
 	var digest [32]byte; copy(digest[:],h.Sum(nil)); return digest
 }
-\nfunc runChunkArchiveHook(hook func(string) error, stage string) error { if hook == nil { return nil }; return hook(stage) }\n
+
+func runChunkArchiveHook(hook func(string) error, stage string) error { if hook == nil { return nil }; return hook(stage) }
+
+func runChunkArchiveHook(hook func(string) error, stage string) error {
+	if hook == nil { return nil }
+	return hook(stage)
+}
