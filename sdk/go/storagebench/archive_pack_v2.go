@@ -6,6 +6,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
+	"encoding/hex"
+	"io"
 	"sort"
 )
 
@@ -196,4 +200,60 @@ func VerifyArchivePackV2(packID ArchivePackID, pack []byte, locations map[ChunkI
 	}
 	if expectedOffset != uint64(len(pack)) || archivePackV2Digest(ids, chunks) != packID { return ErrArchivePackV2 }
 	return nil
+}
+// WriteArchivePackV2File durably publishes one immutable content-addressed pack
+// under <baseDir>/packs. It serializes with the archive publication lock, verifies
+// the pack against the complete location table before writing, syncs the staged
+// file, renames it to its content-derived name, and syncs the packs directory.
+// An empty pack ID is a no-op for generations that reuse every chunk.
+func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, locations map[ChunkID]ArchivePackLocation) (string, error) {
+	if packID == (ArchivePackID{}) {
+		if len(pack) != 0 { return "", ErrArchivePackV2 }
+		return "", nil
+	}
+	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return "", err }
+	unlock, err := acquireChunkArchiveLock(baseDir)
+	if err != nil { return "", err }
+	defer unlock()
+	packsDir := filepath.Join(baseDir, "packs")
+	if err := os.MkdirAll(packsDir, 0o700); err != nil { return "", err }
+	info, err := os.Lstat(packsDir)
+	if err != nil || !info.IsDir() { return "", ErrArchivePackV2 }
+	name := hex.EncodeToString(packID[:])+".dat"
+	final := filepath.Join(packsDir, name)
+	if existingInfo, statErr := os.Lstat(final); statErr == nil {
+		if !existingInfo.Mode().IsRegular() { return "", ErrArchivePackV2 }
+		existing, readErr := os.ReadFile(final)
+		if readErr != nil { return "", readErr }
+		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, locations) != nil { return "", ErrArchivePackV2 }
+		return final, nil
+	} else if !os.IsNotExist(statErr) { return "", statErr }
+	stage, err := os.CreateTemp(packsDir, ".stage-pack-")
+	if err != nil { return "", err }
+	stageName := stage.Name()
+	published := false
+	defer func() { if !published { _ = os.Remove(stageName) } }()
+	n, writeErr := stage.Write(pack)
+	if writeErr != nil { _ = stage.Close(); return "", writeErr }
+	if n != len(pack) { _ = stage.Close(); return "", io.ErrShortWrite }
+	if err := stage.Sync(); err != nil { _ = stage.Close(); return "", err }
+	if err := stage.Close(); err != nil { return "", err }
+	if err := os.Rename(stageName, final); err != nil { return "", err }
+	published = true
+	if err := syncDirectory(packsDir); err != nil { return "", err }
+	return final, nil
+}
+
+// ReadArchivePackV2File opens and verifies an immutable pack. The caller must
+// already hold the generation lease that keeps this pack reachable during the read.
+func ReadArchivePackV2File(baseDir string, packID ArchivePackID, locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
+	if packID == (ArchivePackID{}) { return nil, ErrArchivePackV2 }
+	path := filepath.Join(baseDir, "packs", hex.EncodeToString(packID[:])+".dat")
+	info, err := os.Lstat(path)
+	if err != nil { return nil, err }
+	if !info.Mode().IsRegular() { return nil, ErrArchivePackV2 }
+	pack, err := os.ReadFile(path)
+	if err != nil { return nil, err }
+	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return nil, err }
+	return pack, nil
 }
