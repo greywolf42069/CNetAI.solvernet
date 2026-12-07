@@ -26,6 +26,28 @@ func TestArchivePackV2SnapshotReadsSelectedChunksAndFullAudits(t *testing.T) {
 	}
 }
 
+func TestArchivePackV2SnapshotProvidesVerifiedPredecessorCandidates(t *testing.T) {
+	base := t.TempDir()
+	a := []byte("candidate reuse A")
+	b := []byte("candidate reuse B")
+	first, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := PublishArchivePackV2Generation(base, "", first); err != nil { t.Fatal(err) }
+	snapshot, err := OpenArchivePackV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	defer snapshot.Close()
+	candidates, err := snapshot.PredecessorCandidates([]Chunk{
+		{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b},
+	})
+	if err != nil { t.Fatal(err) }
+	if len(candidates) != 1 || !bytes.Equal(candidates[chunkID(a)].Data, a) {
+		t.Fatalf("unexpected verified predecessor candidates: %+v", candidates)
+	}
+	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b}}, candidates)
+	if err != nil { t.Fatal(err) }
+	if second.ReusedChunkCount != 1 || second.NewChunkCount != 1 { t.Fatalf("reuse not applied: %+v", second) }
+}
+
 func TestArchivePackV2SnapshotPinsOldGenerationAcrossPublication(t *testing.T) {
 	base := t.TempDir()
 	a := []byte("leased old snapshot chunk A")
