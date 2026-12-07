@@ -18,7 +18,7 @@ import (
 type ChunkArchiveSnapshot struct {
 	Index ChunkIndex
 	Generation string
-	Payload *os.File
+	payload *os.File
 	lease *os.File
 	closed bool
 	mu sync.RWMutex
@@ -44,7 +44,7 @@ func OpenChunkArchiveSnapshot(baseDir string) (*ChunkArchiveSnapshot, error) {
 		_ = payload.Close(); _ = releaseChunkArchiveLock(lease)
 		return nil, ErrChunkArchiveGeneration
 	}
-	return &ChunkArchiveSnapshot{Index:index, Generation:generation, Payload:payload, lease:lease}, nil
+	return &ChunkArchiveSnapshot{Index:index, Generation:generation, payload:payload, lease:lease}, nil
 }
 
 // Close releases the generation lease and payload descriptor. It is safe to
@@ -56,7 +56,7 @@ func (s *ChunkArchiveSnapshot) Close() error {
 	if s.closed { return nil }
 	s.closed = true
 	var payloadErr, leaseErr error
-	if s.Payload != nil { payloadErr = s.Payload.Close() }
+	if s.payload != nil { payloadErr = s.Payload.Close() }
 	if s.lease != nil { leaseErr = releaseChunkArchiveLock(s.lease) }
 	if payloadErr != nil { return payloadErr }
 	return leaseErr
@@ -76,7 +76,7 @@ func (s *ChunkArchiveSnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, In
 	var bytesRead uint64
 	for _, id := range unique {
 		entry := entries[id]
-		if entry.Offset > uint64(^uint64(0)>>1) || entry.StoredLength != entry.PlainLength {
+		if entry.Offset > uint64(^uint64(0)>>1) || entry.StoredLength > uint64(int(^uint(0)>>1)) || entry.StoredLength != entry.PlainLength {
 			return nil, stats, bytesRead, ErrChunkArchiveGeneration
 		}
 		data := make([]byte, int(entry.StoredLength))
