@@ -41,8 +41,8 @@ The module currently uses only the Go standard library. Dependency and resource 
 
 ## Next implementation gates
 
-1. Add process-termination and filesystem-fault tests for the chunk archive, then validate fsync/rename semantics on Linux and macOS.
-2. Add filesystem-fault/power-loss injection and migrate all long-lived archive readers to the lease-aware snapshot handle; the legacy path-based prune API remains quiescent/offline only.
+1. Add filesystem-fault and power-loss injection beyond the existing process-termination tests.
+2. Migrate any future long-lived readers to the lease-aware snapshot handle; the legacy path-based prune API remains quiescent/offline only.
 3. Measure cold-cache ReadAt latency, index-page read amplification, archive creation cost, and write amplification.
 4. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
 5. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
