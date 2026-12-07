@@ -3,7 +3,7 @@
 package storagebench
 
 import (
-	"os"
+	"errors"\n\t"os"
 	"path/filepath"
 	"syscall"
 )
@@ -49,4 +49,8 @@ func acquireChunkArchiveGenerationLease(baseDir, generation string, exclusive, n
 	mode := syscall.LOCK_SH
 	if exclusive { mode = syscall.LOCK_EX }
 	return openChunkArchiveLock(filepath.Join(dir, generation+".lock"), mode, nonblock)
+}
+
+func isChunkArchiveLeaseBusy(err error) bool {
+	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
 }
