@@ -47,6 +47,9 @@ jobs:
       - name: Complete index tree encoding smoke
         working-directory: sdk/go
         run: go test -run 'TestCompleteChunkIndexTree|TestValidateChunkIndex' -count=1 ./storagebench
+      - name: Atomic index snapshot smoke
+        working-directory: sdk/go
+        run: go test -run TestIndexSnapshot -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
