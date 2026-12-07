@@ -47,7 +47,11 @@ Tests cover:
 
 This first version stores raw chunks only. Compressed chunks require an explicit codec field and separate stored/plain length semantics; the current disk reader deliberately rejects compressed index entries rather than guessing a codec.
 
-Writers and GC serialize through an exclusive persistent advisory flock on Unix (Linux/macOS); the kernel releases it if the process exits or crashes. Readers acquire the same publication lock in shared mode, resolve and validate ARCHIVE_HEAD, then acquire a shared per-generation lease before releasing the publication lock. The payload descriptor remains open for the handle lifetime, and reads use that descriptor rather than reopening a path. This prevents GC from racing the HEAD-to-lease handoff. Platforms without the Unix lock implementation fail closed.\n\n`OpenChunkArchiveSnapshot` returns a leased handle; callers must call `Close`. Process death also releases the kernel lease. `ChunkArchiveSnapshot.ReadChunks` performs content-ID and length verification using positional reads through the pinned descriptor. `PruneLeasedChunkArchiveGenerations` holds the exclusive publication lock and only deletes non-retained generations for which it can acquire the generation lease exclusively and non-blockingly. Busy generations are skipped, not waited on. The current HEAD plus the newest requested count are always retained.\n\nThe older `PruneChunkArchiveGenerations` API remains explicitly **quiescent/offline only** for legacy path-based readers that do not acquire leases. Do not mix that API with active path-based reads. The lease-aware API is the online-safe path for readers using `OpenChunkArchiveSnapshot`; every reader must use the leased handle for this guarantee.
+Writers and GC serialize through an exclusive persistent advisory flock on Unix (Linux/macOS); the kernel releases it if the process exits or crashes. Readers acquire the same publication lock in shared mode, resolve and validate ARCHIVE_HEAD, then acquire a shared per-generation lease before releasing the publication lock. The payload descriptor remains open for the handle lifetime, and reads use that descriptor rather than reopening a path. This prevents GC from racing the HEAD-to-lease handoff. Platforms without the Unix lock implementation fail closed.
+
+`OpenChunkArchiveSnapshot` returns a leased handle; callers must call `Close`. Process death also releases the kernel lease. `ChunkArchiveSnapshot.ReadChunks` performs content-ID and length verification using positional reads through the pinned descriptor. `PruneLeasedChunkArchiveGenerations` holds the exclusive publication lock and only deletes non-retained generations for which it can acquire the generation lease exclusively and non-blockingly. Busy generations are skipped, not waited on. The current HEAD plus the newest requested count are always retained.
+
+The older `PruneChunkArchiveGenerations` API remains explicitly **quiescent/offline only** for legacy path-based readers that do not acquire leases. Do not mix that API with active path-based reads. The lease-aware API is the online-safe path for readers using `OpenChunkArchiveSnapshot`; every reader must use the leased handle for this guarantee.
 
 Process-termination tests use child processes that call `os.Exit` at the four archive publication boundaries: generation synced, generation published, temporary HEAD synced, and HEAD published. These tests establish process-crash visibility, not power-loss or kernel/filesystem fault behavior. Linux/macOS process-crash validation exists, but power-loss/filesystem fault injection and authenticated availability remain open. Reader leases are implemented for the new handle API; legacy path-based reads remain outside that protection. SHA-256 detects corruption but is not an adversarial authenticity proof when an attacker can rewrite both data and metadata.
 
@@ -62,9 +66,8 @@ go test -race -run TestChunkArchive -count=1 ./storagebench
 
 ## Next gates
 
-1. Add process-termination tests at each archive publication boundary.
-2. Validate directory fsync and rename behavior on Linux and macOS.
-3. Add single-writer process locking or a multi-writer publication protocol.
-4. Add safe generation retention/garbage collection.
-5. Benchmark cold-cache ReadAt, index-page reads, range amplification, archive creation cost, and write amplification.
-6. Only then add explicit per-chunk codecs and authenticated availability proofs.
+1. Add filesystem-fault and power-loss injection beyond the existing process-termination tests.
+2. Migrate any future long-lived readers to `OpenChunkArchiveSnapshot`; never run the legacy offline prune concurrently with readers.
+3. Benchmark cold-cache ReadAt, index-page reads, range amplification, archive creation cost, and write amplification.
+4. Specify explicit per-chunk codecs before persisting compressed payloads.
+5. Design authenticated availability proofs and threat-model keyless integrity separately from corruption detection.
