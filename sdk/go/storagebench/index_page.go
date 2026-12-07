@@ -17,6 +17,7 @@ const chunkIndexPageMagic = "SLIX"
 // EncodeChunkIndexRoot serializes the root fence page. The root uses page ID
 // zero; all child pages must have non-zero IDs.
 func EncodeChunkIndexRoot(index ChunkIndex) ([]byte, error) {
+	if err := ValidateChunkIndex(index); err != nil { return nil, err }
 	return encodeChunkIndexPage(0, ChunkIndexPage{Level: index.RootLevel, Fences: index.RootFences}, true)
 }
 
