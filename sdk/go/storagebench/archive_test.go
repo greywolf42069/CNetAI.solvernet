@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
+	"time"
 	"path/filepath"
 	"testing"
 )
@@ -82,4 +84,95 @@ func TestChunkArchiveRejectsCorruptPayloadAndHead(t *testing.T) {
 	head[12] ^= 1
 	if err := os.WriteFile(headPath, head, 0o600); err != nil { t.Fatal(err) }
 	if _, _, _, err := LoadChunkArchiveSnapshot(headDir); !errors.Is(err, ErrChunkArchiveHead) { t.Fatalf("corrupt archive head accepted: %v", err) }
+}
+
+func TestArchiveCrashChild(t *testing.T) {
+	stage := os.Getenv("SOLVERNET_ARCHIVE_CRASH_STAGE")
+	if stage == "" { return }
+	dir := os.Getenv("SOLVERNET_ARCHIVE_CRASH_DIR")
+	data := deterministicBytes(8192, 0x9911)
+	_, chunks, err := Chunkify(data, 512)
+	if err != nil { t.Fatal(err) }
+	_, err = writeChunkArchiveSnapshotWithHook(dir, chunks, func(current string) error {
+		if current == stage { os.Exit(86) }
+		return nil
+	})
+	if err != nil { t.Fatal(err) }
+	os.Exit(0)
+}
+
+func TestChunkArchiveProcessTerminationBoundaries(t *testing.T) {
+	oldData := deterministicBytes(4096, 0x1001)
+	_, oldChunks, err := Chunkify(oldData, 512)
+	if err != nil { t.Fatal(err) }
+	newData := deterministicBytes(8192, 0x9911)
+	_, newChunks, err := Chunkify(newData, 512)
+	if err != nil { t.Fatal(err) }
+	stages := []string{"generation_synced", "generation_published", "head_temp_synced", "head_published"}
+	for _, stage := range stages {
+		t.Run(stage, func(t *testing.T) {
+			dir := t.TempDir()
+			oldGeneration, err := WriteChunkArchiveSnapshot(dir, oldChunks)
+			if err != nil { t.Fatal(err) }
+			cmd := exec.Command(os.Args[0], "-test.run=^TestArchiveCrashChild$")
+			cmd.Env = append(os.Environ(), "SOLVERNET_ARCHIVE_CRASH_STAGE="+stage, "SOLVERNET_ARCHIVE_CRASH_DIR="+dir)
+			err = cmd.Run()
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != 86 { t.Fatalf("child did not terminate at %s: %v", stage, err) }
+			_, _, gotGeneration, err := LoadChunkArchiveSnapshot(dir)
+			if err != nil { t.Fatalf("archive unreadable after %s: %v", stage, err) }
+			if stage == "head_published" {
+				if gotGeneration == oldGeneration { t.Fatal("published HEAD still references old generation") }
+			} else if gotGeneration != oldGeneration {
+				t.Fatalf("HEAD changed before publication at %s: %s != %s", stage, gotGeneration, oldGeneration)
+			}
+		})
+	}
+}
+
+func TestChunkArchiveWriterLockSerializesWriters(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := acquireChunkArchiveLock(dir)
+	if err != nil { t.Fatal(err) }
+	data := deterministicBytes(1024, 0xabc)
+	_, chunks, err := Chunkify(data, 256)
+	if err != nil { t.Fatal(err) }
+	done := make(chan error, 1)
+	go func() { _, writeErr := WriteChunkArchiveSnapshot(dir, chunks); done <- writeErr }()
+	select {
+	case err := <-done:
+		t.Fatalf("writer passed held process lock: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := unlock(); err != nil { t.Fatal(err) }
+	select {
+	case err := <-done:
+		if err != nil { t.Fatal(err) }
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer remained blocked after lock release")
+	}
+}
+
+func TestPruneChunkArchiveGenerationsQuiescent(t *testing.T) {
+	dir := t.TempDir()
+	firstData := deterministicBytes(1024, 0x111)
+	_, firstChunks, err := Chunkify(firstData, 256)
+	if err != nil { t.Fatal(err) }
+	first, err := WriteChunkArchiveSnapshot(dir, firstChunks)
+	if err != nil { t.Fatal(err) }
+	secondData := deterministicBytes(1024, 0x222)
+	_, secondChunks, err := Chunkify(secondData, 256)
+	if err != nil { t.Fatal(err) }
+	second, err := WriteChunkArchiveSnapshot(dir, secondChunks)
+	if err != nil { t.Fatal(err) }
+	if first == second { t.Fatal("distinct payloads reused generation") }
+	gensDir := filepath.Join(dir, "archive-generations")
+	if err := os.Chtimes(filepath.Join(gensDir, first), time.Unix(1,0), time.Unix(1,0)); err != nil { t.Fatal(err) }
+	if err := os.Chtimes(filepath.Join(gensDir, second), time.Unix(2,0), time.Unix(2,0)); err != nil { t.Fatal(err) }
+	removed, err := PruneChunkArchiveGenerations(dir, 1)
+	if err != nil { t.Fatal(err) }
+	if len(removed) != 1 || removed[0] != first { t.Fatalf("unexpected prune result: %v", removed) }
+	if _, err := os.Stat(filepath.Join(gensDir, first)); !os.IsNotExist(err) { t.Fatalf("old generation remains: %v", err) }
+	if _, err := os.Stat(filepath.Join(gensDir, second)); err != nil { t.Fatalf("current generation removed: %v", err) }
+	if _, _, got, err := LoadChunkArchiveSnapshot(dir); err != nil || got != second { t.Fatalf("current archive broken after prune: %s %v", got, err) }
 }
