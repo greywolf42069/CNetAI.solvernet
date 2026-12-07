@@ -101,10 +101,11 @@ func TestChunkIndexPageEncodingRejectsMalformedAndCorruptPages(t *testing.T) {
 }
 
 func TestChunkIndexPageEncodingRejectsInvalidPageValues(t *testing.T) {
-	idA, idB := chunkID([]byte("a")), chunkID([]byte("b"))
+	var idA, idB ChunkID
+	idA[0], idB[0] = 2, 1
 	unsorted := ChunkIndexPage{Level: 0, Entries: []ChunkIndexEntry{
-		{ID: idB, StoredLength: 1, PlainLength: 1},
 		{ID: idA, StoredLength: 1, PlainLength: 1},
+		{ID: idB, StoredLength: 1, PlainLength: 1},
 	}}
 	if _, err := EncodeChunkIndexPage(1, unsorted); !errors.Is(err, ErrChunkIndexPageEncoding) {
 		t.Fatalf("unsorted leaf: %v", err)
