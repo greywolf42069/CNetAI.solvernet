@@ -11,13 +11,13 @@ The prototype implements:
 - experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;
 - experimental fixed, CDC, and schema-aware random-range readers, including bounded per-chunk DEFLATE reads, that verify only intersecting chunks;
 - a multi-level chunk index with checksummed fixed-size pages and an immutable local snapshot store with atomic HEAD publication;
-- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction.
+- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction;\n- leased archive snapshot handles and online-safe generation GC using shared reader leases and an exclusive publication/GC lock.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
 It currently does **not** implement:
 - consensus or finality;
-- a general durable journal/object store or production crash-recovery protocol (the index store remains single-writer and the chunk archive uses Unix advisory process locking, but both remain narrow local prototypes);
+- a general durable journal/object store or production crash-recovery protocol (the index store remains single-writer; archive reader leases and GC are local Unix-only prototypes);
 - transaction execution or a VM;
 - peer networking or synchronization;
 - authenticated state proofs;
@@ -41,7 +41,7 @@ The module currently uses only the Go standard library. Dependency and resource 
 ## Next implementation gates
 
 1. Add process-termination and filesystem-fault tests for the chunk archive, then validate fsync/rename semantics on Linux and macOS.
-2. Add reader leases for online-safe generation garbage collection; current archive pruning requires a quiescent/offline store.
+2. Add filesystem-fault/power-loss injection and migrate all long-lived archive readers to the lease-aware snapshot handle; the legacy path-based prune API remains quiescent/offline only.
 3. Measure cold-cache ReadAt latency, index-page read amplification, archive creation cost, and write amplification.
 4. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
 5. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
