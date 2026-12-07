@@ -68,6 +68,46 @@ func TestRandomRangeReadsFetchOnlyIntersectingChunks(t *testing.T) {
 	if !bytes.Equal(got.Data, data[int(offset):int(offset+length)]) { t.Fatal("range bytes differ") }
 }
 
+func TestCDCRangeAndSchemaRangeSkipUnrelatedMissingChunks(t *testing.T) {
+	data := deterministicBytes(15*4096, 0x5eed)
+	offset, length := uint64(1500), uint64(100)
+	cfg := CDCConfig{MinChunkSize: 256, AvgChunkSize: 1024, MaxChunkSize: 4096}
+	cdc, cdcChunks, err := ContentDefinedChunkify(data, cfg)
+	if err != nil { t.Fatal(err) }
+	cdcAvailable, _, err := DeduplicateChunks(cdcChunks)
+	if err != nil { t.Fatal(err) }
+	var start uint64
+	for i, id := range cdc.Chunks {
+		end := start+uint64(cdc.ChunkLengths[i])
+		if end <= offset || start >= offset+length { delete(cdcAvailable, id) }
+		start = end
+	}
+	got, err := ReadCDCRange(cdc, cdcAvailable, offset, length)
+	if err != nil { t.Fatalf("CDC unrelated missing chunks: %v", err) }
+	if !bytes.Equal(got.Data, data[int(offset):int(offset+length)]) { t.Fatal("CDC range differs") }
+
+	segments := make([]SchemaSegment, 15)
+	for i := range segments { segments[i] = SchemaSegment{Kind: 1, Data: append([]byte(nil), data[i*4096:(i+1)*4096]...)} }
+	schema, schemaChunks, err := SchemaAwareChunkify(segments, 1024)
+	if err != nil { t.Fatal(err) }
+	schemaAvailable, _, err := DeduplicateChunks(schemaChunks)
+	if err != nil { t.Fatal(err) }
+	var global uint64
+	for _, segment := range schema.Segments {
+		var local uint64
+		for i, id := range segment.Chunks {
+			chunkEnd := global+local+uint64(segment.ChunkLengths[i])
+			chunkStart := global+local
+			if chunkEnd <= offset || chunkStart >= offset+length { delete(schemaAvailable, id) }
+			local += uint64(segment.ChunkLengths[i])
+		}
+		global += segment.Length
+	}
+	got, err = ReadSchemaRange(schema, schemaAvailable, offset, length)
+	if err != nil { t.Fatalf("schema unrelated missing chunks: %v", err) }
+	if !bytes.Equal(got.Data, data[int(offset):int(offset+length)]) { t.Fatal("schema range differs") }
+}
+
 func TestRandomRangeRejectsInvalidRangesAndCorruptRelevantChunks(t *testing.T) {
 	data := bytes.Repeat([]byte("bounded range reader "), 512)
 	m, chunks, err := Chunkify(data, 256)
