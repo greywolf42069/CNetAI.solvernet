@@ -58,17 +58,17 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 	leasesDir := filepath.Join(baseDir, "archive-leases")
 	for _, generation := range generations {
 		if retained[generation] { continue }
-		lease, err := acquireChunkArchiveGenerationLease(baseDir, "v2-"+generation.name, true, true)
+		lease, err := acquireChunkArchiveGenerationLease(baseDir, "v2-"+generation, true, true)
 		if err != nil {
-			if isChunkArchiveLeaseBusy(err) { retained[generation.name] = true; continue }
+			if isChunkArchiveLeaseBusy(err) { retained[generation] = true; continue }
 			return removed, err
 		}
-		removeErr := os.RemoveAll(filepath.Join(gensDir, generation.name))
+		removeErr := os.RemoveAll(filepath.Join(gensDir, generation))
 		releaseErr := releaseChunkArchiveLock(lease)
 		if removeErr != nil { return removed, removeErr }
 		if releaseErr != nil { return removed, releaseErr }
-		if err := os.Remove(filepath.Join(leasesDir, "v2-"+generation.name+".lock")); err != nil && !os.IsNotExist(err) { return removed, err }
-		removed = append(removed, generation.name)
+		if err := os.Remove(filepath.Join(leasesDir, "v2-"+generation+".lock")); err != nil && !os.IsNotExist(err) { return removed, err }
+		removed = append(removed, generation)
 	}
 	// Compute the complete live set before deleting any pack. A retained but
 	// corrupt generation makes GC fail closed rather than risking data loss.
