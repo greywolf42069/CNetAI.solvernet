@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -301,6 +302,13 @@ func PruneChunkArchiveGenerations(baseDir string, keepGenerations int) ([]string
 	if !info.IsDir() { return nil, ErrChunkArchiveGeneration }
 	entries, err := os.ReadDir(gensDir)
 	if err != nil { return nil, err }
+	removed := make([]string,0)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".stage-") && entry.IsDir() {
+			if err := os.RemoveAll(filepath.Join(gensDir,entry.Name())); err != nil { return removed, err }
+			removed=append(removed,entry.Name())
+		}
+	}
 	type generationInfo struct { name string; modTime time.Time }
 	var generations []generationInfo
 	for _, entry := range entries {
@@ -319,12 +327,23 @@ func PruneChunkArchiveGenerations(baseDir string, keepGenerations int) ([]string
 	keep := make(map[string]bool, keepGenerations+1)
 	for i:=0; i<len(generations) && i<keepGenerations; i++ { keep[generations[i].name]=true }
 	keep[current]=true
-	removed := make([]string,0)
 	for _, gen := range generations {
 		if keep[gen.name] { continue }
 		if err := os.RemoveAll(filepath.Join(gensDir,gen.name)); err != nil { return removed, err }
 		removed=append(removed,gen.name)
 	}
-	if len(removed)>0 { if err := syncDirectory(gensDir); err != nil { return removed, err } }
+	// Remove abandoned temporary HEAD files left by a crash before rename.
+	baseEntries, err := os.ReadDir(baseDir)
+	if err != nil { return removed, err }
+	for _, entry := range baseEntries {
+		if strings.HasPrefix(entry.Name(), ".ARCHIVE_HEAD-") && !entry.IsDir() {
+			if err := os.Remove(filepath.Join(baseDir,entry.Name())); err != nil { return removed, err }
+			removed=append(removed,entry.Name())
+		}
+	}
+	if len(removed)>0 {
+		if err := syncDirectory(gensDir); err != nil { return removed, err }
+		if err := syncDirectory(baseDir); err != nil { return removed, err }
+	}
 	return removed,nil
 }
