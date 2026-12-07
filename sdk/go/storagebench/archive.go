@@ -35,19 +35,10 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	ids := make([]ChunkID, 0, len(unique))
 	for id := range unique { ids = append(ids, id) }
 	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
-	var payload bytes.Buffer
-	for _, id := range ids {
-		if _, err := payload.Write(unique[id]); err != nil { return "", err }
-	}
 	index, err := BuildChunkIndex(chunks, nil)
 	if err != nil { return "", err }
 	root, pages, err := EncodeChunkIndex(index)
 	if err != nil { return "", err }
-	payloadBytes := payload.Bytes()
-	payloadHash := sha256.Sum256(payloadBytes)
-	generation := chunkArchiveDigest(root, pages, payloadHash, uint64(len(payloadBytes)))
-	name := hex.EncodeToString(generation[:])
-
 	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
 	gens := filepath.Join(baseDir, "archive-generations")
 	if err := os.MkdirAll(gens, 0o700); err != nil { return "", err }
@@ -64,7 +55,10 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	for _, id := range pageIDs {
 		if err := writeSyncedFile(filepath.Join(stage, fmt.Sprintf("page-%010d.bin", id)), pages[id]); err != nil { return "", err }
 	}
-	if err := writeSyncedFile(filepath.Join(stage, "chunks.dat"), payloadBytes); err != nil { return "", err }
+	payloadHash, payloadSize, err := writeChunkArchivePayload(filepath.Join(stage, "chunks.dat"), ids, unique)
+	if err != nil { return "", err }
+	generation := chunkArchiveDigest(root, pages, payloadHash, payloadSize)
+	name := hex.EncodeToString(generation[:])
 	if err := syncDirectory(stage); err != nil { return "", err }
 	final := filepath.Join(gens, name)
 	if _, err := os.Lstat(final); err == nil {
@@ -127,6 +121,25 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 
 // ReadChunkArchiveChunks reads only the selected content-addressed chunks from
 // the persisted archive and verifies their IDs and declared lengths.
+func writeChunkArchivePayload(path string, ids []ChunkID, chunks map[ChunkID][]byte) ([32]byte, uint64, error) {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil { return [32]byte{}, 0, err }
+	h := sha256.New()
+	var total uint64
+	for _, id := range ids {
+		data := chunks[id]
+		n, writeErr := file.Write(data)
+		if writeErr != nil { _ = file.Close(); _ = os.Remove(path); return [32]byte{}, 0, writeErr }
+		if n != len(data) { _ = file.Close(); _ = os.Remove(path); return [32]byte{}, 0, io.ErrShortWrite }
+		if _, err := h.Write(data); err != nil { _ = file.Close(); _ = os.Remove(path); return [32]byte{}, 0, err }
+		total += uint64(n)
+	}
+	if err := file.Sync(); err != nil { _ = file.Close(); _ = os.Remove(path); return [32]byte{}, 0, err }
+	if err := file.Close(); err != nil { _ = os.Remove(path); return [32]byte{}, 0, err }
+	var digest [32]byte
+	copy(digest[:], h.Sum(nil))
+	return digest, total, nil
+}
 func ReadChunkArchiveChunks(index ChunkIndex, archivePath string, ids []ChunkID) (map[ChunkID][]byte, IndexLookupStats, uint64, error) {
 	entries, stats := index.LookupMany(ids)
 	if len(entries) != len(uniqueChunkIDs(ids)) { return nil, stats, 0, ErrChunkMissing }
