@@ -3,7 +3,6 @@ package storagebench
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"math"
 	"testing"
@@ -105,5 +104,4 @@ func TestArchivePackV2LocationDecoderRejectsTrailingBytes(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	encoded = append(encoded, 0)
 	if _, err := DecodeArchivePackV2Locations(encoded, 10); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("trailing byte accepted: %v", err) }
-	_ = binary.BigEndian
 }
