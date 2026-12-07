@@ -55,6 +55,10 @@ Writers and GC serialize through an exclusive persistent advisory flock on Unix 
 
 Process-termination tests use child processes that call `os.Exit` at the four archive publication boundaries: generation synced, generation published, temporary HEAD synced, and HEAD published. These tests establish process-crash visibility, not power-loss or kernel/filesystem fault behavior. Linux/macOS process-crash validation exists, but power-loss/filesystem fault injection and authenticated availability remain open. Reader leases are implemented for the new handle API; legacy path-based reads remain outside that protection. SHA-256 detects corruption but is not an adversarial authenticity proof when an attacker can rewrite both data and metadata.
 
+## Reader-open cost benchmark
+
+`BenchmarkArchiveReaderOpenVsFullAudit` compares the metadata-only leased reader-open path against the full payload-integrity audit over the same 8 MiB archive. It reports allocations and elapsed time; the audit reports payload throughput. This benchmark is intentionally a warm-cache baseline, not a cold-cache claim. Cold-cache random I/O, filesystem cache eviction, and device-level latency remain separate measurements.
+
 ## Reproduction
 
 From sdk/go:
