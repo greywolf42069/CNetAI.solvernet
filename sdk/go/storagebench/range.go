@@ -11,6 +11,7 @@ type RangeRead struct {
 	Data          []byte
 		ChunksFetched uint64
 		BytesFetched  uint64
+	BytesDecompressed uint64
 }
 
 // ReadFixedRange reconstructs [offset, offset+length) without loading unrelated
