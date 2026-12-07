@@ -21,6 +21,7 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 	defer unlock()
 	head, err := readArchiveGenerationV2Head(baseDir)
 	if err != nil { return nil, err }
+	if _, err := LoadArchiveGenerationV2Snapshot(baseDir); err != nil { return nil, err }
 	current := hex.EncodeToString(head.Generation[:])
 	gensDir := filepath.Join(baseDir, "generations")
 	if err := validateArchiveV2Directory(gensDir); err != nil { return nil, err }
