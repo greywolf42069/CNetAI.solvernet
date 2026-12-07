@@ -32,7 +32,7 @@ func OpenChunkArchiveSnapshot(baseDir string) (*ChunkArchiveSnapshot, error) {
 	unlock, err := acquireChunkArchiveReadLock(baseDir)
 	if err != nil { return nil, err }
 	defer unlock()
-	index, payloadPath, generation, err := LoadChunkArchiveSnapshot(baseDir)
+	index, payloadPath, generation, err := LoadChunkArchiveSnapshotMetadata(baseDir)
 	if err != nil { return nil, err }
 	lease, err := acquireChunkArchiveGenerationLease(baseDir, generation, false, false)
 	if err != nil { return nil, err }
