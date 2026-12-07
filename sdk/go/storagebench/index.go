@@ -89,7 +89,10 @@ func (index ChunkIndex) LookupMany(ids []ChunkID) (map[ChunkID]ChunkIndexEntry, 
 	stats.IndexPagesRead = 1
 	stats.IndexBytesRead = ChunkIndexPageSize
 	pages := make(map[uint32]struct{})
+	seen := make(map[ChunkID]struct{}, len(ids))
 	for _, id := range ids {
+		if _, duplicate := seen[id]; duplicate { continue }
+		seen[id] = struct{}{}
 		fence := sort.Search(len(index.Fences), func(i int) bool {
 			return bytes.Compare(index.Fences[i].FirstID[:], id[:]) > 0
 		}) - 1
