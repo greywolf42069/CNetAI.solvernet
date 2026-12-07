@@ -125,6 +125,7 @@ func BuildChunkIndex(chunks []Chunk, storedLengths map[ChunkID]uint32) (ChunkInd
 		levelNodes = nextLevel
 		level++
 	}
+	if level > 255 { return ChunkIndex{}, ErrChunkIndexTooLarge }
 	index.RootFences = levelNodes
 	index.RootLevel = uint8(level)
 	return index, nil
