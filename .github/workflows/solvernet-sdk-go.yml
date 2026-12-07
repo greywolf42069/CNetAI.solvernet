@@ -34,6 +34,15 @@ jobs:
       - name: Mutation workload benchmark smoke
         working-directory: sdk/go
         run: go test -run '^$' -bench '^BenchmarkMutationWorkloads$' -benchtime=1x -benchmem -v ./storagebench
+      - name: Random-range benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -bench '^BenchmarkRandomRangeReconstruction        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -benchtime=1x -benchmem ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
