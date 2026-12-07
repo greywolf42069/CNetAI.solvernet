@@ -1,0 +1,174 @@
+package storagebench
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"math"
+	"sort"
+)
+
+var (
+	ErrArchivePackV2 = errors.New("invalid shared archive pack v2 data")
+	ErrArchivePackV2Collision = errors.New("shared archive pack v2 content ID collision")
+)
+
+const (
+	archivePackV2LocationSize = 80
+	archivePackV2HeaderSize = 16
+)
+
+type ArchivePackID [32]byte
+
+// ArchivePackLocation identifies one immutable chunk within a content-addressed pack.
+type ArchivePackLocation struct {
+	PackID ArchivePackID
+	Offset uint64
+	StoredLength uint32
+	PlainLength uint32
+}
+
+// ArchivePackCandidate is a previously verified chunk and its source location.
+// Data is retained here so predecessor reuse can be byte-verified before reference.
+type ArchivePackCandidate struct {
+	Location ArchivePackLocation
+	Data []byte
+}
+
+// ArchivePackV2 is one newly materialized immutable pack and the complete
+// chunk-to-pack location map for a generation. Reused locations point to
+// predecessor packs; NewPack contains only chunks absent from that predecessor.
+type ArchivePackV2 struct {
+	ID ArchivePackID
+	NewPack []byte
+	Locations map[ChunkID]ArchivePackLocation
+	NewChunkCount uint64
+	ReusedChunkCount uint64
+}
+
+// BuildArchivePackV2 reuses byte-verified predecessor chunks and packs only
+// newly introduced unique chunks in canonical ChunkID order. It does not
+// perform filesystem I/O or publish any generation.
+func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandidate) (ArchivePackV2, error) {
+	unique, _, err := DeduplicateChunks(chunks)
+	if err != nil { return ArchivePackV2{}, err }
+	ids := make([]ChunkID, 0, len(unique))
+	for id := range unique { ids = append(ids, id) }
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+	result := ArchivePackV2{Locations: make(map[ChunkID]ArchivePackLocation, len(ids))}
+	newIDs := make([]ChunkID, 0, len(ids))
+	for _, id := range ids {
+		data := unique[id]
+		if candidate, ok := predecessor[id]; ok {
+			if chunkID(candidate.Data) != id || !bytes.Equal(candidate.Data, data) ||
+				candidate.Location.StoredLength != uint32(len(data)) || candidate.Location.PlainLength != uint32(len(data)) {
+				return ArchivePackV2{}, ErrArchivePackV2Collision
+			}
+			if candidate.Location.PackID == (ArchivePackID{}) { return ArchivePackV2{}, ErrArchivePackV2 }
+			result.Locations[id] = candidate.Location
+			result.ReusedChunkCount++
+			continue
+		}
+		newIDs = append(newIDs, id)
+	}
+	if len(newIDs) == 0 { return result, nil }
+	var total uint64
+	for _, id := range newIDs {
+		n := uint64(len(unique[id]))
+		if n > math.MaxUint64-total { return ArchivePackV2{}, ErrArchivePackV2 }
+		total += n
+	}
+	if total > uint64(int(^uint(0)>>1)) { return ArchivePackV2{}, ErrArchivePackV2 }
+	pack := make([]byte, 0, int(total))
+	for _, id := range newIDs {
+		data := unique[id]
+		offset := uint64(len(pack))
+		pack = append(pack, data...)
+		result.Locations[id] = ArchivePackLocation{StoredLength:uint32(len(data)), PlainLength:uint32(len(data)), Offset:offset}
+	}
+	result.ID = archivePackV2Digest(newIDs, unique)
+	for _, id := range newIDs {
+		location := result.Locations[id]
+		location.PackID = result.ID
+		result.Locations[id] = location
+	}
+	result.NewPack = pack
+	result.NewChunkCount = uint64(len(newIDs))
+	return result, nil
+}
+
+// EncodeArchivePackV2Locations serializes the complete location map in sorted
+// ChunkID order. The encoding is canonical and rejects invalid lengths/offsets.
+func EncodeArchivePackV2Locations(locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
+	if uint64(len(locations)) > (uint64(int(^uint(0)>>1))-archivePackV2HeaderSize)/archivePackV2LocationSize || uint64(len(locations)) > math.MaxUint32 {
+		return nil, ErrArchivePackV2
+	}
+	ids := make([]ChunkID, 0, len(locations))
+	for id := range locations { ids = append(ids, id) }
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+	out := make([]byte, archivePackV2HeaderSize+len(ids)*archivePackV2LocationSize)
+	copy(out[:4], []byte("SLPR"))
+	out[4] = 2
+	binary.BigEndian.PutUint32(out[8:12], uint32(len(ids)))
+	for i, id := range ids {
+		location := locations[id]
+		if location.PackID == (ArchivePackID{}) || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+			uint64(location.StoredLength) > math.MaxUint64-location.Offset { return nil, ErrArchivePackV2 }
+		base := archivePackV2HeaderSize+i*archivePackV2LocationSize
+		copy(out[base:base+32], id[:])
+		copy(out[base+32:base+64], location.PackID[:])
+		binary.BigEndian.PutUint64(out[base+64:base+72], location.Offset)
+		binary.BigEndian.PutUint32(out[base+72:base+76], location.StoredLength)
+		binary.BigEndian.PutUint32(out[base+76:base+80], location.PlainLength)
+	}
+	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"), out[:len(out)-32]...))
+	copy(out[len(out)-32:], sum[:])
+	return out, nil
+}
+
+// DecodeArchivePackV2Locations validates framing, checksum, canonical ID order,
+// nonzero pack references, and offset arithmetic before exposing locations.
+func DecodeArchivePackV2Locations(data []byte, maxLocations uint32) (map[ChunkID]ArchivePackLocation, error) {
+	if len(data) < archivePackV2HeaderSize+32 || !bytes.Equal(data[:4], []byte("SLPR")) || data[4] != 2 || data[5] != 0 || data[6] != 0 || data[7] != 0 { return nil, ErrArchivePackV2 }
+	count := binary.BigEndian.Uint32(data[8:12])
+	if binary.BigEndian.Uint32(data[12:16]) != 0 || count > maxLocations { return nil, ErrArchivePackV2 }
+	want := uint64(archivePackV2HeaderSize)+uint64(count)*archivePackV2LocationSize+32
+	if want != uint64(len(data)) { return nil, ErrArchivePackV2 }
+	checksumAt := len(data)-32
+	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"), data[:checksumAt]...))
+	if !bytes.Equal(data[checksumAt:], sum[:]) { return nil, ErrArchivePackV2 }
+	locations := make(map[ChunkID]ArchivePackLocation, count)
+	var previous ChunkID
+	for i := uint32(0); i < count; i++ {
+		base := archivePackV2HeaderSize+int(i)*archivePackV2LocationSize
+		var id ChunkID
+		var location ArchivePackLocation
+		copy(id[:], data[base:base+32])
+		copy(location.PackID[:], data[base+32:base+64])
+		location.Offset = binary.BigEndian.Uint64(data[base+64:base+72])
+		location.StoredLength = binary.BigEndian.Uint32(data[base+72:base+76])
+		location.PlainLength = binary.BigEndian.Uint32(data[base+76:base+80])
+		if location.PackID == (ArchivePackID{}) || location.StoredLength == 0 || location.StoredLength != location.PlainLength || uint64(location.StoredLength) > math.MaxUint64-location.Offset ||
+			(i > 0 && bytes.Compare(previous[:], id[:]) >= 0) { return nil, ErrArchivePackV2 }
+		locations[id] = location
+		previous = id
+	}
+	return locations, nil
+}
+
+func archivePackV2Digest(ids []ChunkID, chunks map[ChunkID][]byte) ArchivePackID {
+	h := sha256.New()
+	_, _ = h.Write([]byte("SOLVERNET/ARCHIVE-PACK/V2\x00"))
+	var word [8]byte
+	for _, id := range ids {
+		data := chunks[id]
+		_, _ = h.Write(id[:])
+		binary.BigEndian.PutUint64(word[:], uint64(len(data)))
+		_, _ = h.Write(word[:])
+		_, _ = h.Write(data)
+	}
+	var result ArchivePackID
+	copy(result[:], h.Sum(nil))
+	return result
+}
