@@ -73,12 +73,13 @@ func TestChunkArchiveRejectsCorruptPayloadAndHead(t *testing.T) {
 	if _, _, _, err := LoadChunkArchiveSnapshot(dir); !errors.Is(err, ErrChunkArchiveGeneration) { t.Fatalf("corrupt payload accepted: %v", err) }
 	if _, _, _, err := ReadChunkArchiveChunks(index, path, []ChunkID{index.Entries[0].ID}); err == nil { t.Fatal("corrupt chunk accepted by range reader") }
 
-	// Restore by publishing a fresh archive, then corrupt the pointer checksum.
-	if _, err := WriteChunkArchiveSnapshot(dir, chunks); err != nil { t.Fatal(err) }
-	headPath := filepath.Join(dir, "ARCHIVE_HEAD")
+	// Use a fresh store for the independent HEAD checksum mutation.
+	headDir := t.TempDir()
+	if _, err := WriteChunkArchiveSnapshot(headDir, chunks); err != nil { t.Fatal(err) }
+	headPath := filepath.Join(headDir, "ARCHIVE_HEAD")
 	head, err := os.ReadFile(headPath)
 	if err != nil { t.Fatal(err) }
 	head[12] ^= 1
 	if err := os.WriteFile(headPath, head, 0o600); err != nil { t.Fatal(err) }
-	if _, _, _, err := LoadChunkArchiveSnapshot(dir); !errors.Is(err, ErrChunkArchiveHead) { t.Fatalf("corrupt archive head accepted: %v", err) }
+	if _, _, _, err := LoadChunkArchiveSnapshot(headDir); !errors.Is(err, ErrChunkArchiveHead) { t.Fatalf("corrupt archive head accepted: %v", err) }
 }
