@@ -47,7 +47,9 @@ Tests cover:
 
 This first version stores raw chunks only. Compressed chunks require an explicit codec field and separate stored/plain length semantics; the current disk reader deliberately rejects compressed index entries rather than guessing a codec.
 
-The archive uses a single-writer model. It does not yet provide process locks, concurrent-writer conflict handling, generation garbage collection, reader leases, power-loss fault injection, authenticated availability, or cross-platform durability evidence. SHA-256 detects corruption but is not an adversarial authenticity proof when an attacker can rewrite both data and metadata.
+Writers now serialize through a persistent advisory flock file on Unix (Linux/macOS); the kernel releases the lock if the process exits or crashes. Platforms without the Unix lock implementation fail closed. The lock serializes writers and pruning, but it does not yet lease readers. `PruneChunkArchiveGenerations` is therefore explicitly **quiescent/offline only**: callers must stop all path-based readers before pruning. It retains the newest requested count plus the generation referenced by ARCHIVE_HEAD. Online reader-safe garbage collection requires generation leases and is not implemented.
+
+Process-termination tests use child processes that call `os.Exit` at the four archive publication boundaries: generation synced, generation published, temporary HEAD synced, and HEAD published. These tests establish process-crash visibility, not power-loss or kernel/filesystem fault behavior. Linux/macOS durability validation, filesystem fault injection, authenticated availability, and reader leases remain open. SHA-256 detects corruption but is not an adversarial authenticity proof when an attacker can rewrite both data and metadata.
 
 ## Reproduction
 
