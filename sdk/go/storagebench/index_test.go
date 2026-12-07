@@ -23,6 +23,10 @@ func TestChunkIndexBuildsSortedPackedEntriesAndLooksUpBatches(t *testing.T) {
 	ids := []ChunkID{index.Entries[0].ID, index.Entries[84].ID, index.Entries[85].ID, index.Entries[99].ID, index.Entries[0].ID}
 	found, stats := index.LookupMany(ids)
 	if len(found) != 4 { t.Fatalf("found=%d want 4 unique IDs", len(found)) }
+	_, withoutDuplicate := index.LookupMany(ids[:4])
+	if stats.RecordsExamined != withoutDuplicate.RecordsExamined {
+		t.Fatalf("duplicate lookup repeated index comparisons: %d vs %d", stats.RecordsExamined, withoutDuplicate.RecordsExamined)
+	}
 	if stats.IndexPagesRead != 3 { t.Fatalf("pages=%d want root plus two leaves", stats.IndexPagesRead) }
 	if stats.IndexBytesRead != 3*ChunkIndexPageSize { t.Fatalf("index bytes=%d", stats.IndexBytesRead) }
 	if stats.RecordsExamined == 0 { t.Fatal("expected binary-search record comparisons") }
