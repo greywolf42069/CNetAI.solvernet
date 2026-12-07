@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
+	"encoding/hex"
 	"math"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -57,6 +59,25 @@ func TestArchivePackV2FilePublicationAndReadVerification(t *testing.T) {
 	// Pack paths are content-derived; tampering is detected on read.
 	if err := os.WriteFile(path, []byte("tampered"), 0o600); err != nil { t.Fatal(err) }
 	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("tampered pack accepted: %v", err) }
+}
+
+func TestArchivePackV2FileRejectsSymlinkAndEmptyIdentity(t *testing.T) {
+	base := t.TempDir()
+	if path, err := WriteArchivePackV2File(base, ArchivePackID{}, nil, nil); err != nil || path != "" {
+		t.Fatalf("empty pack no-op = (%q, %v)", path, err)
+	}
+	data := []byte("symlink target chunk")
+	pack, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
+	if err != nil { t.Fatal(err) }
+	packsDir := filepath.Join(base, "packs")
+	if err := os.MkdirAll(packsDir, 0o700); err != nil { t.Fatal(err) }
+	target := filepath.Join(base, "target")
+	if err := os.WriteFile(target, pack.NewPack, 0o600); err != nil { t.Fatal(err) }
+	final := filepath.Join(packsDir, hex.EncodeToString(pack.ID[:])+".dat")
+	if err := os.Symlink(target, final); err != nil { t.Fatal(err) }
+	if _, err := WriteArchivePackV2File(base, pack.ID, pack.NewPack, pack.Locations); !errors.Is(err, ErrArchivePackV2) {
+		t.Fatalf("symlink pack target accepted: %v", err)
+	}
 }
 
 func TestBuildArchivePackV2IsDeterministicAndRejectsEmptyChunks(t *testing.T) {
