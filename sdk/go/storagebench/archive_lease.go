@@ -2,7 +2,7 @@ package storagebench
 
 import (
 	"errors"
-	"fmt"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -108,7 +108,7 @@ func PruneLeasedChunkArchiveGenerations(baseDir string, keepGenerations int) ([]
 			continue
 		}
 		if !entry.IsDir() || len(entry.Name()) != 64 { continue }
-		if _, err := fmt.Sscanf(entry.Name(), "%64x", new([32]byte)); err != nil { continue }
+		if _, err := hex.DecodeString(entry.Name()); err != nil { continue }
 		fi, err := os.Lstat(filepath.Join(gensDir, entry.Name()))
 		if err != nil { return nil, err }
 		if !fi.IsDir() { return nil, ErrChunkArchiveGeneration }
