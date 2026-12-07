@@ -114,6 +114,10 @@ func TestChunkIndexPageEncodingRejectsInvalidPageValues(t *testing.T) {
 	if _, err := EncodeChunkIndexPage(1, zeroChild); !errors.Is(err, ErrChunkIndexPageEncoding) {
 		t.Fatalf("zero child page: %v", err)
 	}
+	selfReference := ChunkIndexPage{Level: 1, Fences: []ChunkIndexFence{{FirstID: idA, Page: 1}}}
+	if _, err := EncodeChunkIndexPage(1, selfReference); !errors.Is(err, ErrChunkIndexPageEncoding) {
+		t.Fatalf("self-referential page: %v", err)
+	}
 	if _, err := EncodeChunkIndexPage(0, ChunkIndexPage{Level: 0}); !errors.Is(err, ErrChunkIndexPageEncoding) {
 		t.Fatalf("root helper required for page zero: %v", err)
 	}
