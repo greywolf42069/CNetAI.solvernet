@@ -55,3 +55,13 @@ func acquireChunkArchiveGenerationLease(baseDir, generation string, exclusive, n
 func isChunkArchiveLeaseBusy(err error) bool {
 	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
 }
+
+func openChunkArchiveRegularFile(path string) (*os.File, error) {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil { return nil, err }
+	file := os.NewFile(uintptr(fd), path)
+	info, err := file.Stat()
+	if err != nil { _ = file.Close(); return nil, err }
+	if !info.Mode().IsRegular() { _ = file.Close(); return nil, ErrChunkArchiveGeneration }
+	return file, nil
+}
