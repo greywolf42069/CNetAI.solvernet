@@ -37,6 +37,20 @@ func TestBuildArchivePackV2ReusesVerifiedPredecessorChunks(t *testing.T) {
 	if newLocation.PackID != current.ID || newLocation.Offset != 0 || newLocation.StoredLength != uint32(len(newC)) { t.Fatalf("bad new location: %+v", newLocation) }
 }
 
+func TestBuildArchivePackV2IsDeterministicAndRejectsEmptyChunks(t *testing.T) {
+	a := []byte("deterministic A")
+	b := []byte("deterministic B")
+	chunks := []Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b}}
+	first, err := BuildArchivePackV2(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	second, err := BuildArchivePackV2([]Chunk{chunks[1], chunks[0]}, nil)
+	if err != nil { t.Fatal(err) }
+	if first.ID != second.ID || !bytes.Equal(first.NewPack, second.NewPack) { t.Fatal("pack output depends on input order") }
+	empty := []byte{}
+	_, err = BuildArchivePackV2([]Chunk{{ID:chunkID(empty), Data:empty}}, nil)
+	if !errors.Is(err, ErrArchivePackV2) { t.Fatalf("empty chunk accepted: %v", err) }
+}
+
 func TestBuildArchivePackV2RejectsCorruptPredecessorCandidate(t *testing.T) {
 	data := []byte("verified chunk")
 	id := chunkID(data)
