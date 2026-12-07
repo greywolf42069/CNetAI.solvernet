@@ -3,6 +3,7 @@ package storagebench
 import (
 	"bytes"
 	"errors"
+	"compress/flate"
 	"testing"
 )
 
@@ -130,6 +131,62 @@ func TestRandomRangeRejectsInvalidRangesAndCorruptRelevantChunks(t *testing.T) {
 	delete(missing, m.Chunks[2])
 	if _, err := ReadFixedRange(m, missing, uint64(2*m.ChunkSize), 10); !errors.Is(err, ErrChunkMissing) {
 		t.Fatalf("missing relevant chunk: %v", err)
+	}
+}
+
+func TestCompressedRandomRangeReadersVerifyAndBoundDecompression(t *testing.T) {
+	cfg := CDCConfig{MinChunkSize: 256, AvgChunkSize: 1024, MaxChunkSize: 4096}
+	for _, fixture := range BuildMutationCorpus() {
+		object := fixture.After
+		offset, length := uint64(len(object)/2), uint64(256)
+		if offset+length > uint64(len(object)) { length = uint64(len(object))-offset }
+		fixed, fixedChunks, err := Chunkify(object, 4096)
+		if err != nil { t.Fatal(err) }
+		cdc, cdcChunks, err := ContentDefinedChunkify(object, cfg)
+		if err != nil { t.Fatal(err) }
+		schema, schemaChunks, err := SchemaAwareChunkify(fixture.AfterSegments, 4096)
+		if err != nil { t.Fatal(err) }
+		cases := []struct {
+			name string
+			chunks []Chunk
+			read func(CompressedChunkStore) (RangeRead, error)
+		}{
+			{"fixed", fixedChunks, func(s CompressedChunkStore) (RangeRead, error) { return ReadFixedRangeCompressed(fixed, s, offset, length) }},
+			{"cdc", cdcChunks, func(s CompressedChunkStore) (RangeRead, error) { return ReadCDCRangeCompressed(cdc, s, offset, length) }},
+			{"schema", schemaChunks, func(s CompressedChunkStore) (RangeRead, error) { return ReadSchemaRangeCompressed(schema, s, offset, length) }},
+		}
+		for _, tc := range cases {
+			store, err := CompressChunkStore(tc.chunks)
+			if err != nil { t.Fatalf("%s/%s compress: %v", fixture.Name, tc.name, err) }
+			got, err := tc.read(store)
+			if err != nil { t.Fatalf("%s/%s read: %v", fixture.Name, tc.name, err) }
+			if !bytes.Equal(got.Data, object[int(offset):int(offset+length)]) { t.Fatalf("%s/%s compressed range differs", fixture.Name, tc.name) }
+			if got.BytesFetched == 0 || got.BytesDecompressed < length { t.Fatalf("%s/%s missing I/O accounting: %+v", fixture.Name, tc.name, got) }
+		}
+	}
+}
+
+func TestCompressedRangeReaderRejectsMissingAndOversizedChunkPayload(t *testing.T) {
+	data := deterministicBytes(8192, 0xabc123)
+	m, chunks, err := Chunkify(data, 1024)
+	if err != nil { t.Fatal(err) }
+	store, err := CompressChunkStore(chunks)
+	if err != nil { t.Fatal(err) }
+	offset, length := uint64(2048), uint64(64)
+	delete(store, m.Chunks[2])
+	if _, err := ReadFixedRangeCompressed(m, store, offset, length); !errors.Is(err, ErrChunkMissing) {
+		t.Fatalf("missing compressed chunk: %v", err)
+	}
+	store, err = CompressChunkStore(chunks)
+	if err != nil { t.Fatal(err) }
+	var bomb bytes.Buffer
+	w, err := flate.NewWriter(&bomb, flate.DefaultCompression)
+	if err != nil { t.Fatal(err) }
+	if _, err := w.Write(bytes.Repeat([]byte("x"), 1<<20)); err != nil { t.Fatal(err) }
+	if err := w.Close(); err != nil { t.Fatal(err) }
+	store[m.Chunks[2]] = bomb.Bytes()
+	if _, err := ReadFixedRangeCompressed(m, store, offset, length); !errors.Is(err, ErrManifestLength) {
+		t.Fatalf("oversized decompression: %v", err)
 	}
 }
 
