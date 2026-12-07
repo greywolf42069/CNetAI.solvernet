@@ -82,6 +82,19 @@ The pack builder, location-table codec, and verifier are pure in-memory primitiv
 
 The first tests cover deterministic predecessor reuse, byte verification, new-pack-only payload, durable file publication and idempotent re-publication, verified reads and tamper rejection, canonical location-table round trips, checksum corruption, location-count limits, offset overflow, non-canonical ordering, trailing bytes, deterministic output independent of input order, empty-chunk rejection, and pack payload corruption. Linux and macOS CI should run these tests before any filesystem work is layered on top.
 
+## Prototype progress: isolated generation and HEAD publication
+
+A second prototype layer now exists in `sdk/go/storagebench/archive_generation_v2.go`:
+
+- `SLGM` manifests bind the previous generation ID, the SHA-256 of the exact canonical pack-reference table, and its byte length. The generation ID is domain-separated and derived from those values.
+- `SLHD` is a separate fixed-width V2 HEAD with its own checksum and manifest commitment. V1 `ARCHIVE_HEAD` is untouched.
+- `PublishArchivePackV2Generation` durably writes a new pack first, then serializes generation publication under the existing archive writer lock. It stages and syncs `pack-refs.bin` and `manifest.bin`, syncs and renames the immutable generation directory, then writes/syncs/renames `ARCHIVE_HEAD_V2` and syncs the archive root.
+- The writer requires an explicit expected-parent generation. If HEAD changed since the caller prepared its predecessor reuse map, publication fails with `ErrArchiveGenerationV2Conflict`; an already-written pack can remain as a harmless orphan.
+- Every inherited chunk location must exactly match the immediate predecessor's location table. All referenced packs are opened without following symlinks and fully verified before HEAD publication.
+- `LoadArchiveGenerationV2Snapshot` validates V2 HEAD, manifest checksum/commitment, reference-table hash/length, and canonical location encoding. It does not open packs or claim reader lease safety.
+
+This is intentionally an intermediate persistence milestone, not yet a complete archive reader. The reference table is currently a flat canonical table rather than the proposed paged 80-byte index tree. There is not yet a V2 snapshot handle, generation lease integration, pack-aware GC, or crash-injection matrix. The V2 directory and HEAD namespace are isolated from V1. Linux and macOS CI now include the generation codec/publication tests.
+
 ## Acceptance gates
 
 - V1 tests remain unchanged and green.
