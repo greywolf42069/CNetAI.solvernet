@@ -2,6 +2,9 @@ package storagebench
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"sync"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +50,86 @@ func TestLeasedSnapshotPinsGenerationAcrossHeadSwitchAndPrune(t *testing.T) {
 	if !found { t.Fatalf("released generation was not collected: %v", removed) }
 	if _, err := os.Stat(filepath.Join(dir, "archive-generations", newGeneration)); err != nil { t.Fatalf("current generation removed: %v", err) }
 	if _, _, _, err := snapshot.ReadChunks(ids); err == nil { t.Fatal("read succeeded after snapshot Close") }
+}
+
+
+func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
+	dir := t.TempDir()
+	initial := deterministicBytes(4096, 0x7100)
+	_, chunks, err := Chunkify(initial, 256)
+	if err != nil { t.Fatal(err) }
+	if _, err := WriteChunkArchiveSnapshot(dir, chunks); err != nil { t.Fatal(err) }
+
+	const readers = 6
+	const publications = 12
+	start := make(chan struct{})
+	stop := make(chan struct{})
+	errs := make(chan error, readers*32+publications*2)
+	var wg sync.WaitGroup
+
+	for reader := 0; reader < readers; reader++ {
+		wg.Add(1)
+		go func(seed int) {
+			defer wg.Done()
+			<-start
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				snapshot, err := OpenChunkArchiveSnapshot(dir)
+				if err != nil {
+					errs <- fmt.Errorf("open snapshot: %w", err)
+					return
+				}
+				if len(snapshot.Index.Entries) == 0 {
+					_ = snapshot.Close()
+					errs <- errors.New("published snapshot has no chunks")
+					return
+				}
+				id := snapshot.Index.Entries[(seed+int(snapshot.Index.Entries[0].Offset))%len(snapshot.Index.Entries)].ID
+				got, _, _, err := snapshot.ReadChunks([]ChunkID{id})
+				if err == nil && chunkID(got[id]) != id {
+					err = errors.New("leased reader returned bytes with wrong content ID")
+				}
+				closeErr := snapshot.Close()
+				if err == nil { err = closeErr }
+				if err != nil {
+					errs <- fmt.Errorf("leased read: %w", err)
+					return
+				}
+			}
+		}(reader)
+	}
+
+	close(start)
+	for generation := 1; generation <= publications; generation++ {
+		data := deterministicBytes(4096, int64(0x7100+generation))
+		_, nextChunks, err := Chunkify(data, 256)
+		if err != nil { t.Fatal(err) }
+		if _, err := WriteChunkArchiveSnapshot(dir, nextChunks); err != nil {
+			t.Fatalf("publish generation %d: %v", generation, err)
+		}
+		if _, err := PruneLeasedChunkArchiveGenerations(dir, 1); err != nil {
+			t.Fatalf("prune after generation %d: %v", generation, err)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Error(err) }
+
+	if _, _, _, err := LoadChunkArchiveSnapshot(dir); err != nil {
+		t.Fatalf("final HEAD does not resolve to a valid generation: %v", err)
+	}
+	if removed, err := PruneLeasedChunkArchiveGenerations(dir, 1); err != nil {
+		t.Fatalf("final prune: %v", err)
+	} else if len(removed) == 0 {
+		// No requirement that a generation remains to collect; the important
+		// invariant is that the active HEAD remains readable after concurrent GC.
+		if _, _, _, err := LoadChunkArchiveSnapshot(dir); err != nil { t.Fatalf("HEAD lost after final prune: %v", err) }
+	}
 }
 
 func TestArchiveLeaseChild(t *testing.T) {
