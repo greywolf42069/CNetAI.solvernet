@@ -176,12 +176,21 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 	if err := syncDirectory(stage); err != nil { return "", err }
 	if err := runChunkArchiveHook(hook, "v2_generation_synced"); err != nil { return "", err }
 	final := filepath.Join(gensDir, name)
-	if _, err := os.Lstat(final); err == nil {
-		return "", ErrArchiveGenerationV2
-	} else if !os.IsNotExist(err) { return "", err }
-	if err := os.Rename(stage, final); err != nil { return "", err }
-	keep = true
-	if err := syncDirectory(gensDir); err != nil { return "", err }
+	if _, statErr := os.Lstat(final); statErr == nil {
+		if err := validateArchiveV2Directory(final); err != nil { return "", err }
+		existingManifest, err := readArchiveV2RegularFile(filepath.Join(final, "manifest.bin"))
+		if err != nil { return "", err }
+		existingRefs, err := readArchiveV2RegularFile(filepath.Join(final, "pack-refs.bin"))
+		if err != nil { return "", err }
+		if !bytes.Equal(existingManifest, manifest) || !bytes.Equal(existingRefs, refs) { return "", ErrArchiveGenerationV2 }
+		if err := os.RemoveAll(stage); err != nil { return "", err }
+		keep = true
+	} else if !os.IsNotExist(statErr) { return "", statErr
+	} else {
+		if err := os.Rename(stage, final); err != nil { return "", err }
+		keep = true
+		if err := syncDirectory(gensDir); err != nil { return "", err }
+	}
 	if err := runChunkArchiveHook(hook, "v2_generation_published"); err != nil { return "", err }
 	headBytes, err := EncodeArchiveGenerationV2Head(ArchiveGenerationV2Head{
 		Generation:generation, ManifestHash:sha256.Sum256(manifest),
@@ -254,4 +263,14 @@ func LoadArchiveGenerationV2Snapshot(baseDir string) (ArchiveGenerationV2Snapsho
 		Locations:locations, References:refs,
 	}
 	return snapshot, nil
+}
+
+func readArchiveV2RegularFile(path string) ([]byte, error) {
+	file, err := openChunkArchiveRegularFile(path)
+	if err != nil { return nil, err }
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil { return nil, readErr }
+	if closeErr != nil { return nil, closeErr }
+	return data, nil
 }
