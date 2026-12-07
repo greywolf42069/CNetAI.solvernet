@@ -8,13 +8,13 @@ The prototype implements:
 - deterministic, domain-separated canonical journal records and an in-memory append validator;
 - an experimental V1 immutable-object envelope with strict framing, bounded decoding, typed IDs, and fuzz coverage;
 - a deterministic synthetic storage benchmark corpus with per-class DEFLATE baselines;
-- experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;\n- experimental fixed, CDC, and schema-aware random-range readers, including bounded per-chunk DEFLATE reads, that verify only intersecting chunks.
+- experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;\n- experimental fixed, CDC, and schema-aware random-range readers, including bounded per-chunk DEFLATE reads, that verify only intersecting chunks;\n- a multi-level chunk index with checksummed fixed-size pages and an immutable local snapshot store with atomic HEAD publication.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
 It currently does **not** implement:
 - consensus or finality;
-- durable storage or crash recovery;
+- a general durable journal/object store or production crash-recovery protocol (the chunk-index snapshot store is a narrow local prototype);
 - transaction execution or a VM;
 - peer networking or synchronization;
 - authenticated state proofs;
@@ -38,7 +38,7 @@ The module currently uses only the Go standard library. Dependency and resource 
 ## Next implementation gates
 
 1. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
-2. Add durable append-only object storage with atomic head publication and crash-recovery tests.
+2. Extend the snapshot prototype into durable append-only object/journal storage, with crash recovery and concurrent-writer semantics.
 3. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
 4. Extend the synthetic benchmark corpus with captured public-chain data, then benchmark compression per object class against raw and standard-codec baselines. See [Storage Benchmark Corpus V1](../../docs/research/storage-benchmark-corpus-v1.md), [Mutation Benchmark Results V1](../../docs/research/storage-mutation-benchmark-results-v1.md), [Random-Range Reconstruction V1](../../docs/research/storage-random-range-reconstruction-v1.md), [Random-Range Results V1](../../docs/research/storage-random-range-results-v1.md), [Chunk Index Experiment V1](../../docs/research/storage-chunk-index-v1.md), [Chunk Index Experiment V2](../../docs/research/storage-chunk-index-v2.md), [Chunk Index Results V2](../../docs/research/storage-chunk-index-results-v2.md), [Index Snapshot Store V1](../../docs/research/storage-index-snapshot-store-v1.md), [Chunk Index Results V1](../../docs/research/storage-chunk-index-results-v1.md), [Fixed-Chunk Deduplication](../../docs/research/structural-deduplication-fixed-chunks.md), [Content-Defined Chunking](../../docs/research/structural-deduplication-content-defined-chunks.md), and [Historical State Lifecycle](../../docs/research/historical-state-lifecycle-and-terminal-recovery.md).
 5. Add deterministic replay fixtures across supported Go versions and architectures.
