@@ -68,8 +68,8 @@ func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
 	if err := syncDirectory(stage); err != nil { return "", err }
 	final := filepath.Join(gens, name)
 	if _, err := os.Lstat(final); err == nil {
-		_, _, existingPayload, readErr := readChunkArchiveGeneration(final)
-		if readErr != nil || sha256.Sum256(existingPayload) != payloadHash { return "", ErrChunkArchiveGeneration }
+		existingRoot, existingPages, existingPayload, readErr := readChunkArchiveGeneration(final)
+		if readErr != nil || sha256.Sum256(existingPayload) != payloadHash || chunkArchiveDigest(existingRoot, existingPages, sha256.Sum256(existingPayload), uint64(len(existingPayload))) != generation { return "", ErrChunkArchiveGeneration }
 		if err := os.RemoveAll(stage); err != nil { return "", err }
 		keep = true
 	} else if !os.IsNotExist(err) { return "", err
@@ -130,6 +130,9 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 func ReadChunkArchiveChunks(index ChunkIndex, archivePath string, ids []ChunkID) (map[ChunkID][]byte, IndexLookupStats, uint64, error) {
 	entries, stats := index.LookupMany(ids)
 	if len(entries) != len(uniqueChunkIDs(ids)) { return nil, stats, 0, ErrChunkMissing }
+	info, err := os.Lstat(archivePath)
+	if err != nil { return nil, stats, 0, err }
+	if !info.Mode().IsRegular() { return nil, stats, 0, ErrChunkArchiveGeneration }
 	file, err := os.Open(archivePath)
 	if err != nil { return nil, stats, 0, err }
 	defer file.Close()
@@ -137,6 +140,7 @@ func ReadChunkArchiveChunks(index ChunkIndex, archivePath string, ids []ChunkID)
 	var bytesRead uint64
 	for _, id := range uniqueChunkIDs(ids) {
 		entry := entries[id]
+		if entry.Offset > uint64(^uint64(0)>>1) { return nil, stats, bytesRead, ErrChunkArchiveGeneration }
 		if entry.StoredLength != entry.PlainLength { return nil, stats, bytesRead, ErrChunkArchiveGeneration }
 		data := make([]byte, int(entry.StoredLength))
 		n, err := file.ReadAt(data, int64(entry.Offset))
