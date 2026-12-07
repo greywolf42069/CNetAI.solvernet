@@ -16,6 +16,17 @@ The V1 single-root prototype could address only 102 leaf pages × 85 chunk recor
 
 A lookup descends the root and internal fences using the first content ID in each child page, then binary-searches the selected leaf. Batched lookups charge the root once and each distinct internal or leaf page touched once. Duplicate requested IDs are coalesced before traversal.
 
+## Fixed page encoding
+
+Each page is exactly 4,096 bytes:
+- 16-byte header: magic, version, level, reserved bytes, page ID, and record count;
+- 4,048-byte payload area;
+- 32-byte domain-separated SHA-256 checksum over the header and payload area.
+
+This leaves 84 leaf records (84 × 48 = 4,032 bytes) or 101 internal fences (101 × 40 = 4,040 bytes), with canonical zero padding. Root page ID is zero; child page IDs are non-zero. Decoding rejects invalid framing, checksum mismatch, non-zero reserved/padding bytes, unsorted records, invalid lengths, and self-referential page fences.
+
+The checksum detects accidental corruption; it is not an authenticated root or proof against an attacker who can rewrite both page and checksum. A future authenticated index must bind page hashes into a commitment.
+
 The index still uses fixed-width chunk IDs, stored offsets, stored lengths, and plain lengths. Raw and compressed stores share the same key order and fanout; only stored offsets and lengths differ.
 
 ## Scale test
