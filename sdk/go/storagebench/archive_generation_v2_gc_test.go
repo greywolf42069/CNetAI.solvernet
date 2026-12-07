@@ -1,6 +1,7 @@
 package storagebench
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"testing"
