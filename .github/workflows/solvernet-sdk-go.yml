@@ -55,7 +55,7 @@ jobs:
         run: go test -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' -count=1 ./storagebench
       - name: Shared immutable archive pack v2 codec and reuse tests
         working-directory: sdk/go
-        run: go test -count=1 -run '^Test(BuildArchivePackV2|ArchivePackV2)' ./storagebench
+        run: go test -count=1 -run '^Test(BuildArchivePackV2|ArchivePackV2|ArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2)' ./storagebench
       - name: Archive cross-generation write-amplification benchmark smoke
         working-directory: sdk/go
         run: go test -run '^TestArchiveCrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveCrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
@@ -78,4 +78,4 @@ jobs:
           cache-dependency-path: sdk/go/go.mod
       - name: Archive durability and process-lock tests
         working-directory: sdk/go
-        run: go test -race -count=1 -run 'TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+        run: go test -race -count=1 -run 'TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
