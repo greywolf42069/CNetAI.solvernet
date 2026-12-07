@@ -149,12 +149,14 @@ func BenchmarkRandomRangeReconstruction(b *testing.B) {
 			b.Run(fixture.Name+"/"+tc.name, func(b *testing.B) {
 				first, err := tc.read()
 				if err != nil { b.Fatal(err) }
-				b.ReportMetric(float64(first.BytesFetched), "chunk-read-B/op")
-				b.ReportMetric(float64(first.ChunksFetched), "chunks/op")
-				b.ReportMetric(float64(length), "requested-B/op")
 				b.SetBytes(int64(length))
 				b.ReportAllocs()
 				b.ResetTimer()
+				b.ReportMetric(float64(first.BytesFetched), "chunk-read-B/op")
+				b.ReportMetric(float64(first.ChunksFetched), "chunks/op")
+				b.ReportMetric(float64(length), "requested-B/op")
+				b.ReportMetric(float64(len(object)), "full-object-B/op")
+				b.ReportMetric(float64(first.BytesFetched)/float64(length), "read-amplification")
 				for i := 0; i < b.N; i++ {
 					if _, err := tc.read(); err != nil { b.Fatal(err) }
 				}
