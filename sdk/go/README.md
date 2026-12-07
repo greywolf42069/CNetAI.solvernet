@@ -10,7 +10,8 @@ The prototype implements:
 - a deterministic synthetic storage benchmark corpus with per-class DEFLATE baselines;
 - experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;
 - experimental fixed, CDC, and schema-aware random-range readers, including bounded per-chunk DEFLATE reads, that verify only intersecting chunks;
-- a multi-level chunk index with checksummed fixed-size pages and an immutable local snapshot store with atomic HEAD publication;\n- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction.
+- a multi-level chunk index with checksummed fixed-size pages and an immutable local snapshot store with atomic HEAD publication;
+- an immutable raw chunk-payload archive bound to its index generation, with disk-backed fixed, CDC, and schema-aware range reconstruction.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
