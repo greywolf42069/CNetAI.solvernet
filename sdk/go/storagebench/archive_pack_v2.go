@@ -60,6 +60,7 @@ func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandi
 	newIDs := make([]ChunkID, 0, len(ids))
 	for _, id := range ids {
 		data := unique[id]
+		if len(data) == 0 { return ArchivePackV2{}, ErrArchivePackV2 }
 		if candidate, ok := predecessor[id]; ok {
 			if chunkID(candidate.Data) != id || !bytes.Equal(candidate.Data, data) ||
 				uint64(len(data)) > math.MaxUint32 || candidate.Location.StoredLength != uint32(len(data)) || candidate.Location.PlainLength != uint32(len(data)) || uint64(candidate.Location.StoredLength) > math.MaxUint64-candidate.Location.Offset {
