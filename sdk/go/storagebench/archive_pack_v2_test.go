@@ -1,0 +1,109 @@
+package storagebench
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"math"
+	"testing"
+)
+
+func TestBuildArchivePackV2ReusesVerifiedPredecessorChunks(t *testing.T) {
+	oldA := []byte("unchanged historical chunk A")
+	oldB := []byte("unchanged historical chunk B")
+	newC := []byte("newly introduced chunk C")
+	previous, err := BuildArchivePackV2([]Chunk{{ID:chunkID(oldA), Data:oldA}, {ID:chunkID(oldB), Data:oldB}}, nil)
+	if err != nil { t.Fatal(err) }
+	predecessor := make(map[ChunkID]ArchivePackCandidate, len(previous.Locations))
+	for id, location := range previous.Locations {
+		var data []byte
+		if location.Offset+uint64(location.StoredLength) > uint64(len(previous.NewPack)) { t.Fatalf("invalid previous location: %+v", location) }
+		data = append([]byte(nil), previous.NewPack[location.Offset:location.Offset+uint64(location.StoredLength)]...)
+		predecessor[id] = ArchivePackCandidate{Location:location, Data:data}
+	}
+	current, err := BuildArchivePackV2([]Chunk{{ID:chunkID(oldB), Data:oldB}, {ID:chunkID(newC), Data:newC}, {ID:chunkID(oldA), Data:oldA}}, predecessor)
+	if err != nil { t.Fatal(err) }
+	if current.NewChunkCount != 1 || current.ReusedChunkCount != 2 { t.Fatalf("unexpected reuse counts: new=%d reused=%d", current.NewChunkCount, current.ReusedChunkCount) }
+	if !bytes.Equal(current.NewPack, newC) { t.Fatalf("new pack contains reused payload or wrong bytes: %q", current.NewPack) }
+	if current.ID == (ArchivePackID{}) { t.Fatal("new pack has zero ID") }
+	for _, oldID := range []ChunkID{chunkID(oldA), chunkID(oldB)} {
+		if current.Locations[oldID] != previous.Locations[oldID] { t.Fatalf("reused location changed for %x", oldID) }
+	}
+	newLocation := current.Locations[chunkID(newC)]
+	if newLocation.PackID != current.ID || newLocation.Offset != 0 || newLocation.StoredLength != uint32(len(newC)) { t.Fatalf("bad new location: %+v", newLocation) }
+}
+
+func TestBuildArchivePackV2RejectsCorruptPredecessorCandidate(t *testing.T) {
+	data := []byte("verified chunk")
+	id := chunkID(data)
+	candidate := ArchivePackCandidate{
+		Location:ArchivePackLocation{PackID:ArchivePackID{1}, StoredLength:uint32(len(data)), PlainLength:uint32(len(data))},
+		Data:[]byte("tampered chunk"),
+	}
+	_, err := BuildArchivePackV2([]Chunk{{ID:id, Data:data}}, map[ChunkID]ArchivePackCandidate{id:candidate})
+	if !errors.Is(err, ErrArchivePackV2Collision) { t.Fatalf("expected collision rejection, got %v", err) }
+}
+
+func TestArchivePackV2LocationEncodingRoundTripCanonical(t *testing.T) {
+	a := []byte("chunk-a")
+	b := []byte("chunk-b")
+	idA, idB := chunkID(a), chunkID(b)
+	locations := map[ChunkID]ArchivePackLocation{
+		idA:{PackID:ArchivePackID{1}, Offset:7, StoredLength:uint32(len(a)), PlainLength:uint32(len(a))},
+		idB:{PackID:ArchivePackID{2}, Offset:19, StoredLength:uint32(len(b)), PlainLength:uint32(len(b))},
+	}
+	encoded, err := EncodeArchivePackV2Locations(locations)
+	if err != nil { t.Fatal(err) }
+	decoded, err := DecodeArchivePackV2Locations(encoded, 10)
+	if err != nil { t.Fatal(err) }
+	if len(decoded) != len(locations) { t.Fatalf("decoded %d locations, want %d", len(decoded), len(locations)) }
+	for id, want := range locations { if got := decoded[id]; got != want { t.Fatalf("location %x = %+v, want %+v", id, got, want) } }
+	again, err := EncodeArchivePackV2Locations(decoded)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(encoded, again) { t.Fatal("location encoding is not canonical") }
+}
+
+func TestArchivePackV2LocationDecoderRejectsCorruptionAndLimits(t *testing.T) {
+	data := []byte("pack payload")
+	id := chunkID(data)
+	encoded, err := EncodeArchivePackV2Locations(map[ChunkID]ArchivePackLocation{id:{PackID:ArchivePackID{9}, Offset:0, StoredLength:uint32(len(data)), PlainLength:uint32(len(data))}})
+	if err != nil { t.Fatal(err) }
+	corrupt := append([]byte(nil), encoded...)
+	corrupt[20] ^= 0x80
+	if _, err := DecodeArchivePackV2Locations(corrupt, 10); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("corrupt checksum accepted: %v", err) }
+	if _, err := DecodeArchivePackV2Locations(encoded, 0); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("location limit ignored: %v", err) }
+	badOffset := map[ChunkID]ArchivePackLocation{id:{PackID:ArchivePackID{9}, Offset:math.MaxUint64-2, StoredLength:4, PlainLength:4}}
+	if _, err := EncodeArchivePackV2Locations(badOffset); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("offset overflow accepted: %v", err) }
+}
+
+func TestArchivePackV2LocationDecoderRejectsNonCanonicalOrder(t *testing.T) {
+	a, b := []byte("a"), []byte("b")
+	idA, idB := chunkID(a), chunkID(b)
+	locations := map[ChunkID]ArchivePackLocation{
+		idA:{PackID:ArchivePackID{1}, StoredLength:1, PlainLength:1},
+		idB:{PackID:ArchivePackID{1}, Offset:1, StoredLength:1, PlainLength:1},
+	}
+	encoded, err := EncodeArchivePackV2Locations(locations)
+	if err != nil { t.Fatal(err) }
+	// Swap the two fixed-width records and recompute the checksum. A valid
+	// checksum must not make non-canonical record order acceptable.
+	first := append([]byte(nil), encoded[archivePackV2HeaderSize:archivePackV2HeaderSize+archivePackV2LocationSize]...)
+	second := append([]byte(nil), encoded[archivePackV2HeaderSize+archivePackV2LocationSize:archivePackV2HeaderSize+2*archivePackV2LocationSize]...)
+	copy(encoded[archivePackV2HeaderSize:], second)
+	copy(encoded[archivePackV2HeaderSize+archivePackV2LocationSize:], first)
+	checksumAt := len(encoded)-32
+	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"), encoded[:checksumAt]...))
+	copy(encoded[checksumAt:], sum[:])
+	if _, err := DecodeArchivePackV2Locations(encoded, 10); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("non-canonical order accepted: %v", err) }
+}
+
+func TestArchivePackV2LocationDecoderRejectsTrailingBytes(t *testing.T) {
+	data := []byte("trailing bytes")
+	id := chunkID(data)
+	encoded, err := EncodeArchivePackV2Locations(map[ChunkID]ArchivePackLocation{id:{PackID:ArchivePackID{1}, StoredLength:uint32(len(data)), PlainLength:uint32(len(data))}})
+	if err != nil { t.Fatal(err) }
+	encoded = append(encoded, 0)
+	if _, err := DecodeArchivePackV2Locations(encoded, 10); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("trailing byte accepted: %v", err) }
+	_ = binary.BigEndian
+}
