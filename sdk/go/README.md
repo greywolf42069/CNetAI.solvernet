@@ -17,7 +17,7 @@ The object envelope is a draft research format, not a frozen network protocol. T
 
 It currently does **not** implement:
 - consensus or finality;
-- a general durable journal/object store or production crash-recovery protocol (the index and chunk-archive stores are narrow local prototypes with single-writer semantics);
+- a general durable journal/object store or production crash-recovery protocol (the index store remains single-writer and the chunk archive uses Unix advisory process locking, but both remain narrow local prototypes);
 - transaction execution or a VM;
 - peer networking or synchronization;
 - authenticated state proofs;
@@ -41,7 +41,7 @@ The module currently uses only the Go standard library. Dependency and resource 
 ## Next implementation gates
 
 1. Add process-termination and filesystem-fault tests for the chunk archive, then validate fsync/rename semantics on Linux and macOS.
-2. Add process-level single-writer locking and safe generation garbage collection.
+2. Add reader leases for online-safe generation garbage collection; current archive pruning requires a quiescent/offline store.
 3. Measure cold-cache ReadAt latency, index-page read amplification, archive creation cost, and write amplification.
 4. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
 5. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
