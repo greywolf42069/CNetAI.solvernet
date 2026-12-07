@@ -13,6 +13,7 @@ type archiveEconomics struct {
 	oldUniquePayloadBytes uint64
 	newUniquePayloadBytes uint64
 	reusablePayloadBytes uint64
+	reusableIndexMetadataBytes uint64
 	payloadBytesWritten uint64
 	indexMetadataBytesWritten uint64
 	headBytesWritten uint64
@@ -124,6 +125,23 @@ func measureArchiveUpdate(f MutationFixture, strategy string) (archiveEconomics,
 		return stats, fmt.Errorf("mutation fixture unexpectedly reused generation %s", newGeneration)
 	}
 	stats.generationBytesWritten = newGenerationBytes
+	oldFiles := make(map[string]string)
+	if err := filepath.Walk(oldDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil { return err }
+		if !info.IsDir() { oldFiles[filepath.Base(path)] = path }
+		return nil
+	}); err != nil { return stats, err }
+	for path, size := range files {
+		base := filepath.Base(path)
+		if base == "chunks.dat" { continue }
+		if oldPath, ok := oldFiles[base]; ok {
+			oldData, readErr := os.ReadFile(oldPath)
+			if readErr != nil { return stats, readErr }
+			newData, readErr := os.ReadFile(path)
+			if readErr != nil { return stats, readErr }
+			if bytes.Equal(oldData, newData) { stats.reusableIndexMetadataBytes += size }
+		}
+	}
 	stats.retainedPriorGenerationBytes = oldGenerationBytes
 	for path, size := range files {
 		switch filepath.Base(path) {
@@ -178,9 +196,11 @@ func BenchmarkArchiveCrossGenerationWriteAmplification(b *testing.B) {
 				b.ReportMetric(float64(stats.changedLogicalBytes), "changed-B/op")
 				b.ReportMetric(float64(stats.oldUniquePayloadBytes), "old-payload-B/op")
 				b.ReportMetric(float64(stats.newUniquePayloadBytes), "new-payload-B/op")
-				b.ReportMetric(float64(stats.reusablePayloadBytes), "reusable-B/op")
+				b.ReportMetric(float64(stats.reusablePayloadBytes), "reusable-payload-B/op")
+				b.ReportMetric(float64(stats.reusableIndexMetadataBytes), "reusable-index-B/op")
 				b.ReportMetric(float64(stats.payloadBytesWritten), "payload-write-B/op")
 				b.ReportMetric(float64(stats.indexMetadataBytesWritten), "index-write-B/op")
+				b.ReportMetric(float64(stats.indexMetadataBytesWritten-stats.reusableIndexMetadataBytes), "changed-index-write-B/op")
 				b.ReportMetric(float64(stats.headBytesWritten), "head-write-B/op")
 				b.ReportMetric(float64(stats.generationBytesWritten+stats.headBytesWritten), "new-generation-write-B/op")
 				b.ReportMetric(float64(stats.retainedPriorGenerationBytes), "retained-old-generation-B/op")
