@@ -16,6 +16,7 @@ import (
 var (
 	ErrChunkArchiveHead = errors.New("invalid chunk archive HEAD")
 	ErrChunkArchiveGeneration = errors.New("chunk archive generation mismatch")
+	ErrChunkArchiveLock = errors.New("invalid chunk archive lock")
 )
 
 const chunkArchiveHeadSize = 136
@@ -29,7 +30,7 @@ type chunkArchiveHead struct {
 // WriteChunkArchiveSnapshot persists deduplicated raw chunk payloads in sorted
 // ChunkID order, builds matching index offsets, and atomically publishes HEAD.
 // The archive is immutable and single-writer; this is a local prototype.
-func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {
+func WriteChunkArchiveSnapshot(baseDir string, chunks []Chunk) (string, error) {\n\treturn writeChunkArchiveSnapshotWithHook(baseDir, chunks, nil)\n}\n\nfunc writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func(string) error) (string, error) {
 	unique, _, err := DeduplicateChunks(chunks)
 	if err != nil { return "", err }
 	ids := make([]ChunkID, 0, len(unique))
@@ -265,3 +266,4 @@ func chunkArchiveDigest(root []byte, pages map[uint32][]byte, payloadHash [32]by
 	binary.BigEndian.PutUint64(word[:],payloadSize); _, _ = h.Write(word[:])
 	var digest [32]byte; copy(digest[:],h.Sum(nil)); return digest
 }
+\nfunc runChunkArchiveHook(hook func(string) error, stage string) error { if hook == nil { return nil }; return hook(stage) }\n
