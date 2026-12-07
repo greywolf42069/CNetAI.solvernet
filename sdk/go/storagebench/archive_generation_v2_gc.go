@@ -1,6 +1,7 @@
 package storagebench
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -142,7 +143,7 @@ func loadArchiveGenerationV2ByName(baseDir, name string) (ArchiveGenerationV2Sna
 	if err != nil || generation != expected { return snapshot, ErrArchiveGenerationV2 }
 	refs, err := readArchiveV2RegularFile(filepath.Join(dir, "pack-refs.bin"))
 	if err != nil { return snapshot, err }
-	if uint64(len(refs)) != manifest.ReferencesSize || sha256Sum(refs) != manifest.ReferencesHash { return snapshot, ErrArchiveGenerationV2 }
+	if uint64(len(refs)) != manifest.ReferencesSize || sha256.Sum256(refs) != manifest.ReferencesHash { return snapshot, ErrArchiveGenerationV2 }
 	locations, err := DecodeArchivePackV2Locations(refs, uint32(len(refs)/archivePackV2LocationSize))
 	if err != nil { return snapshot, err }
 	return ArchiveGenerationV2Snapshot{Generation:generation, Previous:manifest.Previous, Locations:locations, References:refs}, nil
