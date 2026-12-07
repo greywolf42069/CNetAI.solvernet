@@ -231,6 +231,12 @@ func BenchmarkRandomRangeReconstruction(b *testing.B) {
 		if err != nil { b.Fatal(err) }
 		schemaAvailable, _, err := DeduplicateChunks(schemaChunks)
 		if err != nil { b.Fatal(err) }
+		fixedCompressed, err := CompressChunkStore(fixedChunks)
+		if err != nil { b.Fatal(err) }
+		cdcCompressed, err := CompressChunkStore(cdcChunks)
+		if err != nil { b.Fatal(err) }
+		schemaCompressed, err := CompressChunkStore(schemaChunks)
+		if err != nil { b.Fatal(err) }
 		offset := uint64(len(object)/2)
 		length := uint64(256)
 		if offset+length > uint64(len(object)) { length = uint64(len(object))-offset }
@@ -241,6 +247,9 @@ func BenchmarkRandomRangeReconstruction(b *testing.B) {
 			{"fixed-4k", func() (RangeRead, error) { return ReadFixedRange(fixed, fixedAvailable, offset, length) }},
 			{"cdc-4k", func() (RangeRead, error) { return ReadCDCRange(cdc, cdcAvailable, offset, length) }},
 			{"schema-4k", func() (RangeRead, error) { return ReadSchemaRange(schema, schemaAvailable, offset, length) }},
+			{"fixed-4k-deflate", func() (RangeRead, error) { return ReadFixedRangeCompressed(fixed, fixedCompressed, offset, length) }},
+			{"cdc-4k-deflate", func() (RangeRead, error) { return ReadCDCRangeCompressed(cdc, cdcCompressed, offset, length) }},
+			{"schema-4k-deflate", func() (RangeRead, error) { return ReadSchemaRangeCompressed(schema, schemaCompressed, offset, length) }},
 		}
 		for _, tc := range cases {
 			b.Run(fixture.Name+"/"+tc.name, func(b *testing.B) {
@@ -249,11 +258,12 @@ func BenchmarkRandomRangeReconstruction(b *testing.B) {
 				b.SetBytes(int64(length))
 				b.ReportAllocs()
 				b.ResetTimer()
-				b.ReportMetric(float64(first.BytesFetched), "chunk-read-B/op")
+				b.ReportMetric(float64(first.BytesFetched), "stored-chunk-B/op")
+				b.ReportMetric(float64(first.BytesDecompressed), "decompressed-B/op")
 				b.ReportMetric(float64(first.ChunksFetched), "chunks/op")
 				b.ReportMetric(float64(length), "requested-B/op")
 				b.ReportMetric(float64(len(object)), "full-object-B/op")
-				b.ReportMetric(float64(first.BytesFetched)/float64(length), "read-amplification")
+				b.ReportMetric(float64(first.BytesFetched)/float64(length), "stored-read-amplification")
 				for i := 0; i < b.N; i++ {
 					if _, err := tc.read(); err != nil { b.Fatal(err) }
 				}
