@@ -224,8 +224,12 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 	final := filepath.Join(packsDir, name)
 	if existingInfo, statErr := os.Lstat(final); statErr == nil {
 		if !existingInfo.Mode().IsRegular() { return "", ErrArchivePackV2 }
-		existing, readErr := os.ReadFile(final)
+		existingFile, openErr := openChunkArchiveRegularFile(final)
+		if openErr != nil { return "", openErr }
+		existing, readErr := io.ReadAll(existingFile)
+		closeErr := existingFile.Close()
 		if readErr != nil { return "", readErr }
+		if closeErr != nil { return "", closeErr }
 		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, locations) != nil { return "", ErrArchivePackV2 }
 		return final, nil
 	} else if !os.IsNotExist(statErr) { return "", statErr }
@@ -250,11 +254,12 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 func ReadArchivePackV2File(baseDir string, packID ArchivePackID, locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
 	if packID == (ArchivePackID{}) { return nil, ErrArchivePackV2 }
 	path := filepath.Join(baseDir, "packs", hex.EncodeToString(packID[:])+".dat")
-	info, err := os.Lstat(path)
+	file, err := openChunkArchiveRegularFile(path)
 	if err != nil { return nil, err }
-	if !info.Mode().IsRegular() { return nil, ErrArchivePackV2 }
-	pack, err := os.ReadFile(path)
-	if err != nil { return nil, err }
+	pack, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil { return nil, readErr }
+	if closeErr != nil { return nil, closeErr }
 	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return nil, err }
 	return pack, nil
 }
