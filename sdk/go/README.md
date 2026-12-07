@@ -8,7 +8,7 @@ The prototype implements:
 - deterministic, domain-separated canonical journal records and an in-memory append validator;
 - an experimental V1 immutable-object envelope with strict framing, bounded decoding, typed IDs, and fuzz coverage;
 - a deterministic synthetic storage benchmark corpus with per-class DEFLATE baselines;
-- experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction.
+- experimental fixed-chunk and content-defined chunking baselines with content-addressed deduplication and reconstruction;\n- experimental fixed, CDC, and schema-aware random-range readers that verify only intersecting chunks.
 
 The object envelope is a draft research format, not a frozen network protocol. Type-specific payload schemas remain incomplete.
 
@@ -40,7 +40,7 @@ The module currently uses only the Go standard library. Dependency and resource 
 1. Specify canonical payload schemas for checkpoint, epoch, evidence, and instance manifests.
 2. Add durable append-only object storage with atomic head publication and crash-recovery tests.
 3. Add authenticated checkpoint/accumulator candidates and compare proof/retention costs.
-4. Extend the synthetic benchmark corpus with captured public-chain data, then benchmark compression per object class against raw and standard-codec baselines. See [Storage Benchmark Corpus V1](../../docs/research/storage-benchmark-corpus-v1.md), [Mutation Benchmark Results V1](../../docs/research/storage-mutation-benchmark-results-v1.md), [Fixed-Chunk Deduplication](../../docs/research/structural-deduplication-fixed-chunks.md), [Content-Defined Chunking](../../docs/research/structural-deduplication-content-defined-chunks.md), and [Historical State Lifecycle](../../docs/research/historical-state-lifecycle-and-terminal-recovery.md).
+4. Extend the synthetic benchmark corpus with captured public-chain data, then benchmark compression per object class against raw and standard-codec baselines. See [Storage Benchmark Corpus V1](../../docs/research/storage-benchmark-corpus-v1.md), [Mutation Benchmark Results V1](../../docs/research/storage-mutation-benchmark-results-v1.md), [Random-Range Reconstruction V1](../../docs/research/storage-random-range-reconstruction-v1.md), [Fixed-Chunk Deduplication](../../docs/research/structural-deduplication-fixed-chunks.md), [Content-Defined Chunking](../../docs/research/structural-deduplication-content-defined-chunks.md), and [Historical State Lifecycle](../../docs/research/historical-state-lifecycle-and-terminal-recovery.md).
 5. Add deterministic replay fixtures across supported Go versions and architectures.
 6. Add a minimal local-chain CLI only after the history/state/storage boundary is reviewed.
 7. Keep consensus, networking, cryptography, and SOLVER asset settlement as separately reviewed modules.
