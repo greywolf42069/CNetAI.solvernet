@@ -14,15 +14,15 @@ Can a caller retrieve a byte range from an immutable historical object without f
 
 All readers validate range bounds and manifest layout before chunk lookup, verify fetched chunk lengths and SHA-256 content IDs, and return the exact requested byte sequence. `RangeRead` reports returned bytes, chunks fetched, and raw chunk bytes fetched. A missing unrelated chunk must not prevent a range read; a missing or corrupt intersecting chunk must fail closed.
 
-The API operates on uncompressed chunks. It does not yet measure compressed-at-rest random reads, index lookup, network round trips, cache behavior, or storage-device I/O. Those must be measured separately before claiming end-to-end historical retrieval performance.
+The raw readers operate on uncompressed chunks. A second experimental path now models compressed-at-rest chunks with independent DEFLATE streams: `CompressChunkStore` deduplicates and compresses unique chunk payloads, while the three `*RangeCompressed` readers fetch and decompress only intersecting chunks. Decompression is bounded to the manifest-declared chunk length plus one byte, preventing an oversized expansion from being accepted. `BytesFetched` reports stored chunk bytes read (raw for uncompressed readers, compressed for DEFLATE readers); `BytesDecompressed` reports expanded chunk bytes for compressed readers. This remains an in-memory model, not durable storage. Index lookup, network round trips, cache behavior, and storage-device I/O remain unmeasured.
 
 ## Tests and benchmark
 
 `range_test.go` checks deterministic ranges against the original byte stream across all mutation corpus fixtures, including empty, tiny, cross-boundary, middle, tail, and whole-object ranges. It also tests missing unrelated chunks, missing/corrupt relevant chunks, and invalid bounds.
 
-`BenchmarkRandomRangeReconstruction` measures a 256-byte midpoint read for each workload and strategy. It reports:
+`BenchmarkRandomRangeReconstruction` measures a 256-byte midpoint read for each workload and strategy, both uncompressed and with per-chunk DEFLATE. It reports:
 - `requested-B/op`: requested logical bytes;
-- `chunk-read-B/op`: total raw chunk payload fetched;
+- `stored-chunk-B/op`: bytes fetched from the chunk store (raw or compressed);\n- `decompressed-B/op`: uncompressed bytes produced by compressed reads;
 - `chunks/op`: number of chunks fetched.
 
 The benchmark is a synthetic CPU/memory smoke test. It does not include manifest bytes, index pages, compression, I/O latency, or proofs. The full-object baseline is represented by the original object length and should be added to any report as the bytes-read upper bound.
