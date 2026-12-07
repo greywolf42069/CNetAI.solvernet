@@ -52,7 +52,7 @@ func TestIndexSnapshotInterruptionPreservesOldOrPublishesWholeNewGeneration(t *t
 			newIndex := buildSnapshotTestIndex(t, 0x99)
 			if _, err := WriteIndexSnapshot(dir, oldIndex); err != nil { t.Fatal(err) }
 			crash := errors.New("simulated interruption")
-			err := writeIndexSnapshotWithHook(dir, newIndex, func(current string) error {
+			_, err := writeIndexSnapshotWithHook(dir, newIndex, func(current string) error {
 				if current == stage.name { return crash }
 				return nil
 			})
