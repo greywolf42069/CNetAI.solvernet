@@ -279,8 +279,6 @@ func chunkArchiveDigest(root []byte, pages map[uint32][]byte, payloadHash [32]by
 	var digest [32]byte; copy(digest[:],h.Sum(nil)); return digest
 }
 
-func runChunkArchiveHook(hook func(string) error, stage string) error { if hook == nil { return nil }; return hook(stage) }
-
 func runChunkArchiveHook(hook func(string) error, stage string) error {
 	if hook == nil { return nil }
 	return hook(stage)
