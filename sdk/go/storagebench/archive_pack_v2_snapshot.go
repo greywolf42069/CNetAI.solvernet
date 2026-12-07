@@ -2,9 +2,11 @@ package storagebench
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
+	"sort"
 	"path/filepath"
 	"sync"
 )
@@ -42,9 +44,11 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 		return nil, cause
 	}
 	packsDir := filepath.Join(baseDir, "packs")
-	if err := validateArchiveV2Directory(packsDir); err != nil { return fail(err) }
 	packIDs := make(map[ArchivePackID]struct{})
 	for _, location := range metadata.Locations { packIDs[location.PackID] = struct{}{} }
+	if len(packIDs) > 0 {
+		if err := validateArchiveV2Directory(packsDir); err != nil { return fail(err) }
+	}
 	for packID := range packIDs {
 		name := hex.EncodeToString(packID[:])+".dat"
 		path := filepath.Join(packsDir, name)
@@ -63,7 +67,7 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 		}
 		for id, location := range metadata.Locations {
 			if location.PackID != packID { continue }
-			if packLocations[id] != location || uint64(location.StoredLength) > uint64(info.Size())-location.Offset {
+			if packLocations[id] != location || (location.Offset > uint64(info.Size()) || uint64(location.StoredLength) > uint64(info.Size())-location.Offset) {
 				_ = file.Close()
 				return fail(ErrArchivePackV2)
 			}
@@ -112,10 +116,10 @@ func (s *ArchivePackV2Snapshot) FullAudit() error {
 	defer s.mu.RUnlock()
 	if s.closed { return ErrArchivePackV2SnapshotClosed }
 	for packID, file := range s.packs {
-		if _, err := file.Seek(0, io.SeekStart); err != nil { return err }
-		pack, err := io.ReadAll(file)
+		info, err := file.Stat()
 		if err != nil { return err }
-		if _, err := file.Seek(0, io.SeekStart); err != nil { return err }
+		pack, err := io.ReadAll(io.NewSectionReader(file, 0, info.Size()))
+		if err != nil { return err }
 		path := filepath.Join(filepath.Dir(file.Name()), hex.EncodeToString(packID[:])+".dat.refs")
 		refs, err := readArchiveV2RegularFile(path)
 		if err != nil { return err }
