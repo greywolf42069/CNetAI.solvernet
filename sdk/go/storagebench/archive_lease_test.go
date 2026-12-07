@@ -73,6 +73,7 @@ func TestChunkArchiveLeaseReleasedAfterProcessDeath(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestArchiveLeaseChild$")
 	cmd.Env = append(os.Environ(), "SOLVERNET_ARCHIVE_LEASE_DIR="+dir)
 	if err := cmd.Start(); err != nil { t.Fatal(err) }
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 	ready := filepath.Join(dir, "lease-child.ready")
 	deadline := time.Now().Add(5*time.Second)
 	for {
