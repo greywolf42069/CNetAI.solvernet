@@ -117,6 +117,36 @@ func (s *ArchivePackV2Snapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, u
 	return out, bytesRead, nil
 }
 
+// PredecessorCandidates reads only IDs from incoming chunks that already
+// exist in this leased generation and returns byte-verified reuse candidates.
+// IDs absent from this snapshot are left for BuildArchivePackV2 to pack anew.
+func (s *ArchivePackV2Snapshot) PredecessorCandidates(chunks []Chunk) (map[ChunkID]ArchivePackCandidate, error) {
+	if s == nil { return nil, ErrArchivePackV2SnapshotClosed }
+	s.mu.RLock()
+	if s.closed {
+		s.mu.RUnlock()
+		return nil, ErrArchivePackV2SnapshotClosed
+	}
+	ids := make([]ChunkID, 0, len(chunks))
+	for _, chunk := range chunks {
+		if _, ok := s.locations[chunk.ID]; ok { ids = append(ids, chunk.ID) }
+	}
+	s.mu.RUnlock()
+	unique := uniqueChunkIDs(ids)
+	data, _, err := s.ReadChunks(unique)
+	if err != nil { return nil, err }
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed { return nil, ErrArchivePackV2SnapshotClosed }
+	candidates := make(map[ChunkID]ArchivePackCandidate, len(data))
+	for id, bytes := range data {
+		candidates[id] = ArchivePackCandidate{
+			Location:s.locations[id], Data:append([]byte(nil), bytes...),
+		}
+	}
+	return candidates, nil
+}
+
 // FullAudit hashes every referenced pack against its complete pack-local
 // inventory sidecar. Selected reads remain cheaper and verify only requested chunks.
 func (s *ArchivePackV2Snapshot) FullAudit() error {
