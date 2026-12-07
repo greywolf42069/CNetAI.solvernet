@@ -217,7 +217,10 @@ func LoadArchiveGenerationV2Snapshot(baseDir string) (ArchiveGenerationV2Snapsho
 	head, err := readArchiveGenerationV2Head(baseDir)
 	if err != nil { return snapshot, err }
 	name := hex.EncodeToString(head.Generation[:])
-	dir := filepath.Join(baseDir, "generations", name)
+	gensDir := filepath.Join(baseDir, "generations")
+	if err := validateArchiveV2Directory(gensDir); err != nil { return snapshot, err }
+	dir := filepath.Join(gensDir, name)
+	if err := validateArchiveV2Directory(dir); err != nil { return snapshot, err }
 	manifestFile, err := openChunkArchiveRegularFile(filepath.Join(dir, "manifest.bin"))
 	if err != nil { return snapshot, err }
 	manifestBytes, readErr := io.ReadAll(manifestFile)
