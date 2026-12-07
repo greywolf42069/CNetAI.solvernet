@@ -53,6 +53,39 @@ func TestLeasedSnapshotPinsGenerationAcrossHeadSwitchAndPrune(t *testing.T) {
 }
 
 
+
+func TestLeasedSnapshotDefersPayloadIntegrityToSelectedChunks(t *testing.T) {
+	dir := t.TempDir()
+	data := deterministicBytes(2048, 0x7201)
+	_, chunks, err := Chunkify(data, 512)
+	if err != nil { t.Fatal(err) }
+	if _, err := WriteChunkArchiveSnapshot(dir, chunks); err != nil { t.Fatal(err) }
+
+	index, payloadPath, _, err := LoadChunkArchiveSnapshot(dir)
+	if err != nil { t.Fatal(err) }
+	if len(index.Entries) < 2 { t.Fatal("fixture requires at least two chunks") }
+	corrupt := index.Entries[0]
+	file, err := os.OpenFile(payloadPath, os.O_RDWR, 0)
+	if err != nil { t.Fatal(err) }
+	if _, err := file.WriteAt([]byte{0xff}, int64(corrupt.Offset)); err != nil { _ = file.Close(); t.Fatal(err) }
+	if err := file.Close(); err != nil { t.Fatal(err) }
+
+	snapshot, err := OpenChunkArchiveSnapshot(dir)
+	if err != nil { t.Fatalf("metadata-only open scanned/rejected unrelated payload corruption: %v", err) }
+	defer snapshot.Close()
+
+	intact := index.Entries[1].ID
+	if _, _, _, err := snapshot.ReadChunks([]ChunkID{intact}); err != nil {
+		t.Fatalf("intact selected chunk rejected: %v", err)
+	}
+	if _, _, _, err := snapshot.ReadChunks([]ChunkID{corrupt.ID}); !errors.Is(err, ErrChunkHashMismatch) {
+		t.Fatalf("corrupt selected chunk was not rejected by content ID: %v", err)
+	}
+	if _, _, _, err := LoadChunkArchiveSnapshot(dir); !errors.Is(err, ErrChunkArchiveGeneration) {
+		t.Fatalf("full archive audit failed to detect payload corruption: %v", err)
+	}
+}
+
 func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 	dir := t.TempDir()
 	initial := deterministicBytes(4096, 0x7100)
