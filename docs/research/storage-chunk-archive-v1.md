@@ -8,7 +8,7 @@ The index snapshot store persists metadata pages only. The chunk archive adds th
 
 - deduplicate supplied chunks by content ID;
 - sort unique IDs in the same bytewise order used by BuildChunkIndex;
-- write raw payload bytes consecutively to chunks.dat;
+- stream raw payload bytes consecutively to a staged chunks.dat while computing its digest;
 - build index offsets against those exact bytes;
 - serialize the complete checksummed index tree;
 - bind root, page IDs/page bytes, payload digest, and payload size into a domain-separated generation digest;
