@@ -114,6 +114,10 @@ func archiveV2GenerationID(previous, refsHash [32]byte, refsSize uint64) [32]byt
 // the predecessor map (empty for the first generation); a mismatch rejects a
 // stale writer rather than publishing references against the wrong parent.
 func PublishArchivePackV2Generation(baseDir, expectedParent string, archive ArchivePackV2) (string, error) {
+	return publishArchivePackV2GenerationWithHook(baseDir, expectedParent, archive, nil)
+}
+
+func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, archive ArchivePackV2, hook func(string) error) (string, error) {
 	refs, err := EncodeArchivePackV2Locations(archive.Locations)
 	if err != nil { return "", err }
 	if archive.ID != (ArchivePackID{}) {
@@ -170,6 +174,7 @@ func PublishArchivePackV2Generation(baseDir, expectedParent string, archive Arch
 	if err := writeSyncedFile(filepath.Join(stage, "pack-refs.bin"), refs); err != nil { return "", err }
 	if err := writeSyncedFile(filepath.Join(stage, "manifest.bin"), manifest); err != nil { return "", err }
 	if err := syncDirectory(stage); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_generation_synced"); err != nil { return "", err }
 	final := filepath.Join(gensDir, name)
 	if _, err := os.Lstat(final); err == nil {
 		return "", ErrArchiveGenerationV2
@@ -177,6 +182,7 @@ func PublishArchivePackV2Generation(baseDir, expectedParent string, archive Arch
 	if err := os.Rename(stage, final); err != nil { return "", err }
 	keep = true
 	if err := syncDirectory(gensDir); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_generation_published"); err != nil { return "", err }
 	headBytes, err := EncodeArchiveGenerationV2Head(ArchiveGenerationV2Head{
 		Generation:generation, ManifestHash:sha256.Sum256(manifest),
 	})
@@ -191,9 +197,11 @@ func PublishArchivePackV2Generation(baseDir, expectedParent string, archive Arch
 	if n != len(headBytes) { _ = tmp.Close(); return "", io.ErrShortWrite }
 	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return "", err }
 	if err := tmp.Close(); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_head_temp_synced"); err != nil { return "", err }
 	if err := os.Rename(tmpName, filepath.Join(baseDir, "ARCHIVE_HEAD_V2")); err != nil { return "", err }
 	published = true
 	if err := syncDirectory(baseDir); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_head_published"); err != nil { return "", err }
 	return name, nil
 }
 
