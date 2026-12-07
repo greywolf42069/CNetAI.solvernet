@@ -2,6 +2,8 @@ package storagebench
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -63,8 +65,12 @@ func TestPublishArchiveGenerationV2RequiresImmediateParentLocation(t *testing.T)
 	b := []byte("new chunk")
 	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(b), Data:b}}, nil)
 	if err != nil { t.Fatal(err) }
-	// Inject a reference to a pack not present in the immediate parent.
-	second.Locations[chunkID(a)] = first.Locations[chunkID(a)]
+	// Inject a reference to a valid pack from an unrelated archive lineage.
+	outside := []byte("unrelated lineage chunk")
+	other, err := BuildArchivePackV2([]Chunk{{ID:chunkID(outside), Data:outside}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := WriteArchivePackV2File(base, other.ID, other.NewPack, other.Locations); err != nil { t.Fatal(err) }
+	second.Locations[chunkID(outside)] = other.Locations[chunkID(outside)]
 	if _, err := PublishArchivePackV2Generation(base, parent, second); !errors.Is(err, ErrArchiveGenerationV2) {
 		t.Fatalf("untracked predecessor pack reference accepted: %v", err)
 	}
