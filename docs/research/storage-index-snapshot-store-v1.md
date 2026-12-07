@@ -31,7 +31,7 @@ LoadIndexSnapshot verifies HEAD framing/checksum, root hash, generation digest, 
 
 ## Interruption tests
 
-The test-only hook simulates interruption at four publication boundaries:
+The test-only hook and a child-process os.Exit harness simulate interruption at four publication boundaries. The child-process tests bypass deferred cleanup, leaving staged/orphan files exactly as a terminated process would:
 - after generation files and directory are synced;
 - after the immutable generation directory is published;
 - after the temporary HEAD file is synced;
@@ -39,7 +39,7 @@ The test-only hook simulates interruption at four publication boundaries:
 
 The first three cases must load the old generation. The final case must load the complete new generation. Additional tests cover identical-generation reuse, empty indexes, corrupt HEAD, corrupt root pages, missing pages, and unexpected generation files.
 
-These are deterministic process-interruption tests at application checkpoints. They are not power-loss tests, subprocess-kill tests, or proof of filesystem durability across every operating system and filesystem.
+These are process-termination tests at application checkpoints, not kernel-crash or power-loss tests. They do not prove filesystem durability across every operating system and filesystem; SIGKILL and VM/filesystem fault injection remain future gates.
 
 ## Limits
 
