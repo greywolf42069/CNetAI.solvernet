@@ -106,7 +106,7 @@ func TestChunkArchiveProcessTerminationBoundaries(t *testing.T) {
 	_, oldChunks, err := Chunkify(oldData, 512)
 	if err != nil { t.Fatal(err) }
 	newData := deterministicBytes(8192, 0x9911)
-	_, newChunks, err := Chunkify(newData, 512)
+	_, _, err = Chunkify(newData, 512)
 	if err != nil { t.Fatal(err) }
 	stages := []string{"generation_synced", "generation_published", "head_temp_synced", "head_published"}
 	for _, stage := range stages {
