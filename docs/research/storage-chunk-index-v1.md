@@ -40,7 +40,7 @@ go test -run '^$' -bench '^BenchmarkChunkIndexRangeLookup$' -benchtime=1x -bench
 
 ## Interpretation rules
 
-- Index bytes are additional to chunk payload bytes; never add neither nor hide the index bill.
+- Index bytes are additional to chunk payload bytes; do not omit the index bill when comparing storage or retrieval costs.
 - Root and leaf pages are logical 4 KiB page reads in the model, not measured device I/O.
 - A batch amortizes the root page across all chunk lookups; separate cold single-key requests would have a different bill.
 - The index is keyed by chunk ID only. Object manifests, version roots, and lifecycle metadata need their own lookup structures.
