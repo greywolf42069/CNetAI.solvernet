@@ -253,7 +253,9 @@ func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, l
 // already hold the generation lease that keeps this pack reachable during the read.
 func ReadArchivePackV2File(baseDir string, packID ArchivePackID, locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
 	if packID == (ArchivePackID{}) { return nil, ErrArchivePackV2 }
-	path := filepath.Join(baseDir, "packs", hex.EncodeToString(packID[:])+".dat")
+	packsDir := filepath.Join(baseDir, "packs")
+	if err := validateArchiveV2Directory(packsDir); err != nil { return nil, err }
+	path := filepath.Join(packsDir, hex.EncodeToString(packID[:])+".dat")
 	file, err := openChunkArchiveRegularFile(path)
 	if err != nil { return nil, err }
 	pack, readErr := io.ReadAll(file)
@@ -262,4 +264,10 @@ func ReadArchivePackV2File(baseDir string, packID ArchivePackID, locations map[C
 	if closeErr != nil { return nil, closeErr }
 	if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return nil, err }
 	return pack, nil
+}
+func validateArchiveV2Directory(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil { return err }
+	if !info.IsDir() { return ErrArchivePackV2 }
+	return nil
 }
