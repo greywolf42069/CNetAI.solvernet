@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 )
 
 var (
@@ -49,7 +48,8 @@ func encodeChunkIndexPage(pageID uint32, page ChunkIndexPage, root bool) ([]byte
 	if page.Level == 0 {
 		for i, entry := range page.Entries {
 			if entry.StoredLength == 0 || entry.PlainLength == 0 ||
-				(i > 0 && bytes.Compare(page.Entries[i-1].ID[:], entry.ID[:]) >= 0) ||
+				(i > 0 && (bytes.Compare(page.Entries[i-1].ID[:], entry.ID[:]) >= 0 ||
+					entry.Offset < page.Entries[i-1].Offset+uint64(page.Entries[i-1].StoredLength))) ||
 				uint64(entry.StoredLength) > ^uint64(0)-entry.Offset {
 				return nil, ErrChunkIndexPageEncoding
 			}
@@ -108,7 +108,8 @@ func DecodeChunkIndexPage(data []byte) (uint32, ChunkIndexPage, error) {
 			}
 			copy(entry.ID[:], data[offset:offset+32])
 			if entry.StoredLength == 0 || entry.PlainLength == 0 ||
-				(i > 0 && bytes.Compare(page.Entries[i-1].ID[:], entry.ID[:]) >= 0) ||
+				(i > 0 && (bytes.Compare(page.Entries[i-1].ID[:], entry.ID[:]) >= 0 ||
+					entry.Offset < page.Entries[i-1].Offset+uint64(page.Entries[i-1].StoredLength))) ||
 				uint64(entry.StoredLength) > ^uint64(0)-entry.Offset {
 				return 0, ChunkIndexPage{}, ErrChunkIndexPageEncoding
 			}
@@ -143,16 +144,3 @@ func chunkIndexPageChecksum(data []byte) [32]byte {
 	return sum
 }
 
-func validateChunkIndexPageRoundTrip(index ChunkIndex) error {
-	root, err := EncodeChunkIndexRoot(index)
-	if err != nil { return err }
-	id, _, err := DecodeChunkIndexPage(root)
-	if err != nil || id != 0 { return fmt.Errorf("%w: root page round trip", ErrChunkIndexPageEncoding) }
-	for pageID, page := range index.Pages {
-		encoded, err := EncodeChunkIndexPage(pageID, page)
-		if err != nil { return err }
-		decodedID, _, err := DecodeChunkIndexPage(encoded)
-		if err != nil || decodedID != pageID { return fmt.Errorf("%w: page %d round trip", ErrChunkIndexPageEncoding, pageID) }
-	}
-	return nil
-}
