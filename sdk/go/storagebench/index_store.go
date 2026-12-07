@@ -49,6 +49,9 @@ func writeIndexSnapshotWithHook(baseDir string, index ChunkIndex, hook func(stri
 	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
 	generationsDir := filepath.Join(baseDir, "generations")
 	if err := os.MkdirAll(generationsDir, 0o700); err != nil { return "", err }
+	generationsInfo, err := os.Lstat(generationsDir)
+	if err != nil { return "", err }
+	if !generationsInfo.IsDir() { return "", ErrIndexSnapshotGeneration }
 
 	tempGeneration, err := os.MkdirTemp(generationsDir, ".stage-")
 	if err != nil { return "", err }
@@ -133,6 +136,9 @@ func LoadIndexSnapshot(baseDir string) (ChunkIndex, string, error) {
 }
 
 func readIndexGeneration(dir string) ([]byte, map[uint32][]byte, error) {
+	dirInfo, err := os.Lstat(dir)
+	if err != nil { return nil, nil, err }
+	if !dirInfo.IsDir() { return nil, nil, ErrIndexSnapshotGeneration }
 	entries, err := os.ReadDir(dir)
 	if err != nil { return nil, nil, err }
 	var root []byte
