@@ -148,11 +148,21 @@ func PruneLeasedChunkArchiveGenerations(baseDir string, keepGenerations int) ([]
 		if removeErr != nil { return removed, removeErr }
 		if closeErr != nil { return removed, closeErr }
 	}
+	// Remove abandoned temporary HEAD files left by a crash before rename.
+	baseEntries, err := os.ReadDir(baseDir)
+	if err != nil { return removed, err }
+	for _, entry := range baseEntries {
+		if strings.HasPrefix(entry.Name(), ".ARCHIVE_HEAD-") && !entry.IsDir() {
+			if err := os.Remove(filepath.Join(baseDir, entry.Name())); err != nil { return removed, err }
+			removed = append(removed, entry.Name())
+		}
+	}
 	if len(removed)>0 {
 		if err := syncDirectory(gensDir); err != nil { return removed, err }
 		if info, statErr := os.Stat(leasesDir); statErr == nil && info.IsDir() {
 			if err := syncDirectory(leasesDir); err != nil { return removed, err }
 		}
+		if err := syncDirectory(baseDir); err != nil { return removed, err }
 	}
 	return removed, nil
 }
