@@ -26,6 +26,10 @@ func TestBuildArchivePackV2ReusesVerifiedPredecessorChunks(t *testing.T) {
 	if current.NewChunkCount != 1 || current.ReusedChunkCount != 2 { t.Fatalf("unexpected reuse counts: new=%d reused=%d", current.NewChunkCount, current.ReusedChunkCount) }
 	if !bytes.Equal(current.NewPack, newC) { t.Fatalf("new pack contains reused payload or wrong bytes: %q", current.NewPack) }
 	if current.ID == (ArchivePackID{}) { t.Fatal("new pack has zero ID") }
+	if err := VerifyArchivePackV2(current.ID, current.NewPack, current.Locations); err != nil { t.Fatalf("verify newly built pack: %v", err) }
+	corruptPack := append([]byte(nil), current.NewPack...)
+	corruptPack[0] ^= 0x01
+	if err := VerifyArchivePackV2(current.ID, corruptPack, current.Locations); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("corrupt pack accepted: %v", err) }
 	for _, oldID := range []ChunkID{chunkID(oldA), chunkID(oldB)} {
 		if current.Locations[oldID] != previous.Locations[oldID] { t.Fatalf("reused location changed for %x", oldID) }
 	}
