@@ -71,7 +71,7 @@ func writeChunkArchiveSnapshotWithHook(baseDir string, chunks []Chunk, hook func
 	if err := runChunkArchiveHook(hook, "generation_synced"); err != nil { return "", err }
 	final := filepath.Join(gens, name)
 	if _, err := os.Lstat(final); err == nil {
-		existingRoot, existingPages, _, existingPayloadHash, existingPayloadSize, readErr := readChunkArchiveGeneration(final)
+		existingRoot, existingPages, _, existingPayloadHash, existingPayloadSize, readErr := readChunkArchiveGeneration(final, true)
 		if readErr != nil || existingPayloadHash != payloadHash || chunkArchiveDigest(existingRoot, existingPages, existingPayloadHash, existingPayloadSize) != generation { return "", ErrChunkArchiveGeneration }
 		if err := os.RemoveAll(stage); err != nil { return "", err }
 		keep = true
@@ -114,9 +114,41 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 	if err != nil { return ChunkIndex{}, "", "", err }
 	name := hex.EncodeToString(head.Generation[:])
 	dir := filepath.Join(baseDir, "archive-generations", name)
-	root, pages, payloadPath, payloadHash, payloadSize, err := readChunkArchiveGeneration(dir)
+	root, pages, payloadPath, payloadHash, payloadSize, err := readChunkArchiveGeneration(dir, true)
 	if err != nil { return ChunkIndex{}, "", "", err }
 	if sha256.Sum256(root) != head.IndexRoot || payloadHash != head.PayloadHash ||
+		chunkArchiveDigest(root, pages, head.PayloadHash, payloadSize) != head.Generation {
+		return ChunkIndex{}, "", "", ErrChunkArchiveGeneration
+	}
+	index, err := DecodeChunkIndex(root, pages)
+	if err != nil { return ChunkIndex{}, "", "", err }
+	var expected uint64
+	for _, entry := range index.Entries {
+		if entry.Offset != expected { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
+		expected += uint64(entry.StoredLength)
+	}
+	if expected != payloadSize { return ChunkIndex{}, "", "", ErrChunkArchiveGeneration }
+	return index, payloadPath, name, nil
+}
+
+// LoadChunkArchiveSnapshotMetadata validates HEAD, all index metadata, the
+// generation commitment, and payload-file size without scanning payload bytes.
+// Selected chunks are authenticated against their content IDs by ReadChunks;
+// LoadChunkArchiveSnapshot remains the full payload-integrity audit.
+func LoadChunkArchiveSnapshotMetadata(baseDir string) (ChunkIndex, string, string, error) {
+	headPath := filepath.Join(baseDir, "ARCHIVE_HEAD")
+	info, err := os.Lstat(headPath)
+	if err != nil { return ChunkIndex{}, "", "", err }
+	if !info.Mode().IsRegular() { return ChunkIndex{}, "", "", ErrChunkArchiveHead }
+	data, err := os.ReadFile(headPath)
+	if err != nil { return ChunkIndex{}, "", "", err }
+	head, err := decodeChunkArchiveHead(data)
+	if err != nil { return ChunkIndex{}, "", "", err }
+	name := hex.EncodeToString(head.Generation[:])
+	dir := filepath.Join(baseDir, "archive-generations", name)
+	root, pages, payloadPath, _, payloadSize, err := readChunkArchiveGeneration(dir, false)
+	if err != nil { return ChunkIndex{}, "", "", err }
+	if sha256.Sum256(root) != head.IndexRoot ||
 		chunkArchiveDigest(root, pages, head.PayloadHash, payloadSize) != head.Generation {
 		return ChunkIndex{}, "", "", ErrChunkArchiveGeneration
 	}
@@ -185,7 +217,7 @@ func uniqueChunkIDs(ids []ChunkID) []ChunkID {
 	return out
 }
 
-func readChunkArchiveGeneration(dir string) ([]byte, map[uint32][]byte, string, [32]byte, uint64, error) {
+func readChunkArchiveGeneration(dir string, verifyPayloadDigest bool) ([]byte, map[uint32][]byte, string, [32]byte, uint64, error) {
 	info, err := os.Lstat(dir)
 	if err != nil { return nil, nil, "", [32]byte{}, 0, err }
 	if !info.IsDir() { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
@@ -207,15 +239,20 @@ func readChunkArchiveGeneration(dir string) ([]byte, map[uint32][]byte, string, 
 			if err != nil { return nil, nil, "", [32]byte{}, 0, err }
 		case "chunks.dat":
 			if payloadPath != "" { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
-			file, openErr := os.Open(path)
-			if openErr != nil { return nil, nil, "", [32]byte{}, 0, openErr }
-			h := sha256.New()
-			written, copyErr := io.Copy(h, file)
-			closeErr := file.Close()
-			if copyErr != nil { return nil, nil, "", [32]byte{}, 0, copyErr }
-			if closeErr != nil { return nil, nil, "", [32]byte{}, 0, closeErr }
-			copy(payloadHash[:], h.Sum(nil))
-			payloadSize = uint64(written)
+			if verifyPayloadDigest {
+				file, openErr := os.Open(path)
+				if openErr != nil { return nil, nil, "", [32]byte{}, 0, openErr }
+				h := sha256.New()
+				written, copyErr := io.Copy(h, file)
+				closeErr := file.Close()
+				if copyErr != nil { return nil, nil, "", [32]byte{}, 0, copyErr }
+				if closeErr != nil { return nil, nil, "", [32]byte{}, 0, closeErr }
+				copy(payloadHash[:], h.Sum(nil))
+				payloadSize = uint64(written)
+			} else {
+				if fi.Size() < 0 { return nil, nil, "", [32]byte{}, 0, ErrChunkArchiveGeneration }
+				payloadSize = uint64(fi.Size())
+			}
 			payloadPath = path
 		default:
 			name := entry.Name()
