@@ -10,8 +10,11 @@ const (
 	ChunkIndexPageSize = 4096
 	chunkIndexEntrySize = 48
 	chunkIndexFenceSize = 40
-	chunkIndexEntriesPerPage = ChunkIndexPageSize / chunkIndexEntrySize
-	chunkIndexChildrenPerPage = ChunkIndexPageSize / chunkIndexFenceSize
+	chunkIndexPageHeaderSize = 16
+	chunkIndexPageChecksumSize = 32
+	chunkIndexPagePayloadSize = ChunkIndexPageSize - chunkIndexPageHeaderSize - chunkIndexPageChecksumSize
+	chunkIndexEntriesPerPage = chunkIndexPagePayloadSize / chunkIndexEntrySize
+	chunkIndexChildrenPerPage = chunkIndexPagePayloadSize / chunkIndexFenceSize
 )
 
 var ErrChunkIndexTooLarge = errors.New("chunk index exceeds page-ID or tree-depth limit")
@@ -44,6 +47,7 @@ type ChunkIndexPage struct {
 type ChunkIndex struct {
 	Entries    []ChunkIndexEntry
 	RootFences []ChunkIndexFence
+	RootLevel  uint8
 	Pages      map[uint32]ChunkIndexPage
 }
 
@@ -122,6 +126,7 @@ func BuildChunkIndex(chunks []Chunk, storedLengths map[ChunkID]uint32) (ChunkInd
 		level++
 	}
 	index.RootFences = levelNodes
+	index.RootLevel = uint8(level)
 	return index, nil
 }
 
