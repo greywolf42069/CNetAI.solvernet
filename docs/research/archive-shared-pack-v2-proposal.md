@@ -75,10 +75,12 @@ The first isolated Go primitives now exist in `sdk/go/storagebench/archive_pack_
 - `ArchivePackLocation` is an 80-byte logical record: chunk ID (32), pack ID (32), pack offset (8), stored length (4), plain length (4).
 - `EncodeArchivePackV2Locations` / `DecodeArchivePackV2Locations` provide a versioned, canonical, checksummed `SLPR` location table with strict ordering, framing, length, and integer-overflow checks.
 - `VerifyArchivePackV2` verifies that all records referencing a given pack cover its bytes contiguously in canonical chunk-ID order, each chunk hashes to its ID, and the domain-separated pack digest matches the pack ID.
+- `WriteArchivePackV2File` publishes a verified pack through a synced staging file, content-derived filename, atomic rename, and directory sync under the archive writer lock. Existing identical pack files are idempotent; mismatched content is rejected.
+- `ReadArchivePackV2File` rejects non-regular files and verifies pack contents before returning bytes. Its caller must already hold the generation lease; this helper does not acquire or infer reachability.
 
-These functions are pure in-memory primitives. They do **not** yet create files, publish HEAD, manage leases, or run GC. The filesystem writer/reader/GC implementation remains the next phase. Predecessor candidate data must be obtained from a leased, already-verified prior generation by the future caller; the builder itself has no filesystem access.
+The pack builder, location-table codec, and verifier are pure in-memory primitives; the pack file helper now handles one durable immutable pack file. This still does **not** publish a generation HEAD, manage generation leases, or run pack GC. The filesystem writer/reader/GC implementation remains the next phase. Predecessor candidate data must be obtained from a leased, already-verified prior generation by the future caller; the builder itself has no filesystem access.
 
-The first tests cover deterministic predecessor reuse, byte verification, new-pack-only payload, canonical location-table round trips, checksum corruption, location-count limits, offset overflow, non-canonical ordering, trailing bytes, deterministic output independent of input order, empty-chunk rejection, and pack payload corruption. Linux and macOS CI should run these tests before any filesystem work is layered on top.
+The first tests cover deterministic predecessor reuse, byte verification, new-pack-only payload, durable file publication and idempotent re-publication, verified reads and tamper rejection, canonical location-table round trips, checksum corruption, location-count limits, offset overflow, non-canonical ordering, trailing bytes, deterministic output independent of input order, empty-chunk rejection, and pack payload corruption. Linux and macOS CI should run these tests before any filesystem work is layered on top.
 
 ## Acceptance gates
 
