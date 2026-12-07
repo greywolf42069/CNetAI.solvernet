@@ -61,7 +61,7 @@ func encodeChunkIndexPage(pageID uint32, page ChunkIndexPage, root bool) ([]byte
 		}
 	} else {
 		for i, fence := range page.Fences {
-			if fence.Page == 0 || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], fence.FirstID[:]) >= 0) {
+			if fence.Page == 0 || (!root && fence.Page == pageID) || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], fence.FirstID[:]) >= 0) {
 				return nil, ErrChunkIndexPageEncoding
 			}
 			copy(out[offset:offset+32], fence.FirstID[:])
@@ -121,7 +121,7 @@ func DecodeChunkIndexPage(data []byte) (uint32, ChunkIndexPage, error) {
 		for i := range page.Fences {
 			fence := ChunkIndexFence{Page: binary.BigEndian.Uint32(data[offset+32:offset+36])}
 			copy(fence.FirstID[:], data[offset:offset+32])
-			if fence.Page == 0 || data[offset+36] != 0 || data[offset+37] != 0 || data[offset+38] != 0 || data[offset+39] != 0 ||
+			if fence.Page == 0 || (pageID != 0 && fence.Page == pageID) || data[offset+36] != 0 || data[offset+37] != 0 || data[offset+38] != 0 || data[offset+39] != 0 ||
 				(i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], fence.FirstID[:]) >= 0) {
 				return 0, ChunkIndexPage{}, ErrChunkIndexPageEncoding
 			}
