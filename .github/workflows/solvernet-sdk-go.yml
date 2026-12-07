@@ -37,6 +37,15 @@ jobs:
       - name: Random-range benchmark smoke
         working-directory: sdk/go
         run: go test -run '^$' -bench '^BenchmarkRandomRangeReconstruction$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Chunk index benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -bench '^BenchmarkChunkIndexRangeLookup        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+ -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
