@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
+	"strings"\n\t"sync"
 	"time"
 )
 
@@ -19,7 +19,7 @@ type ChunkArchiveSnapshot struct {
 	Generation string
 	Payload *os.File
 	lease *os.File
-	closed bool
+	closed bool\n\tmu sync.RWMutex
 }
 
 // OpenChunkArchiveSnapshot resolves ARCHIVE_HEAD and acquires a shared
@@ -60,7 +60,7 @@ func (s *ChunkArchiveSnapshot) Close() error {
 // ReadChunks performs verified positional reads through the already-open,
 // leased payload descriptor. It never reopens a path that GC could unlink.
 func (s *ChunkArchiveSnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, IndexLookupStats, uint64, error) {
-	if s == nil || s.closed || s.Payload == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }
+	if s == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }\n\ts.mu.RLock()\n\tdefer s.mu.RUnlock()\n\tif s.closed || s.Payload == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }
 	unique := uniqueChunkIDs(ids)
 	entries, stats := s.Index.LookupMany(unique)
 	if len(entries) != len(unique) { return nil, stats, 0, ErrChunkMissing }
