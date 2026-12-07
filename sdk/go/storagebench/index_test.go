@@ -51,8 +51,8 @@ func TestChunkIndexUsesCompressedStoredLengths(t *testing.T) {
 	}
 }
 
-func TestChunkIndexRejectsOversizedRootDirectory(t *testing.T) {
-	const count = chunkIndexEntriesPerPage*chunkIndexFencesPerRoot + 1
+func TestChunkIndexBuildsMultiLevelTreeBeyondSingleRootFanout(t *testing.T) {
+	const count = chunkIndexEntriesPerPage*chunkIndexChildrenPerPage + 1
 	chunks := make([]Chunk, count)
 	for i := range chunks {
 		data := make([]byte, 8)
@@ -63,10 +63,27 @@ func TestChunkIndexRejectsOversizedRootDirectory(t *testing.T) {
 		data[4] = 0xa5
 		chunks[i] = Chunk{ID: chunkID(data), Data: data}
 	}
-	if _, err := BuildChunkIndex(chunks, nil); !errors.Is(err, ErrChunkIndexTooLarge) {
-		t.Fatalf("oversized root: %v", err)
+	index, err := BuildChunkIndex(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	if len(index.RootFences) != 2 { t.Fatalf("root fanout=%d want 2", len(index.RootFences)) }
+	internalPages, leafPages := 0, 0
+	for _, page := range index.Pages {
+		if page.Level == 0 { leafPages++ } else if page.Level == 1 { internalPages++ }
 	}
+	if leafPages != chunkIndexChildrenPerPage+1 || internalPages != 2 {
+		t.Fatalf("leaf/internal pages=%d/%d", leafPages, internalPages)
+	}
+	ids := []ChunkID{
+		index.Entries[0].ID,
+		index.Entries[chunkIndexEntriesPerPage*(chunkIndexChildrenPerPage-1)].ID,
+		index.Entries[len(index.Entries)-1].ID,
+	}
+	found, stats := index.LookupMany(ids)
+	if len(found) != len(ids) { t.Fatalf("found=%d want %d", len(found), len(ids)) }
+	if stats.IndexPagesRead != 6 { t.Fatalf("pages=%d want root + 2 internal + 3 leaf pages", stats.IndexPagesRead) }
+	if stats.IndexBytesRead != 6*ChunkIndexPageSize { t.Fatalf("index bytes=%d", stats.IndexBytesRead) }
 }
+
 
 func BenchmarkChunkIndexRangeLookup(b *testing.B) {
 	cfg := CDCConfig{MinChunkSize: 1024, AvgChunkSize: 4096, MaxChunkSize: 16384}
