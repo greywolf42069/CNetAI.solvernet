@@ -30,7 +30,7 @@ The head contains a versioned generation ID, root hash, payload hash, and checks
 
 LoadChunkArchiveSnapshot verifies the head, root, all page checksums, generation digest, full index tree, contiguous payload offsets, and payload-file size. It returns the validated index and payload path.
 
-ReadChunkArchiveChunks performs batched index lookup, opens the regular payload file, uses ReadAt only for selected records, and verifies each returned payload's content ID and declared raw length. It reports index page/byte accounting separately from payload bytes actually read.
+ReadChunkArchiveChunks performs batched index lookup, opens the regular payload file, uses ReadAt only for selected records, and verifies each returned payload's content ID and declared raw length. It reports index page/byte accounting separately from payload bytes actually read. ReadFixedArchiveRange, ReadCDCArchiveRange, and ReadSchemaArchiveRange combine manifest intersection selection, index lookup, disk reads, content verification, and logical reconstruction into one call.
 
 The tests exercise end-to-end fixed-range reconstruction by selecting only intersecting IDs, reading those chunks from disk, then passing the selected chunks to the existing logical range reconstruction validator.
 
@@ -38,7 +38,7 @@ The tests exercise end-to-end fixed-range reconstruction by selecting only inter
 
 Tests cover:
 
-- exact disk-backed reconstruction of a cross-chunk range;
+- exact disk-backed reconstruction of cross-chunk fixed, CDC, and schema-aware ranges;\n- confirmation that a fixed 777-byte request reads only its two intersecting 1 KiB chunks (2,048 payload bytes);
 - index lookup and payload-byte accounting;
 - deduplication and deterministic generation reuse;
 - payload corruption detected both during snapshot load and individual chunk retrieval;
