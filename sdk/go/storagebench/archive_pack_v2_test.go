@@ -59,6 +59,9 @@ func TestArchivePackV2FilePublicationAndReadVerification(t *testing.T) {
 	// Pack paths are content-derived; tampering is detected on read.
 	if err := os.WriteFile(path, []byte("tampered"), 0o600); err != nil { t.Fatal(err) }
 	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); !errors.Is(err, ErrArchivePackV2) { t.Fatalf("tampered pack accepted: %v", err) }
+	if err := os.Remove(path); err != nil { t.Fatal(err) }
+	if err := os.Symlink(target, path); err != nil { t.Fatal(err) }
+	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); err == nil { t.Fatal("symlinked pack read was accepted") }
 }
 
 func TestArchivePackV2FileRejectsSymlinkAndEmptyIdentity(t *testing.T) {
