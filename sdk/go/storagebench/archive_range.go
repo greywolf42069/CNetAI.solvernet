@@ -1,6 +1,9 @@
 package storagebench
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // ArchiveRangeRead includes logical output, payload I/O, and index-page I/O.
 type ArchiveRangeRead struct {
