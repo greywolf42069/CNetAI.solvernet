@@ -172,3 +172,27 @@ func archivePackV2Digest(ids []ChunkID, chunks map[ChunkID][]byte) ArchivePackID
 	copy(result[:], h.Sum(nil))
 	return result
 }
+// VerifyArchivePackV2 validates one immutable pack against the generation's
+// complete location table. Its referenced records must cover the pack
+// contiguously in canonical ChunkID order, each chunk ID must match its bytes,
+// and the domain-separated pack digest must equal packID.
+func VerifyArchivePackV2(packID ArchivePackID, pack []byte, locations map[ChunkID]ArchivePackLocation) error {
+	ids := make([]ChunkID, 0)
+	for id, location := range locations { if location.PackID == packID { ids = append(ids, id) } }
+	if len(ids) == 0 || packID == (ArchivePackID{}) { return ErrArchivePackV2 }
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+	chunks := make(map[ChunkID][]byte, len(ids))
+	var expectedOffset uint64
+	for _, id := range ids {
+		location := locations[id]
+		if location.Offset != expectedOffset || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+			uint64(location.StoredLength) > uint64(len(pack))-expectedOffset { return ErrArchivePackV2 }
+		end := expectedOffset+uint64(location.StoredLength)
+		data := pack[int(expectedOffset):int(end)]
+		if chunkID(data) != id { return ErrArchivePackV2 }
+		chunks[id] = data
+		expectedOffset = end
+	}
+	if expectedOffset != uint64(len(pack)) || archivePackV2Digest(ids, chunks) != packID { return ErrArchivePackV2 }
+	return nil
+}
