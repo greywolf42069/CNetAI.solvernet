@@ -99,6 +99,12 @@ A second prototype layer now exists in `sdk/go/storagebench/archive_generation_v
 
 This is intentionally an intermediate persistence milestone, not yet a complete archive reader. The reference table is currently a flat canonical table rather than the proposed paged 80-byte index tree. V2 now has a leased snapshot handle and selected-read/full-audit split. Pack-aware GC now has an initial lease-aware implementation and tests for old-reader retention, collection after lease release, and shared inherited-pack preservation. It still needs broader crash/fault-injection coverage and adversarial review before the V2 storage lifecycle can be considered complete. Initial deterministic fault-injection tests now cover a stop after generation rename (old HEAD remains visible, retry completes publication) and a stop after HEAD publication (new generation remains readable). The full crash matrix is still outstanding. The V2 directory and HEAD namespace are isolated from V1. Linux and macOS CI now include the generation codec/publication tests.
 
+## V2 write-amplification measurement harness
+
+`archive_v2_economics_test.go` now replays the same four mutation fixtures and six chunking strategies used by the V1 archive economics harness. For each pair it creates a V2 predecessor generation, opens a leased snapshot, extracts verified predecessor candidates for incoming IDs, builds/publishes the next generation, and accounts for the new pack payload, pack-local sidecar, generation reference table, manifest, and V2 HEAD bytes. It also runs the V1 measurement helper over the identical fixture/strategy and reports both file-byte totals, write amplification, and percentage reduction.
+
+The accounting assertion requires new pack payload bytes to equal current unique payload bytes minus byte-identical predecessor-reusable payload bytes. This is still filesystem file-byte accounting, not physical device write amplification. It is a deterministic synthetic comparison; the benchmark smoke is not a production latency claim. The workflow now includes the V2 accounting test and one-iteration benchmark smoke alongside the V1 baseline.
+
 ## Acceptance gates
 
 - V1 tests remain unchanged and green.
