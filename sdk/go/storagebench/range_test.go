@@ -51,7 +51,7 @@ func TestRandomRangeReadersMatchFullReconstruction(t *testing.T) {
 }
 
 func TestRandomRangeReadsFetchOnlyIntersectingChunks(t *testing.T) {
-	data := bytes.Repeat([]byte("range-locality-"), 4096)
+	data := deterministicBytes(15*4096, 0x5eed)
 	m, chunks, err := Chunkify(data, 1024)
 	if err != nil { t.Fatal(err) }
 	available, _, err := DeduplicateChunks(chunks)
