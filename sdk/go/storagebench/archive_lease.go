@@ -50,7 +50,10 @@ func OpenChunkArchiveSnapshot(baseDir string) (*ChunkArchiveSnapshot, error) {
 // Close releases the generation lease and payload descriptor. It is safe to
 // call more than once.
 func (s *ChunkArchiveSnapshot) Close() error {
-	if s == nil || s.closed { return nil }
+	if s == nil { return nil }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed { return nil }
 	s.closed = true
 	var payloadErr, leaseErr error
 	if s.Payload != nil { payloadErr = s.Payload.Close() }
