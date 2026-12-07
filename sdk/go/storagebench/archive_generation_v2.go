@@ -189,8 +189,10 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 	} else {
 		if err := os.Rename(stage, final); err != nil { return "", err }
 		keep = true
-		if err := syncDirectory(gensDir); err != nil { return "", err }
 	}
+	// Also sync when resuming an existing generation directory: it may have
+	// survived a process crash after rename but before the original directory sync.
+	if err := syncDirectory(gensDir); err != nil { return "", err }
 	if err := runChunkArchiveHook(hook, "v2_generation_published"); err != nil { return "", err }
 	headBytes, err := EncodeArchiveGenerationV2Head(ArchiveGenerationV2Head{
 		Generation:generation, ManifestHash:sha256.Sum256(manifest),
