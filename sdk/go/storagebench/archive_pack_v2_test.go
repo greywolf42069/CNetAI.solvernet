@@ -66,6 +66,28 @@ func TestArchivePackV2FilePublicationAndReadVerification(t *testing.T) {
 	if _, err := ReadArchivePackV2File(base, pack.ID, pack.Locations); err == nil { t.Fatal("symlinked pack read was accepted") }
 }
 
+func TestArchivePackV2SidecarVerifiesSubsetReferencesAcrossGenerations(t *testing.T) {
+	base := t.TempDir()
+	a := []byte("first pack retained chunk")
+	b := []byte("first pack later-removed chunk")
+	c := []byte("second generation new chunk")
+	first, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := WriteArchivePackV2File(base, first.ID, first.NewPack, first.Locations); err != nil { t.Fatal(err) }
+	predecessor := make(map[ChunkID]ArchivePackCandidate)
+	for id, location := range first.Locations {
+		start, end := location.Offset, location.Offset+uint64(location.StoredLength)
+		predecessor[id] = ArchivePackCandidate{Location:location, Data:append([]byte(nil), first.NewPack[start:end]...)}
+	}
+	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(c), Data:c}}, predecessor)
+	if err != nil { t.Fatal(err) }
+	if second.ReusedChunkCount != 1 || second.NewChunkCount != 1 { t.Fatalf("unexpected second generation reuse: %+v", second) }
+	if _, err := WriteArchivePackV2File(base, second.ID, second.NewPack, second.Locations); err != nil { t.Fatal(err) }
+	oldPack, err := ReadArchivePackV2File(base, first.ID, second.Locations)
+	if err != nil { t.Fatalf("verify old pack through subset reference table: %v", err) }
+	if !bytes.Equal(oldPack, first.NewPack) { t.Fatal("old pack bytes changed") }
+}
+
 func TestArchivePackV2FileRejectsSymlinkAndEmptyIdentity(t *testing.T) {
 	base := t.TempDir()
 	if path, err := WriteArchivePackV2File(base, ArchivePackID{}, nil, nil); err != nil || path != "" {
