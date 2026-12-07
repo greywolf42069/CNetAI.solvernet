@@ -1,0 +1,67 @@
+# Immutable Raw Chunk Archive V1
+
+**Status:** Experimental local persistence prototype. This format is not a network protocol, consensus commitment, or production storage guarantee.
+
+## Scope
+
+The index snapshot store persists metadata pages only. The chunk archive adds the missing payload plane:
+
+- deduplicate supplied chunks by content ID;
+- sort unique IDs in the same bytewise order used by BuildChunkIndex;
+- write raw payload bytes consecutively to chunks.dat;
+- build index offsets against those exact bytes;
+- serialize the complete checksummed index tree;
+- bind root, page IDs/page bytes, payload digest, and payload size into a domain-separated generation digest;
+- publish a checksummed ARCHIVE_HEAD only after all generation files and the generation directory are synced.
+
+Layout:
+
+~~~text
+ARCHIVE_HEAD
+archive-generations/<generation-id>/
+  root.bin
+  page-XXXXXXXXXX.bin
+  chunks.dat
+~~~
+
+The head contains a versioned generation ID, root hash, payload hash, and checksum. Generation directories are immutable and content-addressed. Identical inputs reuse the same generation.
+
+## Read path
+
+LoadChunkArchiveSnapshot verifies the head, root, all page checksums, generation digest, full index tree, contiguous payload offsets, and payload-file size. It returns the validated index and payload path.
+
+ReadChunkArchiveChunks performs batched index lookup, opens the regular payload file, uses ReadAt only for selected records, and verifies each returned payload's content ID and declared raw length. It reports index page/byte accounting separately from payload bytes actually read.
+
+The tests exercise end-to-end fixed-range reconstruction by selecting only intersecting IDs, reading those chunks from disk, then passing the selected chunks to the existing logical range reconstruction validator.
+
+## Evidence and limits
+
+Tests cover:
+
+- exact disk-backed reconstruction of a cross-chunk range;
+- index lookup and payload-byte accounting;
+- deduplication and deterministic generation reuse;
+- payload corruption detected both during snapshot load and individual chunk retrieval;
+- HEAD checksum corruption rejected.
+
+This first version stores raw chunks only. Compressed chunks require an explicit codec field and separate stored/plain length semantics; the current disk reader deliberately rejects compressed index entries rather than guessing a codec.
+
+The archive uses a single-writer model. It does not yet provide process locks, concurrent-writer conflict handling, generation garbage collection, reader leases, power-loss fault injection, authenticated availability, or cross-platform durability evidence. SHA-256 detects corruption but is not an adversarial authenticity proof when an attacker can rewrite both data and metadata.
+
+## Reproduction
+
+From sdk/go:
+
+~~~sh
+go test -run TestChunkArchive -count=1 ./storagebench
+go test -race -run TestChunkArchive -count=1 ./storagebench
+~~~
+
+## Next gates
+
+1. Add process-termination tests at each archive publication boundary.
+2. Validate directory fsync and rename behavior on Linux and macOS.
+3. Add single-writer process locking or a multi-writer publication protocol.
+4. Add safe generation retention/garbage collection.
+5. Benchmark cold-cache ReadAt, index-page reads, range amplification, archive creation cost, and write amplification.
+6. Only then add explicit per-chunk codecs and authenticated availability proofs.
