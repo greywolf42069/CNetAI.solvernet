@@ -99,7 +99,6 @@ func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 	const readers = 6
 	const publications = 12
 	start := make(chan struct{})
-	stop := make(chan struct{})
 	errs := make(chan error, readers*32+publications*2)
 	var wg sync.WaitGroup
 
@@ -108,12 +107,7 @@ func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 		go func(seed int) {
 			defer wg.Done()
 			<-start
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
+			for iteration := 0; iteration < 48; iteration++ {
 				snapshot, err := OpenChunkArchiveSnapshot(dir)
 				if err != nil {
 					errs <- fmt.Errorf("open snapshot: %w", err)
@@ -135,6 +129,7 @@ func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 					errs <- fmt.Errorf("leased read: %w", err)
 					return
 				}
+				time.Sleep(time.Millisecond)
 			}
 		}(reader)
 	}
@@ -151,7 +146,6 @@ func TestChunkArchiveConcurrentReadersPublisherAndPruner(t *testing.T) {
 			t.Fatalf("prune after generation %d: %v", generation, err)
 		}
 	}
-	close(stop)
 	wg.Wait()
 	close(errs)
 	for err := range errs { t.Error(err) }
