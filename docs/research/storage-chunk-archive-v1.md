@@ -38,7 +38,8 @@ The tests exercise end-to-end fixed-range reconstruction by selecting only inter
 
 Tests cover:
 
-- exact disk-backed reconstruction of cross-chunk fixed, CDC, and schema-aware ranges;\n- confirmation that a fixed 777-byte request reads only its two intersecting 1 KiB chunks (2,048 payload bytes);
+- exact disk-backed reconstruction of cross-chunk fixed, CDC, and schema-aware ranges;
+- confirmation that a fixed 777-byte request reads only its two intersecting 1 KiB chunks (2,048 payload bytes);
 - index lookup and payload-byte accounting;
 - deduplication and deterministic generation reuse;
 - payload corruption detected both during snapshot load and individual chunk retrieval;
