@@ -62,7 +62,7 @@ func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandi
 		data := unique[id]
 		if candidate, ok := predecessor[id]; ok {
 			if chunkID(candidate.Data) != id || !bytes.Equal(candidate.Data, data) ||
-				candidate.Location.StoredLength != uint32(len(data)) || candidate.Location.PlainLength != uint32(len(data)) {
+				uint64(len(data)) > math.MaxUint32 || candidate.Location.StoredLength != uint32(len(data)) || candidate.Location.PlainLength != uint32(len(data)) || uint64(candidate.Location.StoredLength) > math.MaxUint64-candidate.Location.Offset {
 				return ArchivePackV2{}, ErrArchivePackV2Collision
 			}
 			if candidate.Location.PackID == (ArchivePackID{}) { return ArchivePackV2{}, ErrArchivePackV2 }
@@ -76,7 +76,7 @@ func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandi
 	var total uint64
 	for _, id := range newIDs {
 		n := uint64(len(unique[id]))
-		if n > math.MaxUint64-total { return ArchivePackV2{}, ErrArchivePackV2 }
+		if n > math.MaxUint32 || n > math.MaxUint64-total { return ArchivePackV2{}, ErrArchivePackV2 }
 		total += n
 	}
 	if total > uint64(int(^uint(0)>>1)) { return ArchivePackV2{}, ErrArchivePackV2 }
@@ -101,13 +101,13 @@ func BuildArchivePackV2(chunks []Chunk, predecessor map[ChunkID]ArchivePackCandi
 // EncodeArchivePackV2Locations serializes the complete location map in sorted
 // ChunkID order. The encoding is canonical and rejects invalid lengths/offsets.
 func EncodeArchivePackV2Locations(locations map[ChunkID]ArchivePackLocation) ([]byte, error) {
-	if uint64(len(locations)) > (uint64(int(^uint(0)>>1))-archivePackV2HeaderSize)/archivePackV2LocationSize || uint64(len(locations)) > math.MaxUint32 {
+	if uint64(len(locations)) > ((uint64(int(^uint(0)>>1))-archivePackV2HeaderSize-32)/archivePackV2LocationSize || uint64(len(locations)) > math.MaxUint32 {
 		return nil, ErrArchivePackV2
 	}
 	ids := make([]ChunkID, 0, len(locations))
 	for id := range locations { ids = append(ids, id) }
 	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
-	out := make([]byte, archivePackV2HeaderSize+len(ids)*archivePackV2LocationSize)
+	out := make([]byte, archivePackV2HeaderSize+len(ids)*archivePackV2LocationSize+32)
 	copy(out[:4], []byte("SLPR"))
 	out[4] = 2
 	binary.BigEndian.PutUint32(out[8:12], uint32(len(ids)))
