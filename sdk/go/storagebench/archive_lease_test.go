@@ -16,6 +16,7 @@ func TestLeasedSnapshotPinsGenerationAcrossHeadSwitchAndPrune(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	oldGeneration, err := WriteChunkArchiveSnapshot(dir, oldChunks)
 	if err != nil { t.Fatal(err) }
+	if err := os.Chtimes(filepath.Join(dir, "archive-generations", oldGeneration), time.Unix(1,0), time.Unix(1,0)); err != nil { t.Fatal(err) }
 	snapshot, err := OpenChunkArchiveSnapshot(dir)
 	if err != nil { t.Fatal(err) }
 	if snapshot.Generation != oldGeneration { t.Fatalf("opened %s, want %s", snapshot.Generation, oldGeneration) }
@@ -68,6 +69,7 @@ func TestChunkArchiveLeaseReleasedAfterProcessDeath(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	first, err := WriteChunkArchiveSnapshot(dir, firstChunks)
 	if err != nil { t.Fatal(err) }
+	if err := os.Chtimes(filepath.Join(dir, "archive-generations", first), time.Unix(1,0), time.Unix(1,0)); err != nil { t.Fatal(err) }
 	cmd := exec.Command(os.Args[0], "-test.run=^TestArchiveLeaseChild$")
 	cmd.Env = append(os.Environ(), "SOLVERNET_ARCHIVE_LEASE_DIR="+dir)
 	if err := cmd.Start(); err != nil { t.Fatal(err) }
