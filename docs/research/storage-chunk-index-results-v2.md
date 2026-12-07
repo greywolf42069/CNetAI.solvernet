@@ -9,6 +9,8 @@
 
 The uncached Go test suite, race tests, vet, mutation benchmark smoke, random-range benchmark smoke, chunk-index benchmark smoke, and standard-library-only dependency check all passed.
 
+The page-format suite also passed: complete root/internal/leaf round trips, strict fixed-size framing, checksum and padding rejection, invalid ordering and self-reference rejection, full-tree validation, missing/extra page rejection, and fuzz-seed execution. CI run 47724837744 includes all of these gates.
+
 The new multi-level test builds 8,485 unique chunks:
 - 102 leaf pages;
 - 2 internal pages;
