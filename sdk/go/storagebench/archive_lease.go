@@ -56,7 +56,7 @@ func (s *ChunkArchiveSnapshot) Close() error {
 	if s.closed { return nil }
 	s.closed = true
 	var payloadErr, leaseErr error
-	if s.payload != nil { payloadErr = s.Payload.Close() }
+	if s.payload != nil { payloadErr = s.payload.Close() }
 	if s.lease != nil { leaseErr = releaseChunkArchiveLock(s.lease) }
 	if payloadErr != nil { return payloadErr }
 	return leaseErr
@@ -68,7 +68,7 @@ func (s *ChunkArchiveSnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, In
 	if s == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.closed || s.Payload == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }
+	if s.closed || s.payload == nil { return nil, IndexLookupStats{}, 0, errors.New("chunk archive snapshot is closed") }
 	unique := uniqueChunkIDs(ids)
 	entries, stats := s.Index.LookupMany(unique)
 	if len(entries) != len(unique) { return nil, stats, 0, ErrChunkMissing }
@@ -80,7 +80,7 @@ func (s *ChunkArchiveSnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, In
 			return nil, stats, bytesRead, ErrChunkArchiveGeneration
 		}
 		data := make([]byte, int(entry.StoredLength))
-		n, err := s.Payload.ReadAt(data, int64(entry.Offset))
+		n, err := s.payload.ReadAt(data, int64(entry.Offset))
 		if err != nil && err != io.EOF { return nil, stats, bytesRead, err }
 		if n != len(data) { return nil, stats, bytesRead, io.ErrUnexpectedEOF }
 		if chunkID(data) != id { return nil, stats, bytesRead, ErrChunkHashMismatch }
