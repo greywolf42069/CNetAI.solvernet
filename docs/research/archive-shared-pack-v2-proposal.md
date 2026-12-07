@@ -78,7 +78,7 @@ The first isolated Go primitives now exist in `sdk/go/storagebench/archive_pack_
 
 These functions are pure in-memory primitives. They do **not** yet create files, publish HEAD, manage leases, or run GC. The filesystem writer/reader/GC implementation remains the next phase. Predecessor candidate data must be obtained from a leased, already-verified prior generation by the future caller; the builder itself has no filesystem access.
 
-The first tests cover deterministic predecessor reuse, byte verification, new-pack-only payload, canonical location-table round trips, checksum corruption, location-count limits, offset overflow, non-canonical ordering, trailing bytes, and pack payload corruption. Linux and macOS CI should run these tests before any filesystem work is layered on top.
+The first tests cover deterministic predecessor reuse, byte verification, new-pack-only payload, canonical location-table round trips, checksum corruption, location-count limits, offset overflow, non-canonical ordering, trailing bytes, deterministic output independent of input order, empty-chunk rejection, and pack payload corruption. Linux and macOS CI should run these tests before any filesystem work is layered on top.
 
 ## Acceptance gates
 
