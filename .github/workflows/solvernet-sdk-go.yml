@@ -33,10 +33,10 @@ jobs:
         run: go vet ./...
       - name: Mutation workload benchmark smoke
         working-directory: sdk/go
-        run: go test -run '^$' -bench '^BenchmarkMutationWorkloads$' -benchtime=1x -benchmem -v ./storagebench
+        run: go test -run '^$' -bench '^BenchmarkMutationWorkloads$' -benchtime=1x -benchmem -count=1 -v ./storagebench
       - name: Random-range benchmark smoke
         working-directory: sdk/go
-        run: go test -run '^$' -bench '^BenchmarkRandomRangeReconstruction$' -benchtime=1x -benchmem ./storagebench
+        run: go test -run '^$' -bench '^BenchmarkRandomRangeReconstruction$' -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
