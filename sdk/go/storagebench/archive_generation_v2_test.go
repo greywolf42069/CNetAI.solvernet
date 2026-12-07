@@ -50,6 +50,27 @@ func TestPublishAndLoadArchiveGenerationV2(t *testing.T) {
 	loaded, err := ReadArchivePackV2File(base, archive.ID, snapshot.Locations)
 	if err != nil { t.Fatal(err) }
 	if !bytes.Equal(loaded, archive.NewPack) { t.Fatal("loaded payload pack differs") }
+	// A descendant generation may retain only one record from this two-record
+	// pack. The pack-local sidecar, not the descendant reference subset, proves
+	// the original immutable pack commitment.
+	predecessor := make(map[ChunkID]ArchivePackCandidate)
+	for id, location := range snapshot.Locations {
+		start, end := location.Offset, location.Offset+uint64(location.StoredLength)
+		predecessor[id] = ArchivePackCandidate{Location:location, Data:append([]byte(nil), loaded[start:end]...)}
+	}
+	newData := []byte("third generation payload")
+	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(newData), Data:newData}}, predecessor)
+	if err != nil { t.Fatal(err) }
+	secondName, err := PublishArchivePackV2Generation(base, name, second)
+	if err != nil { t.Fatalf("publish subset descendant: %v", err) }
+	secondSnapshot, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	if hex.EncodeToString(secondSnapshot.Generation[:]) != secondName || len(secondSnapshot.Locations) != 2 {
+		t.Fatalf("unexpected descendant generation %s with %d locations", secondName, len(secondSnapshot.Locations))
+	}
+	if _, err := ReadArchivePackV2File(base, archive.ID, secondSnapshot.Locations); err != nil {
+		t.Fatalf("read inherited pack through subset descendant: %v", err)
+	}
 	if _, err := PublishArchivePackV2Generation(base, "", archive); !errors.Is(err, ErrArchiveGenerationV2Conflict) {
 		t.Fatalf("stale parent publication accepted: %v", err)
 	}
