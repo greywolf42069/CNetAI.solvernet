@@ -52,7 +52,7 @@ jobs:
         run: go test -run TestIndexSnapshot -count=1 ./storagebench
       - name: Persistent chunk archive smoke
         working-directory: sdk/go
-        run: go test -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild' -count=1 ./storagebench
+        run: go test -run 'TestChunkArchive|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' -count=1 ./storagebench
       - name: Verify standard-library-only dependency graph
         working-directory: sdk/go
         run: |
