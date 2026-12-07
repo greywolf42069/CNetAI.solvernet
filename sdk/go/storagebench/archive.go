@@ -130,7 +130,7 @@ func LoadChunkArchiveSnapshot(baseDir string) (ChunkIndex, string, string, error
 
 // LoadChunkArchiveSnapshotMetadata validates HEAD, all index metadata, the
 // generation commitment, and payload-file size without scanning payload bytes.
-// Selected chunks are authenticated against their content IDs by ReadChunks;
+// Selected chunks are checked against their content IDs by ReadChunks;
 // LoadChunkArchiveSnapshot remains the full payload-integrity audit.
 func LoadChunkArchiveSnapshotMetadata(baseDir string) (ChunkIndex, string, string, error) {
 	headPath := filepath.Join(baseDir, "ARCHIVE_HEAD")
