@@ -56,7 +56,7 @@ func EncodeArchiveIndexV2IPage(page ArchiveIndexV2IPage) ([]byte, ArchiveIndexV2
 	var zero ArchiveIndexV2IPageID
 	count := 0
 	if page.Level == 0 {
-		if len(page.Children) != 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
+		if len(page.Children) != 0 || len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
 		count = len(page.Leaves)
 	} else {
 		if len(page.Leaves) != 0 || len(page.Children) == 0 || len(page.Children) > ArchiveIndexV2IInternalCapacity { return nil, zero, ErrArchiveIndexV2I }
@@ -112,7 +112,7 @@ func DecodeArchiveIndexV2IPage(data []byte) (ArchiveIndexV2IPage, ArchiveIndexV2
 	page := ArchiveIndexV2IPage{Level:level}
 	recordSize, capacity := archiveIndexV2ILeafRecordSize, uint32(ArchiveIndexV2ILeafCapacity)
 	if level != 0 { recordSize, capacity = archiveIndexV2IInternalRecordSize, uint32(ArchiveIndexV2IInternalCapacity) }
-	if count > capacity || (level != 0 && count == 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
+	if count == 0 || count > capacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
 	offset := archiveIndexV2IHeaderSize
 	if level == 0 {
 		page.Leaves = make([]ArchiveIndexV2ILeaf, int(count))
