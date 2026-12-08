@@ -33,23 +33,23 @@ func TestArchiveIndexV2ICodecRoundTripsAndContentAddresses(t *testing.T) {
 }
 
 func TestArchiveIndexV2IInternalPageAndCapacity(t *testing.T) {
-	fences := make([]ArchiveIndexV2IFence, ArchiveIndexV2IInternalCapacity)
+	fences := make([]ArchiveIndexV2IChild, ArchiveIndexV2IInternalCapacity)
 	for i := range fences {
 		data := []byte{byte(i >> 8), byte(i), 0x5a}
 		fences[i].FirstID = chunkID(data)
-		fences[i].Child[0] = byte(i+1)
+		fences[i].PageID[0] = byte(i+1)
 	}
 	for i := 1; i < len(fences); i++ {
 		for j := i; j > 0 && bytes.Compare(fences[j].FirstID[:], fences[j-1].FirstID[:]) < 0; j-- {
 			fences[j], fences[j-1] = fences[j-1], fences[j]
 		}
 	}
-	page := ArchiveIndexV2IPage{Level:1, Fences:fences}
+	page := ArchiveIndexV2IPage{Level:1, Children:fences}
 	encoded, id, err := EncodeArchiveIndexV2IPage(page)
 	if err != nil { t.Fatal(err) }
 	decoded, decodedID, err := DecodeArchiveIndexV2IPage(encoded)
 	if err != nil || id != decodedID || !reflect.DeepEqual(page, decoded) { t.Fatalf("internal round trip: %v", err) }
-	page.Fences = append(page.Fences, ArchiveIndexV2IFence{FirstID:chunkID([]byte("overflow")), Child:ArchiveIndexV2IPageID{1}})
+	page.PageIDren = append(page.PageIDren, ArchiveIndexV2IChild{FirstID:chunkID([]byte("overflow")), Child:ArchiveIndexV2IPageID{1}})
 	if _, _, err := EncodeArchiveIndexV2IPage(page); !errors.Is(err, ErrArchiveIndexV2I) { t.Fatalf("over-capacity page: %v", err) }
 }
 
