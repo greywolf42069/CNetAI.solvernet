@@ -172,3 +172,17 @@ func DecodeArchiveIndexV2IPage(data []byte) (ArchiveIndexV2IPage, ArchiveIndexV2
 	id := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), data...))
 	return page, ArchiveIndexV2IPageID(id), nil
 }
+
+
+ // ValidateArchiveIndexV2IPageDictionary checks every leaf's pack reference
+ // against the generation dictionary. Internal pages contain no pack indices.
+ func ValidateArchiveIndexV2IPageDictionary(page ArchiveIndexV2IPage, dictionary ArchiveIndexV2IDictionary) error {
+ 	if page.Level != 0 {
+ 		if len(page.Leaves) != 0 { return ErrArchiveIndexV2I }
+ 		return nil
+ 	}
+ 	for _, leaf := range page.Leaves {
+ 		if uint64(leaf.PackIndex) >= uint64(len(dictionary.Packs)) { return ErrArchiveIndexV2I }
+ 	}
+ 	return nil
+ }
