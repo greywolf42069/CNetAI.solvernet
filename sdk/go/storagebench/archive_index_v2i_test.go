@@ -101,3 +101,12 @@ func TestArchiveIndexV2IPageIdentityIsContentAddressed(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if idC == idA { t.Fatal("different page content reused same identity") }
 }
+
+
+func TestArchiveIndexV2IPackDictionaryRejectsNonAdjacentDuplicates(t *testing.T) {
+	a, b := ArchivePackID{1}, ArchivePackID{2}
+	bad := ArchiveIndexV2IPackDictionary{PackIDs:[]ArchivePackID{a,b,a}}
+	if _, err := EncodeArchiveIndexV2IPackDictionary(bad); !errors.Is(err, ErrArchiveIndexV2I) {
+		t.Fatalf("non-adjacent duplicate pack IDs accepted: %v", err)
+	}
+}
