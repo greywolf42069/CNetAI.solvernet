@@ -48,13 +48,14 @@ func TestArchiveIndexV2ITreeCanonicalBuildAndPageReuse(t *testing.T) {
 	nextRecords := append(append([]ArchiveIndexV2ILeaf(nil), baseRecords...), ArchiveIndexV2ILeaf{
 		ID:ChunkID{255,255,255}, PackIndex:0, Offset:99999, StoredLength:32, PlainLength:32,
 	})
-	second, err := BuildArchiveIndexV2ITree(nextRecords, 1)
+	second, err := BuildArchiveIndexV2ITree(nextRecords, 1, first.Pages)
 	if err != nil { t.Fatal(err) }
 	reused := 0
 	for id, page := range first.Pages {
 		if next, ok := second.Pages[id]; ok && string(next) == string(page) { reused++ }
 	}
 	if reused == 0 { t.Fatal("unchanged leaf page was not content-address reused") }
+	if second.ReusedPageCount != uint64(reused) { t.Fatalf("builder reuse count=%d, independently counted=%d", second.ReusedPageCount, reused) }
 	reversed := append([]ArchiveIndexV2ILeaf(nil), nextRecords...)
 	for i,j := 0,len(reversed)-1; i<j; i,j=i+1,j-1 { reversed[i],reversed[j]=reversed[j],reversed[i] }
 	third, err := BuildArchiveIndexV2ITree(reversed, 1)
