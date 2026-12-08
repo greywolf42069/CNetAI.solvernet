@@ -14,13 +14,13 @@ var (
 )
 
 const (
-	archiveIndexV2IPageSize = 4096
-	archiveIndexV2IHeaderSize = 16
-	archiveIndexV2IChecksumSize = 32
-	archiveIndexV2ILeafRecordSize = 52
-	archiveIndexV2IInternalRecordSize = 64
-	archiveIndexV2ILeafCapacity = (archiveIndexV2IPageSize-archiveIndexV2IHeaderSize-archiveIndexV2IChecksumSize)/archiveIndexV2ILeafRecordSize
-	archiveIndexV2IInternalCapacity = (archiveIndexV2IPageSize-archiveIndexV2IHeaderSize-archiveIndexV2IChecksumSize)/archiveIndexV2IInternalRecordSize
+	ArchiveIndexV2IPageSize = 4096
+	ArchiveIndexV2IHeaderSize = 16
+	ArchiveIndexV2IChecksumSize = 32
+	ArchiveIndexV2ILeafRecordSize = 52
+	ArchiveIndexV2IInternalRecordSize = 64
+	ArchiveIndexV2ILeafCapacity = (ArchiveIndexV2IPageSize-ArchiveIndexV2IHeaderSize-ArchiveIndexV2IChecksumSize)/ArchiveIndexV2ILeafRecordSize
+	ArchiveIndexV2IInternalCapacity = (ArchiveIndexV2IPageSize-ArchiveIndexV2IHeaderSize-ArchiveIndexV2IChecksumSize)/ArchiveIndexV2IInternalRecordSize
 )
 
 type ArchiveIndexV2IPageID [32]byte
@@ -33,15 +33,15 @@ type ArchiveIndexV2ILeaf struct {
 	PlainLength uint32
 }
 
-type ArchiveIndexV2IFence struct {
+type ArchiveIndexV2IChild struct {
 	FirstID ChunkID
-	Child ArchiveIndexV2IPageID
+	PageID ArchiveIndexV2IPageID
 }
 
 type ArchiveIndexV2IPage struct {
 	Level uint8
 	Leaves []ArchiveIndexV2ILeaf
-	Fences []ArchiveIndexV2IFence
+	Children []ArchiveIndexV2IChild
 }
 
 // ArchiveIndexV2IDictionary is append-only within one generation lineage.
@@ -104,73 +104,73 @@ func DecodeArchiveIndexV2IDictionary(data []byte) (ArchiveIndexV2IDictionary, er
 func EncodeArchiveIndexV2IPage(page ArchiveIndexV2IPage) ([]byte, ArchiveIndexV2IPageID, error) {
 	var zero ArchiveIndexV2IPageID
 	if page.Level == 0 {
-		if len(page.Fences) != 0 || len(page.Leaves) == 0 || len(page.Leaves) > archiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
-	} else if len(page.Leaves) != 0 || len(page.Fences) == 0 || len(page.Fences) > archiveIndexV2IInternalCapacity {
+		if len(page.Children) != 0 || len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
+	} else if len(page.Leaves) != 0 || len(page.Children) == 0 || len(page.Fences) > ArchiveIndexV2IInternalCapacity {
 		return nil, zero, ErrArchiveIndexV2I
 	}
-	out := make([]byte, archiveIndexV2IPageSize)
+	out := make([]byte, ArchiveIndexV2IPageSize)
 	copy(out[:4], "SLIP")
 	out[4], out[5] = 1, page.Level
 	if page.Level == 0 {
 		binary.BigEndian.PutUint32(out[8:12], uint32(len(page.Leaves)))
-		off := archiveIndexV2IHeaderSize
+		off := ArchiveIndexV2IHeaderSize
 		for i, e := range page.Leaves {
 			if e.PackIndex == math.MaxUint32 || e.StoredLength == 0 || e.PlainLength == 0 || uint64(e.StoredLength) > math.MaxUint64-e.Offset ||
-				(i > 0 && bytes.Compare(page.Leaves[i-1].ChunkID[:], e.ChunkID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
-			copy(out[off:off+32], e.ChunkID[:])
+				(i > 0 && bytes.Compare(page.Leaves[i-1].ID[:], e.ID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
+			copy(out[off:off+32], e.ID[:])
 			binary.BigEndian.PutUint32(out[off+32:off+36], e.PackIndex)
 			binary.BigEndian.PutUint64(out[off+36:off+44], e.Offset)
 			binary.BigEndian.PutUint32(out[off+44:off+48], e.StoredLength)
 			binary.BigEndian.PutUint32(out[off+48:off+52], e.PlainLength)
-			off += archiveIndexV2ILeafRecordSize
+			off += ArchiveIndexV2ILeafRecordSize
 		}
 	} else {
 		binary.BigEndian.PutUint32(out[8:12], uint32(len(page.Fences)))
-		off := archiveIndexV2IHeaderSize
+		off := ArchiveIndexV2IHeaderSize
 		for i, f := range page.Fences {
-			if f.Child == zero || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], f.FirstID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
+			if f.PageID == zero || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], f.FirstID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
 			copy(out[off:off+32], f.FirstID[:])
 			copy(out[off+32:off+64], f.Child[:])
-			off += archiveIndexV2IInternalRecordSize
+			off += ArchiveIndexV2IInternalRecordSize
 		}
 	}
-	checksum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE-CHECKSUM/V2I\x00"), out[:archiveIndexV2IPageSize-archiveIndexV2IChecksumSize]...))
-	copy(out[archiveIndexV2IPageSize-archiveIndexV2IChecksumSize:], checksum[:])
+	checksum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE-CHECKSUM/V2I\x00"), out[:ArchiveIndexV2IPageSize-ArchiveIndexV2IChecksumSize]...))
+	copy(out[ArchiveIndexV2IPageSize-ArchiveIndexV2IChecksumSize:], checksum[:])
 	id := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), out...))
 	return out, ArchiveIndexV2IPageID(id), nil
 }
 
 func DecodeArchiveIndexV2IPage(data []byte) (ArchiveIndexV2IPage, ArchiveIndexV2IPageID, error) {
 	var zero ArchiveIndexV2IPageID
-	if len(data) != archiveIndexV2IPageSize || !bytes.Equal(data[:4], []byte("SLIP")) || data[4] != 1 ||
+	if len(data) != ArchiveIndexV2IPageSize || !bytes.Equal(data[:4], []byte("SLIP")) || data[4] != 1 ||
 		data[6] != 0 || data[7] != 0 || binary.BigEndian.Uint32(data[12:16]) != 0 { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
-	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE-CHECKSUM/V2I\x00"), data[:archiveIndexV2IPageSize-archiveIndexV2IChecksumSize]...))
-	if !bytes.Equal(data[archiveIndexV2IPageSize-archiveIndexV2IChecksumSize:], sum[:]) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2IChecksum }
+	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE-CHECKSUM/V2I\x00"), data[:ArchiveIndexV2IPageSize-ArchiveIndexV2IChecksumSize]...))
+	if !bytes.Equal(data[ArchiveIndexV2IPageSize-ArchiveIndexV2IChecksumSize:], sum[:]) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2IChecksum }
 	level, count := data[5], uint64(binary.BigEndian.Uint32(data[8:12]))
 	page := ArchiveIndexV2IPage{Level: level}
-	off := archiveIndexV2IHeaderSize
+	off := ArchiveIndexV2IHeaderSize
 	if level == 0 {
-		if count == 0 || count > archiveIndexV2ILeafCapacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
+		if count == 0 || count > ArchiveIndexV2ILeafCapacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
 		page.Leaves = make([]ArchiveIndexV2ILeaf, int(count))
 		for i := range page.Leaves {
 			e := ArchiveIndexV2ILeaf{PackIndex:binary.BigEndian.Uint32(data[off+32:off+36]), Offset:binary.BigEndian.Uint64(data[off+36:off+44]), StoredLength:binary.BigEndian.Uint32(data[off+44:off+48]), PlainLength:binary.BigEndian.Uint32(data[off+48:off+52])}
-			copy(e.ChunkID[:], data[off:off+32])
+			copy(e.ID[:], data[off:off+32])
 			if e.PackIndex == math.MaxUint32 || e.StoredLength == 0 || e.PlainLength == 0 || uint64(e.StoredLength) > math.MaxUint64-e.Offset ||
-				(i > 0 && bytes.Compare(page.Leaves[i-1].ChunkID[:], e.ChunkID[:]) >= 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
+				(i > 0 && bytes.Compare(page.Leaves[i-1].ID[:], e.ID[:]) >= 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
 			page.Leaves[i] = e
-			off += archiveIndexV2ILeafRecordSize
+			off += ArchiveIndexV2ILeafRecordSize
 		}
 	} else {
-		if count == 0 || count > archiveIndexV2IInternalCapacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
-		page.Fences = make([]ArchiveIndexV2IFence, int(count))
+		if count == 0 || count > ArchiveIndexV2IInternalCapacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
+		page.Fences = make([]ArchiveIndexV2IChild, int(count))
 		for i := range page.Fences {
 			copy(page.Fences[i].FirstID[:], data[off:off+32])
 			copy(page.Fences[i].Child[:], data[off+32:off+64])
 			if page.Fences[i].Child == zero || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], page.Fences[i].FirstID[:]) >= 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
-			off += archiveIndexV2IInternalRecordSize
+			off += ArchiveIndexV2IInternalRecordSize
 		}
 	}
-	for _, b := range data[off:archiveIndexV2IPageSize-archiveIndexV2IChecksumSize] { if b != 0 { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I } }
+	for _, b := range data[off:ArchiveIndexV2IPageSize-ArchiveIndexV2IChecksumSize] { if b != 0 { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I } }
 	id := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), data...))
 	return page, ArchiveIndexV2IPageID(id), nil
 }
