@@ -101,3 +101,19 @@ func FuzzDecodeArchiveIndexV2IDictionary(f *testing.F) {
 		if err != nil || !bytes.Equal(data, reencoded) { t.Fatalf("accepted dictionary is not canonical: %v", err) }
 	})
 }
+
+
+func TestArchiveIndexV2IRejectsOutOfRangePackReferences(t *testing.T) {
+	var id ChunkID
+	id[0] = 7
+	page := ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ChunkID:id, PackIndex:1, StoredLength:1, PlainLength:1}}}
+	var pack ArchivePackID
+	pack[0] = 1
+	if err := ValidateArchiveIndexV2IPageDictionary(page, ArchiveIndexV2IDictionary{Packs:[]ArchivePackID{pack}}); !errors.Is(err, ErrArchiveIndexV2I) {
+		t.Fatalf("out-of-range pack index accepted: %v", err)
+	}
+	page.Leaves[0].PackIndex = 0
+	if err := ValidateArchiveIndexV2IPageDictionary(page, ArchiveIndexV2IDictionary{Packs:[]ArchivePackID{pack}}); err != nil {
+		t.Fatalf("valid pack index rejected: %v", err)
+	}
+}
