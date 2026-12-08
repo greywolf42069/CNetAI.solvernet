@@ -49,7 +49,7 @@ func TestArchiveIndexV2IInternalPageAndCapacity(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	decoded, decodedID, err := DecodeArchiveIndexV2IPage(encoded)
 	if err != nil || id != decodedID || !reflect.DeepEqual(page, decoded) { t.Fatalf("internal round trip: %v", err) }
-	page.PageIDren = append(page.PageIDren, ArchiveIndexV2IChild{FirstID:chunkID([]byte("overflow")), Child:ArchiveIndexV2IPageID{1}})
+	page.Children = append(page.Children, ArchiveIndexV2IChild{FirstID:chunkID([]byte("overflow")), PageID:ArchiveIndexV2IPageID{1}})
 	if _, _, err := EncodeArchiveIndexV2IPage(page); !errors.Is(err, ErrArchiveIndexV2I) { t.Fatalf("over-capacity page: %v", err) }
 }
 
