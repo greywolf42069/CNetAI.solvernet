@@ -44,7 +44,7 @@ Suggested 16-byte header:
 - stored length: 4 bytes
 - plain length: 4 bytes
 
-With 16-byte header and 32-byte checksum, usable payload is 4048 bytes: 77 leaf records (399? exact integer floor: 4048 / 52 = 77, 44 bytes padding).
+With 16-byte header and 32-byte checksum, usable payload is 4048 bytes: 77 leaf records (4048 / 52 = 77, with 44 bytes of padding).
 
 ### Internal record: 64 bytes
 
