@@ -1,0 +1,76 @@
+package storagebench
+
+import (
+	"errors"
+	"testing"
+)
+
+func makeV2IRecords(n int) []ArchiveIndexV2ILeaf {
+	records := make([]ArchiveIndexV2ILeaf, n)
+	for i := range records {
+		records[i] = ArchiveIndexV2ILeaf{
+			ID:ChunkID{byte(i>>8), byte(i), 1},
+			PackIndex:0, Offset:uint64(i)*64, StoredLength:32, PlainLength:32,
+		}
+	}
+	return records
+}
+
+func TestArchiveIndexV2ITreeEmptySingleAndPageBoundary(t *testing.T) {
+	empty, err := BuildArchiveIndexV2ITree(nil, 1)
+	if err != nil { t.Fatal(err) }
+	if empty.Root != (ArchiveIndexV2IPageID{}) || len(empty.Pages) != 0 { t.Fatal("empty tree must use zero root and no pages") }
+	one, err := BuildArchiveIndexV2ITree(makeV2IRecords(1), 1)
+	if err != nil { t.Fatal(err) }
+	if one.Depth != 1 || one.LeafPageCount != 1 || one.InternalPageCount != 0 { t.Fatalf("unexpected single-leaf tree: %+v", one) }
+	full, err := BuildArchiveIndexV2ITree(makeV2IRecords(ArchiveIndexV2ILeafCapacity), 1)
+	if err != nil { t.Fatal(err) }
+	if full.LeafPageCount != 1 || full.Depth != 1 { t.Fatalf("leaf capacity boundary wrong: %+v", full) }
+	over, err := BuildArchiveIndexV2ITree(makeV2IRecords(ArchiveIndexV2ILeafCapacity+1), 1)
+	if err != nil { t.Fatal(err) }
+	if over.LeafPageCount != 2 || over.InternalPageCount != 1 || over.Depth != 2 { t.Fatalf("capacity+1 tree wrong: %+v", over) }
+}
+
+func TestArchiveIndexV2ITreeCrossesInternalFanout(t *testing.T) {
+	records := makeV2IRecords(ArchiveIndexV2ILeafCapacity*(ArchiveIndexV2IInternalCapacity+1))
+	tree, err := BuildArchiveIndexV2ITree(records, 1)
+	if err != nil { t.Fatal(err) }
+	if tree.LeafPageCount != uint64(ArchiveIndexV2IInternalCapacity+1) || tree.InternalPageCount != 3 || tree.Depth != 3 {
+		t.Fatalf("multi-level tree dimensions wrong: leaves=%d internal=%d depth=%d", tree.LeafPageCount, tree.InternalPageCount, tree.Depth)
+	}
+	if err := ValidateArchiveIndexV2ITree(tree, 1); err != nil { t.Fatalf("valid tree rejected: %v", err) }
+}
+
+func TestArchiveIndexV2ITreeCanonicalBuildAndPageReuse(t *testing.T) {
+	baseRecords := makeV2IRecords(ArchiveIndexV2ILeafCapacity)
+	first, err := BuildArchiveIndexV2ITree(baseRecords, 1)
+	if err != nil { t.Fatal(err) }
+	nextRecords := append(append([]ArchiveIndexV2ILeaf(nil), baseRecords...), ArchiveIndexV2ILeaf{
+		ID:ChunkID{255,255,255}, PackIndex:0, Offset:99999, StoredLength:32, PlainLength:32,
+	})
+	second, err := BuildArchiveIndexV2ITree(nextRecords, 1)
+	if err != nil { t.Fatal(err) }
+	reused := 0
+	for id, page := range first.Pages {
+		if next, ok := second.Pages[id]; ok && string(next) == string(page) { reused++ }
+	}
+	if reused == 0 { t.Fatal("unchanged leaf page was not content-address reused") }
+	reversed := append([]ArchiveIndexV2ILeaf(nil), nextRecords...)
+	for i,j := 0,len(reversed)-1; i<j; i,j=i+1,j-1 { reversed[i],reversed[j]=reversed[j],reversed[i] }
+	third, err := BuildArchiveIndexV2ITree(reversed, 1)
+	if err != nil { t.Fatal(err) }
+	if third.Root != second.Root { t.Fatal("tree identity depends on input order") }
+}
+
+func TestArchiveIndexV2ITreeRejectsInvalidReferencesAndUnreachablePages(t *testing.T) {
+	records := makeV2IRecords(3)
+	records[0].PackIndex = 1
+	if _, err := BuildArchiveIndexV2ITree(records, 1); !errors.Is(err, ErrArchiveIndexV2ITree) { t.Fatalf("out-of-range pack index accepted: %v", err) }
+	records = makeV2IRecords(3)
+	records[1].ID = records[0].ID
+	if _, err := BuildArchiveIndexV2ITree(records, 1); !errors.Is(err, ErrArchiveIndexV2ITree) { t.Fatalf("duplicate chunk ID accepted: %v", err) }
+	tree, err := BuildArchiveIndexV2ITree(makeV2IRecords(ArchiveIndexV2ILeafCapacity+1), 1)
+	if err != nil { t.Fatal(err) }
+	tree.Pages[ArchiveIndexV2IPageID{99}] = make([]byte, ArchiveIndexV2IPageSize)
+	if err := ValidateArchiveIndexV2ITree(tree, 1); !errors.Is(err, ErrArchiveIndexV2ITree) { t.Fatalf("unreachable page accepted: %v", err) }
+}
