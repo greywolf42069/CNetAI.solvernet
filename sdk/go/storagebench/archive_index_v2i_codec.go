@@ -26,7 +26,7 @@ const (
 type ArchiveIndexV2IPageID [32]byte
 
 type ArchiveIndexV2ILeaf struct {
-	ChunkID ChunkID
+	ID ChunkID
 	PackIndex uint32
 	Offset uint64
 	StoredLength uint32
@@ -104,8 +104,8 @@ func DecodeArchiveIndexV2IDictionary(data []byte) (ArchiveIndexV2IDictionary, er
 func EncodeArchiveIndexV2IPage(page ArchiveIndexV2IPage) ([]byte, ArchiveIndexV2IPageID, error) {
 	var zero ArchiveIndexV2IPageID
 	if page.Level == 0 {
-		if len(page.Children) != 0 || len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
-	} else if len(page.Leaves) != 0 || len(page.Children) == 0 || len(page.Fences) > ArchiveIndexV2IInternalCapacity {
+		if len(page.PageIDren) != 0 || len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity { return nil, zero, ErrArchiveIndexV2I }
+	} else if len(page.Leaves) != 0 || len(page.PageIDren) == 0 || len(page.PageIDren) > ArchiveIndexV2IInternalCapacity {
 		return nil, zero, ErrArchiveIndexV2I
 	}
 	out := make([]byte, ArchiveIndexV2IPageSize)
@@ -125,12 +125,12 @@ func EncodeArchiveIndexV2IPage(page ArchiveIndexV2IPage) ([]byte, ArchiveIndexV2
 			off += ArchiveIndexV2ILeafRecordSize
 		}
 	} else {
-		binary.BigEndian.PutUint32(out[8:12], uint32(len(page.Fences)))
+		binary.BigEndian.PutUint32(out[8:12], uint32(len(page.PageIDren)))
 		off := ArchiveIndexV2IHeaderSize
-		for i, f := range page.Fences {
-			if f.PageID == zero || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], f.FirstID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
+		for i, f := range page.PageIDren {
+			if f.PageID == zero || (i > 0 && bytes.Compare(page.PageIDren[i-1].FirstID[:], f.FirstID[:]) >= 0) { return nil, zero, ErrArchiveIndexV2I }
 			copy(out[off:off+32], f.FirstID[:])
-			copy(out[off+32:off+64], f.Child[:])
+			copy(out[off+32:off+64], f.PageID[:])
 			off += ArchiveIndexV2IInternalRecordSize
 		}
 	}
@@ -162,11 +162,11 @@ func DecodeArchiveIndexV2IPage(data []byte) (ArchiveIndexV2IPage, ArchiveIndexV2
 		}
 	} else {
 		if count == 0 || count > ArchiveIndexV2IInternalCapacity { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
-		page.Fences = make([]ArchiveIndexV2IChild, int(count))
-		for i := range page.Fences {
-			copy(page.Fences[i].FirstID[:], data[off:off+32])
-			copy(page.Fences[i].Child[:], data[off+32:off+64])
-			if page.Fences[i].Child == zero || (i > 0 && bytes.Compare(page.Fences[i-1].FirstID[:], page.Fences[i].FirstID[:]) >= 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
+		page.PageIDren = make([]ArchiveIndexV2IChild, int(count))
+		for i := range page.PageIDren {
+			copy(page.PageIDren[i].FirstID[:], data[off:off+32])
+			copy(page.PageIDren[i].PageID[:], data[off+32:off+64])
+			if page.PageIDren[i].PageID == zero || (i > 0 && bytes.Compare(page.PageIDren[i-1].FirstID[:], page.PageIDren[i].FirstID[:]) >= 0) { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I }
 			off += ArchiveIndexV2IInternalRecordSize
 		}
 	}
