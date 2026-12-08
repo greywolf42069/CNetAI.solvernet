@@ -186,3 +186,17 @@ The prototype is intentionally in-memory. It does **not** yet persist pages, com
 The branch commits are present in GitHub, but the GitHub Actions lookup for the latest prototype commits returned no associated `push` or `pull_request` workflow runs. Therefore no Go test, race, vet, or fuzz execution is claimed. The explicit CI step is configured; its result is a hard gate before treating this prototype as verified.
 
 The tree builder currently rebuilds the complete tree and measures exact byte-identical page reuse against a supplied prior page map. It does not implement path-copying. The dictionary converter preserves old entries, including currently unused entries, so later persistence/GC work must distinguish dictionary membership from actual leaf reachability.
+
+
+### CI compile failure and consolidation
+
+The first full PR CI attempt for this prototype, run `48155220877` (merge commit `27c3d2e`, head `27001e3`), failed during the initial `go test ./...` compilation. The log identified duplicate declarations: an earlier `archive_index_v2i.go` implementation already defined the page types/codecs, while the new `archive_index_v2i_codec.go` re-declared them. No behavioral tests ran; race, vet, and benchmark steps were skipped.
+
+Corrective changes:
+- Removed the duplicate codec and duplicate codec-test files.
+- Consolidated on the existing canonical `archive_index_v2i.go` codec and its `ArchiveIndexV2IPackDictionary` API.
+- Kept the tree, lookup, and record-conversion layers using those existing types.
+- Hardened dictionary encoding to reject non-adjacent duplicate pack IDs, with a regression test.
+- Added a 10,000-entry metadata accounting fixture and a 1-iteration tree-build benchmark smoke step.
+
+A new CI result for the corrected head is not yet available. Until that run completes, compile and behavioral correctness remain unverified.
