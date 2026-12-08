@@ -15,6 +15,7 @@ type ArchiveIndexV2ITree struct {
 	LeafPageCount uint64
 	InternalPageCount uint64
 	Depth uint8
+	ReusedPageCount uint64
 }
 
 type archiveIndexV2INode struct {
@@ -26,8 +27,11 @@ type archiveIndexV2INode struct {
 // BuildArchiveIndexV2ITree deterministically builds immutable content-addressed
 // pages. Input order is normalized by ChunkID; duplicate IDs and invalid pack
 // dictionary references are rejected. An empty tree has the distinguished zero root.
-func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32) (ArchiveIndexV2ITree, error) {
+func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, previous ...map[ArchiveIndexV2IPageID][]byte) (ArchiveIndexV2ITree, error) {
 	tree := ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}
+	if len(previous) > 1 { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+	var prior map[ArchiveIndexV2IPageID][]byte
+	if len(previous) == 1 { prior = previous[0] }
 	if len(records) == 0 { return tree, nil }
 	ordered := append([]ArchiveIndexV2ILeaf(nil), records...)
 	sort.Slice(ordered, func(i,j int) bool { return bytes.Compare(ordered[i].ID[:], ordered[j].ID[:]) < 0 })
@@ -45,6 +49,10 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32) (
 		page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[start:end]...)}
 		encoded, id, err := EncodeArchiveIndexV2IPage(page)
 		if err != nil { return ArchiveIndexV2ITree{}, err }
+		if old, ok := prior[id]; ok {
+			if !bytes.Equal(old, encoded) { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+			tree.ReusedPageCount++
+		}
 		tree.Pages[id] = encoded
 		nodes = append(nodes, archiveIndexV2INode{FirstID:page.Leaves[0].ID, PageID:id})
 		tree.LeafPageCount++
@@ -64,6 +72,10 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32) (
 			page := ArchiveIndexV2IPage{Level:level, Children:children}
 			encoded, id, err := EncodeArchiveIndexV2IPage(page)
 			if err != nil { return ArchiveIndexV2ITree{}, err }
+			if old, ok := prior[id]; ok {
+				if !bytes.Equal(old, encoded) { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+				tree.ReusedPageCount++
+			}
 			tree.Pages[id] = encoded
 			next = append(next, archiveIndexV2INode{FirstID:children[0].FirstID, PageID:id, Level:level})
 			tree.InternalPageCount++
