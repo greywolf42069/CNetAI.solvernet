@@ -1,0 +1,137 @@
+package storagebench
+
+import (
+	"bytes"
+	"errors"
+	"sort"
+)
+
+var ErrArchiveIndexV2ITree = errors.New("invalid content-addressed archive index V2I tree")
+
+type ArchiveIndexV2ITree struct {
+	Root ArchiveIndexV2IPageID
+	Pages map[ArchiveIndexV2IPageID][]byte
+	EntryCount uint64
+	LeafPageCount uint64
+	InternalPageCount uint64
+	Depth uint8
+}
+
+type archiveIndexV2INode struct {
+	FirstID ChunkID
+	PageID ArchiveIndexV2IPageID
+	Level uint8
+}
+
+// BuildArchiveIndexV2ITree deterministically builds immutable content-addressed
+// pages. Input order is normalized by ChunkID; duplicate IDs and invalid pack
+// dictionary references are rejected. An empty tree has the distinguished zero root.
+func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32) (ArchiveIndexV2ITree, error) {
+	tree := ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}
+	if len(records) == 0 { return tree, nil }
+	ordered := append([]ArchiveIndexV2ILeaf(nil), records...)
+	sort.Slice(ordered, func(i,j int) bool { return bytes.Compare(ordered[i].ID[:], ordered[j].ID[:]) < 0 })
+	for i, record := range ordered {
+		if record.PackIndex >= packCount || record.StoredLength == 0 || record.PlainLength == 0 ||
+			uint64(record.StoredLength) > ^uint64(0)-record.Offset ||
+			(i > 0 && ordered[i-1].ID == record.ID) {
+			return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
+		}
+	}
+	nodes := make([]archiveIndexV2INode, 0, (len(ordered)+ArchiveIndexV2ILeafCapacity-1)/ArchiveIndexV2ILeafCapacity)
+	for start := 0; start < len(ordered); start += ArchiveIndexV2ILeafCapacity {
+		end := start+ArchiveIndexV2ILeafCapacity
+		if end > len(ordered) { end = len(ordered) }
+		page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[start:end]...)}
+		encoded, id, err := EncodeArchiveIndexV2IPage(page)
+		if err != nil { return ArchiveIndexV2ITree{}, err }
+		tree.Pages[id] = encoded
+		nodes = append(nodes, archiveIndexV2INode{FirstID:page.Leaves[0].ID, PageID:id})
+		tree.LeafPageCount++
+	}
+	for len(nodes) > 1 {
+		if nodes[0].Level == 255 { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+		level := nodes[0].Level+1
+		next := make([]archiveIndexV2INode, 0, (len(nodes)+ArchiveIndexV2IInternalCapacity-1)/ArchiveIndexV2IInternalCapacity)
+		for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
+			end := start+ArchiveIndexV2IInternalCapacity
+			if end > len(nodes) { end = len(nodes) }
+			children := make([]ArchiveIndexV2IChild, 0, end-start)
+			for _, node := range nodes[start:end] {
+				if node.Level+1 != level { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+				children = append(children, ArchiveIndexV2IChild{FirstID:node.FirstID, PageID:node.PageID})
+			}
+			page := ArchiveIndexV2IPage{Level:level, Children:children}
+			encoded, id, err := EncodeArchiveIndexV2IPage(page)
+			if err != nil { return ArchiveIndexV2ITree{}, err }
+			tree.Pages[id] = encoded
+			next = append(next, archiveIndexV2INode{FirstID:children[0].FirstID, PageID:id, Level:level})
+			tree.InternalPageCount++
+		}
+		nodes = next
+	}
+	tree.Root = nodes[0].PageID
+	tree.EntryCount = uint64(len(ordered))
+	tree.Depth = nodes[0].Level+1
+	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil { return ArchiveIndexV2ITree{}, err }
+	return tree, nil
+}
+
+// ValidateArchiveIndexV2ITree verifies every content address, level transition,
+// exact child fence, global key ordering, dictionary bound, and page reachability.
+func ValidateArchiveIndexV2ITree(tree ArchiveIndexV2ITree, packCount uint32) error {
+	if tree.Root == (ArchiveIndexV2IPageID{}) {
+		if len(tree.Pages) != 0 || tree.EntryCount != 0 || tree.LeafPageCount != 0 || tree.InternalPageCount != 0 || tree.Depth != 0 {
+			return ErrArchiveIndexV2ITree
+		}
+		return nil
+	}
+	visited := make(map[ArchiveIndexV2IPageID]struct{}, len(tree.Pages))
+	var entries, leaves, internals uint64
+	var previous ChunkID
+	hasPrevious := false
+	var walk func(ArchiveIndexV2IPageID, uint8, *ChunkID) error
+	walk = func(id ArchiveIndexV2IPageID, expectedLevel uint8, expectedFirst *ChunkID) error {
+		if id == (ArchiveIndexV2IPageID{}) { return ErrArchiveIndexV2ITree }
+		if _, exists := visited[id]; exists { return ErrArchiveIndexV2ITree }
+		encoded, ok := tree.Pages[id]
+		if !ok { return ErrArchiveIndexV2ITree }
+		page, decodedID, err := DecodeArchiveIndexV2IPage(encoded)
+		if err != nil || decodedID != id || page.Level != expectedLevel { return ErrArchiveIndexV2ITree }
+		visited[id] = struct{}{}
+		if page.Level == 0 {
+			if len(page.Leaves) == 0 || (expectedFirst != nil && page.Leaves[0].ID != *expectedFirst) { return ErrArchiveIndexV2ITree }
+			for _, record := range page.Leaves {
+				if record.PackIndex >= packCount || (hasPrevious && bytes.Compare(previous[:], record.ID[:]) >= 0) { return ErrArchiveIndexV2ITree }
+				previous = record.ID
+				hasPrevious = true
+				entries++
+			}
+			leaves++
+			return nil
+		}
+		if len(page.Children) == 0 || (expectedFirst != nil && page.Children[0].FirstID != *expectedFirst) { return ErrArchiveIndexV2ITree }
+		for _, child := range page.Children {
+			if err := walk(child.PageID, page.Level-1, &child.FirstID); err != nil { return err }
+		}
+		internals++
+		return nil
+	}
+	rootBytes := tree.Pages[tree.Root]
+	root, rootID, err := DecodeArchiveIndexV2IPage(rootBytes)
+	if err != nil || rootID != tree.Root { return ErrArchiveIndexV2ITree }
+	var first *ChunkID
+	if root.Level == 0 {
+		if len(root.Leaves) == 0 { return ErrArchiveIndexV2ITree }
+		first = &root.Leaves[0].ID
+	} else {
+		if len(root.Children) == 0 { return ErrArchiveIndexV2ITree }
+		first = &root.Children[0].FirstID
+	}
+	if err := walk(tree.Root, root.Level, first); err != nil { return err }
+	if len(visited) != len(tree.Pages) || entries != tree.EntryCount || leaves != tree.LeafPageCount ||
+		internals != tree.InternalPageCount || uint64(root.Level)+1 != uint64(tree.Depth) {
+		return ErrArchiveIndexV2ITree
+	}
+	return nil
+}
