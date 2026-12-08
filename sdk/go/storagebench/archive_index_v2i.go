@@ -94,7 +94,7 @@ func EncodeArchiveIndexV2IPage(page ArchiveIndexV2IPage) ([]byte, ArchiveIndexV2
 	}
 	checksum := archiveIndexV2IPageChecksum(out[:ArchiveIndexV2IPageSize-archiveIndexV2IChecksumSize])
 	copy(out[ArchiveIndexV2IPageSize-archiveIndexV2IChecksumSize:], checksum[:])
-	id := archiveIndexV2IPageID(sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), out...)))
+	id := ArchiveIndexV2IPageID(sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), out...)))
 	return out, id, nil
 }
 
