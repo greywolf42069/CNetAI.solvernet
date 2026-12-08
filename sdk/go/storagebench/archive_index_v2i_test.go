@@ -110,3 +110,31 @@ func TestArchiveIndexV2IPackDictionaryRejectsNonAdjacentDuplicates(t *testing.T)
 		t.Fatalf("non-adjacent duplicate pack IDs accepted: %v", err)
 	}
 }
+
+
+func FuzzDecodeArchiveIndexV2IPage(f *testing.F) {
+	seed, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ID:ChunkID{1}, PackIndex:0, StoredLength:1, PlainLength:1}}})
+	if err != nil { f.Fatal(err) }
+	f.Add(seed)
+	f.Add([]byte("SLIP"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		page, id, err := DecodeArchiveIndexV2IPage(data)
+		if err != nil { return }
+		reencoded, reencodedID, err := EncodeArchiveIndexV2IPage(page)
+		if err != nil { t.Fatalf("decoder accepted unencodable page: %v", err) }
+		if id != reencodedID || !bytes.Equal(data, reencoded) { t.Fatal("accepted page is not canonical") }
+	})
+}
+
+func FuzzDecodeArchiveIndexV2IPackDictionary(f *testing.F) {
+	seed, err := EncodeArchiveIndexV2IPackDictionary(ArchiveIndexV2IPackDictionary{PackIDs:[]ArchivePackID{{1}}})
+	if err != nil { f.Fatal(err) }
+	f.Add(seed)
+	f.Add([]byte("SLID"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		dictionary, err := DecodeArchiveIndexV2IPackDictionary(data, 4096)
+		if err != nil { return }
+		reencoded, err := EncodeArchiveIndexV2IPackDictionary(dictionary)
+		if err != nil || !bytes.Equal(data, reencoded) { t.Fatalf("accepted dictionary is not canonical: %v", err) }
+	})
+}
