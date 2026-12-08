@@ -8,21 +8,21 @@ import (
 )
 
 func TestArchiveIndexV2ICodecRoundTripsAndContentAddresses(t *testing.T) {
-	leaves := make([]ArchiveIndexV2ILeaf, archiveIndexV2ILeafCapacity)
+	leaves := make([]ArchiveIndexV2ILeaf, ArchiveIndexV2ILeafCapacity)
 	for i := range leaves {
 		data := []byte{byte(i >> 8), byte(i), 0xa5}
-		leaves[i] = ArchiveIndexV2ILeaf{ChunkID:chunkID(data), PackIndex:uint32(i%3), Offset:uint64(i*128), StoredLength:64, PlainLength:64}
+		leaves[i] = ArchiveIndexV2ILeaf{ID:chunkID(data), PackIndex:uint32(i%3), Offset:uint64(i*128), StoredLength:64, PlainLength:64}
 	}
 	// The page requires raw ChunkID ordering, independent of source order.
 	for i := 1; i < len(leaves); i++ {
-		for j := i; j > 0 && bytes.Compare(leaves[j].ChunkID[:], leaves[j-1].ChunkID[:]) < 0; j-- {
+		for j := i; j > 0 && bytes.Compare(leaves[j].ID[:], leaves[j-1].ID[:]) < 0; j-- {
 			leaves[j], leaves[j-1] = leaves[j-1], leaves[j]
 		}
 	}
 	page := ArchiveIndexV2IPage{Level:0, Leaves:leaves}
 	encoded, id, err := EncodeArchiveIndexV2IPage(page)
 	if err != nil { t.Fatal(err) }
-	if len(encoded) != archiveIndexV2IPageSize { t.Fatalf("page size=%d", len(encoded)) }
+	if len(encoded) != ArchiveIndexV2IPageSize { t.Fatalf("page size=%d", len(encoded)) }
 	decoded, decodedID, err := DecodeArchiveIndexV2IPage(encoded)
 	if err != nil { t.Fatal(err) }
 	if id != decodedID || !reflect.DeepEqual(page, decoded) { t.Fatal("page round trip or content identity differs") }
@@ -33,7 +33,7 @@ func TestArchiveIndexV2ICodecRoundTripsAndContentAddresses(t *testing.T) {
 }
 
 func TestArchiveIndexV2IInternalPageAndCapacity(t *testing.T) {
-	fences := make([]ArchiveIndexV2IFence, archiveIndexV2IInternalCapacity)
+	fences := make([]ArchiveIndexV2IFence, ArchiveIndexV2IInternalCapacity)
 	for i := range fences {
 		data := []byte{byte(i >> 8), byte(i), 0x5a}
 		fences[i].FirstID = chunkID(data)
@@ -74,7 +74,7 @@ func TestArchiveIndexV2IDictionaryCanonicalAndAppendOnly(t *testing.T) {
 func FuzzDecodeArchiveIndexV2IPage(f *testing.F) {
 	var id ChunkID
 	id[0] = 1
-	seed, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ChunkID:id, PackIndex:0, StoredLength:1, PlainLength:1}}})
+	seed, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ID:id, PackIndex:0, StoredLength:1, PlainLength:1}}})
 	if err != nil { f.Fatal(err) }
 	f.Add(seed)
 	f.Add([]byte("SLIP"))
@@ -106,7 +106,7 @@ func FuzzDecodeArchiveIndexV2IDictionary(f *testing.F) {
 func TestArchiveIndexV2IRejectsOutOfRangePackReferences(t *testing.T) {
 	var id ChunkID
 	id[0] = 7
-	page := ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ChunkID:id, PackIndex:1, StoredLength:1, PlainLength:1}}}
+	page := ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ID:id, PackIndex:1, StoredLength:1, PlainLength:1}}}
 	var pack ArchivePackID
 	pack[0] = 1
 	if err := ValidateArchiveIndexV2IPageDictionary(page, ArchiveIndexV2IDictionary{Packs:[]ArchivePackID{pack}}); !errors.Is(err, ErrArchiveIndexV2I) {
