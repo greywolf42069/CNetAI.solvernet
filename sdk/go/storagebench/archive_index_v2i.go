@@ -165,8 +165,11 @@ func EncodeArchiveIndexV2IPackDictionary(dictionary ArchiveIndexV2IPackDictionar
 	copy(out[:4], "SLID")
 	out[4] = 1
 	binary.BigEndian.PutUint32(out[8:12], uint32(len(dictionary.PackIDs)))
+	seen := make(map[ArchivePackID]struct{}, len(dictionary.PackIDs))
 	for i, id := range dictionary.PackIDs {
-		if id == (ArchivePackID{}) || (i > 0 && bytes.Compare(dictionary.PackIDs[i-1][:], id[:]) == 0) { return nil, ErrArchiveIndexV2I }
+		if id == (ArchivePackID{}) { return nil, ErrArchiveIndexV2I }
+		if _, ok := seen[id]; ok { return nil, ErrArchiveIndexV2I }
+		seen[id] = struct{}{}
 		copy(out[16+i*32:16+(i+1)*32], id[:])
 	}
 	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PACK-DICTIONARY/V2I\x00"), out[:len(out)-32]...))
