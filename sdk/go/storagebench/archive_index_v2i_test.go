@@ -41,7 +41,7 @@ func TestArchiveIndexV2IInternalPageRoundTripAndOrdering(t *testing.T) {
 }
 
 func TestArchiveIndexV2IRejectsChecksumPaddingAndFramingCorruption(t *testing.T) {
-	encoded, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0})
+	encoded, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:[]ArchiveIndexV2ILeaf{{ID:ChunkID{1}, PackIndex:0, Offset:0, StoredLength:1, PlainLength:1}}})
 	if err != nil { t.Fatal(err) }
 	badChecksum := append([]byte(nil), encoded...)
 	badChecksum[100] ^= 1
