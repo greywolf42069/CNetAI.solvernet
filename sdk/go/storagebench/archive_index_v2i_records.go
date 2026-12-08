@@ -24,7 +24,7 @@ func BuildArchiveIndexV2IRecords(locations map[ChunkID]ArchivePackLocation, prev
 	if err != nil { return nil, ArchiveIndexV2IPackDictionary{}, err }
 	indices := make(map[ArchivePackID]uint32, len(dictionary.PackIDs))
 	for i, id := range dictionary.PackIDs {
-		if uint64(i) > math.MaxUint32 { return nil, ArchiveIndexV2IPackDictionary{}, ErrArchiveIndexV2I }
+		if uint64(i) >= math.MaxUint32 { return nil, ArchiveIndexV2IPackDictionary{}, ErrArchiveIndexV2I }
 		indices[id] = uint32(i)
 	}
 	records := make([]ArchiveIndexV2ILeaf, 0, len(locations))
