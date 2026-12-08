@@ -1,7 +1,6 @@
 package storagebench
 
 import (
-	"errors"
 	"math"
 )
 
@@ -50,4 +49,3 @@ func ValidateArchiveIndexV2IPagePackDictionary(page ArchiveIndexV2IPage, diction
 	return nil
 }
 
-var _ = errors.Is
