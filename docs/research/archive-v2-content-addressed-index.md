@@ -1,6 +1,6 @@
 # V2 content-addressed index: format and experiment plan
 
-**Status:** research design; not an on-disk format commitment. V1 and the current V2 flat-reference format remain unchanged. No default switch, migration, or cutover is authorized.
+**Status:** pure-codec and in-memory tree prototype implemented; not an on-disk format commitment. V1 and the current V2 flat-reference format remain unchanged. No default switch, migration, or cutover is authorized.
 
 ## 1. Problem statement
 
@@ -166,3 +166,23 @@ Do not label final-file byte accounting as physical NAND write amplification. Be
 - What is the target maximum pack count per generation and dictionary size before a compaction epoch is required?
 - Should range scans use sibling links? Sibling links simplify iteration but make leaf page identity depend on neighbors and can increase rewrite fanout. Prototype parent-stack traversal first; add sibling links only with evidence.
 - How much page reuse does full rebuild plus content-address dedup achieve before path-copying? Measure this before implementing mutable-tree algorithms.
+
+
+## 10. Prototype status (2026-12-08)
+
+Implemented in `sdk/go/storagebench`:
+
+- `archive_index_v2i_codec.go`: canonical 4 KiB page codec, 52-byte leaves, 64-byte child fences, domain-separated page identity and checksum, zero-padding checks, and the append-only pack dictionary codec.
+- `archive_index_v2i_tree.go`: deterministic bottom-up full-tree construction, content-addressed page map, tree depth/page counts, page reuse accounting against a prior page map, and a verifier that rejects missing, extra, shared/cyclic, mis-leveled, mis-fenced, or out-of-order pages.
+- `archive_index_v2i_lookup.go`: point lookup with page-hash, descending-level, and selected-fence checks.
+- `archive_index_v2i_records.go`: conversion from V2 `ArchivePackLocation` maps into compact leaves while preserving the predecessor dictionary prefix and appending newly referenced pack IDs in bytewise order.
+- Tests cover codec round trips, checksum corruption, fuzz decoder seeds, leaf/internal capacities, multi-level trees, deterministic roots, cross-generation page reuse, invalid references, unreachable pages, point lookups, and corruption rejection.
+- The Go SDK workflow has an explicit V2I test step in addition to its full package test.
+
+The prototype is intentionally in-memory. It does **not** yet persist pages, commit a V2I root/dictionary in a generation manifest, open leased V2I snapshots, or perform page reachability GC. Current V2 publication and GC remain unchanged.
+
+### Verification status
+
+The branch commits are present in GitHub, but the GitHub Actions lookup for the latest prototype commits returned no associated `push` or `pull_request` workflow runs. Therefore no Go test, race, vet, or fuzz execution is claimed. The explicit CI step is configured; its result is a hard gate before treating this prototype as verified.
+
+The tree builder currently rebuilds the complete tree and measures exact byte-identical page reuse against a supplied prior page map. It does not implement path-copying. The dictionary converter preserves old entries, including currently unused entries, so later persistence/GC work must distinguish dictionary membership from actual leaf reachability.
