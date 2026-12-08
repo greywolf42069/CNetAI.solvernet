@@ -91,10 +91,12 @@ func DecodeArchiveIndexV2IDictionary(data []byte) (ArchiveIndexV2IDictionary, er
 	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-DICTIONARY/V2I\x00"), data[:len(data)-32]...))
 	if !bytes.Equal(data[len(data)-32:], sum[:]) { return ArchiveIndexV2IDictionary{}, ErrArchiveIndexV2IChecksum }
 	d := ArchiveIndexV2IDictionary{Packs: make([]ArchivePackID, int(count))}
+	seen := make(map[ArchivePackID]struct{}, len(d.Packs))
 	for i := range d.Packs {
 		copy(d.Packs[i][:], data[16+i*32:16+(i+1)*32])
 		if d.Packs[i] == (ArchivePackID{}) { return ArchiveIndexV2IDictionary{}, ErrArchiveIndexV2I }
-		for j := 0; j < i; j++ { if d.Packs[j] == d.Packs[i] { return ArchiveIndexV2IDictionary{}, ErrArchiveIndexV2I } }
+		if _, ok := seen[d.Packs[i]]; ok { return ArchiveIndexV2IDictionary{}, ErrArchiveIndexV2I }
+		seen[d.Packs[i]] = struct{}{}
 	}
 	return d, nil
 }
