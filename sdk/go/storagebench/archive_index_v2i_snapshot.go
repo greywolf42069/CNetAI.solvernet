@@ -104,24 +104,29 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 	if uint64(archive.LocationCount()) != manifest.EntryCount {
 		return fail(ErrArchiveIndexV2IGeneration)
 	}
+	locationIndex := 0
 	tree, _, err := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
-		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
+		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) || locationIndex >= len(archive.locations) {
 			return ErrArchiveIndexV2I
 		}
-		location, ok := archive.LookupLocation(leaf.ID)
+		entry := archive.locations[locationIndex]
 		want := ArchivePackLocation{
 			PackID: dictionary.PackIDs[leaf.PackIndex],
 			Offset: leaf.Offset,
 			StoredLength: leaf.StoredLength,
 			PlainLength: leaf.PlainLength,
 		}
-		if !ok || location != want {
+		if entry.ID != leaf.ID || entry.Location != want {
 			return ErrArchiveIndexV2IGeneration
 		}
+		locationIndex++
 		return nil
 	})
 	if err != nil {
 		return fail(err)
+	}
+	if locationIndex != len(archive.locations) {
+		return fail(ErrArchiveIndexV2IGeneration)
 	}
 	if tree.EntryCount != manifest.EntryCount || tree.Depth != manifest.Depth ||
 		tree.LeafPageCount+tree.InternalPageCount != manifest.PageCount {
@@ -248,24 +253,29 @@ func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
 	if s.closed {
 		return ErrArchiveIndexV2ISnapshotClosed
 	}
+	locationIndex := 0
 	tree, _, err := validateArchiveIndexV2ITreeFromDisk(s.baseDir, s.manifest, uint32(len(s.dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
-		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) {
+		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) || locationIndex >= len(s.archive.locations) {
 			return ErrArchiveIndexV2I
 		}
-		location, ok := s.archive.LookupLocation(leaf.ID)
+		entry := s.archive.locations[locationIndex]
 		want := ArchivePackLocation{
 			PackID: s.dictionary.PackIDs[leaf.PackIndex],
 			Offset: leaf.Offset,
 			StoredLength: leaf.StoredLength,
 			PlainLength: leaf.PlainLength,
 		}
-		if !ok || location != want {
+		if entry.ID != leaf.ID || entry.Location != want {
 			return ErrArchiveIndexV2IGeneration
 		}
+		locationIndex++
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	if locationIndex != len(s.archive.locations) {
+		return ErrArchiveIndexV2IGeneration
 	}
 	if tree.EntryCount != s.manifest.EntryCount || tree.Depth != s.manifest.Depth ||
 		tree.LeafPageCount+tree.InternalPageCount != s.manifest.PageCount {
