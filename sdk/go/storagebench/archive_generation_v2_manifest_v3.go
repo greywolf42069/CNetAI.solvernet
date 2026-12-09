@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 )
 
 var ErrArchiveGenerationV2ManifestV3 = errors.New("invalid V2 manifest v3")
@@ -136,4 +140,192 @@ func loadArchiveGenerationV2V3Snapshot(baseDir string, expected [32]byte, manife
 		Generation: generation, Previous: manifest.Previous, Locations: locations,
 	}
 	return snapshot, entries, nil
+}
+
+
+func loadArchiveGenerationV2ByNameForPublish(baseDir, name string) (ArchiveGenerationV2Snapshot, ArchiveIndexV2IPackDictionary, error) {
+	var snapshot ArchiveGenerationV2Snapshot
+	var dictionary ArchiveIndexV2IPackDictionary
+	if len(name) != 64 {
+		return snapshot, dictionary, ErrArchiveGenerationV2
+	}
+	raw, err := hex.DecodeString(name)
+	if err != nil || len(raw) != 32 {
+		return snapshot, dictionary, ErrArchiveGenerationV2
+	}
+	var expected [32]byte
+	copy(expected[:], raw)
+	dir := filepath.Join(baseDir, "generations", name)
+	if err := validateArchiveV2Directory(dir); err != nil {
+		return snapshot, dictionary, err
+	}
+	manifestBytes, err := readArchiveV2RegularFile(filepath.Join(dir, "manifest.bin"))
+	if err != nil {
+		return snapshot, dictionary, err
+	}
+	if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
+		snapshot, _, err = loadArchiveGenerationV2V3Snapshot(baseDir, expected, manifestBytes)
+		if err != nil { return snapshot, dictionary, err }
+		manifest, _, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+		if err != nil { return snapshot, dictionary, err }
+		dictionaryBytes, err := readArchiveV2RegularFile(archiveIndexV2IDictionaryPath(baseDir, manifest.DictionaryHash))
+		if err != nil { return snapshot, dictionary, err }
+		dictionary, err = DecodeArchiveIndexV2IPackDictionary(dictionaryBytes, uint32((len(dictionaryBytes)-48)/32))
+		return snapshot, dictionary, err
+	}
+	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
+	if err != nil || generation != expected {
+		return snapshot, dictionary, ErrArchiveGenerationV2
+	}
+	refs, err := readArchiveV2RegularFile(filepath.Join(dir, "pack-refs.bin"))
+	if err != nil { return snapshot, dictionary, err }
+	if uint64(len(refs)) != manifest.ReferencesSize || sha256.Sum256(refs) != manifest.ReferencesHash {
+		return snapshot, dictionary, ErrArchiveGenerationV2
+	}
+	locations, err := DecodeArchivePackV2Locations(refs, uint32(len(refs)/archivePackV2LocationSize))
+	if err != nil { return snapshot, dictionary, err }
+	snapshot = ArchiveGenerationV2Snapshot{Generation: expected, Previous: manifest.Previous, Locations: locations, References: refs}
+	return snapshot, dictionary, nil
+}
+
+// PublishArchivePackV2GenerationV3 commits payload and authoritative V2I metadata
+// through one ARCHIVE_HEAD_V2 replacement. Legacy v2 generations remain valid
+// parents; their first v3 child starts a fresh append-only pack dictionary.
+func PublishArchivePackV2GenerationV3(baseDir, expectedParent string, archive ArchivePackV2) (string, error) {
+	return publishArchivePackV2GenerationV3WithHook(baseDir, expectedParent, archive, nil)
+}
+
+func publishArchivePackV2GenerationV3WithHook(baseDir, expectedParent string, archive ArchivePackV2, hook func(string) error) (string, error) {
+	if _, err := EncodeArchivePackV2Locations(archive.Locations); err != nil { return "", err }
+	if archive.ID == (ArchivePackID{}) && len(archive.NewPack) != 0 { return "", ErrArchiveGenerationV2 }
+	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
+	unlock, err := acquireChunkArchiveLock(baseDir)
+	if err != nil { return "", err }
+	defer unlock()
+
+	var parentID [32]byte
+	if expectedParent != "" {
+		raw, decodeErr := hex.DecodeString(expectedParent)
+		if decodeErr != nil || len(raw) != 32 { return "", ErrArchiveGenerationV2Conflict }
+		copy(parentID[:], raw)
+	}
+	var parent ArchiveGenerationV2Snapshot
+	var previousDictionary ArchiveIndexV2IPackDictionary
+	if expectedParent != "" {
+		parent, previousDictionary, err = loadArchiveGenerationV2ByNameForPublish(baseDir, expectedParent)
+		if err != nil { return "", err }
+	}
+	currentHead, headErr := readArchiveGenerationV2Head(baseDir)
+	currentName := ""
+	if headErr == nil {
+		currentName = hex.EncodeToString(currentHead.Generation[:])
+	} else if !os.IsNotExist(headErr) {
+		return "", headErr
+	}
+	if currentName != expectedParent && currentName != "" && expectedParent == "" {
+		return "", ErrArchiveGenerationV2Conflict
+	}
+
+	// Reuse is restricted to exact locations in the immediate parent.
+	packIDs := make(map[ArchivePackID]struct{})
+	for id, location := range archive.Locations {
+		if archive.ID != (ArchivePackID{}) && location.PackID == archive.ID {
+			continue
+		}
+		if old, ok := parent.Locations[id]; !ok || old != location {
+			return "", ErrArchiveGenerationV2
+		}
+		packIDs[location.PackID] = struct{}{}
+	}
+	if archive.ID != (ArchivePackID{}) {
+		packLocations := archivePackV2LocationsForPack(archive.ID, archive.Locations)
+		if len(packLocations) == 0 { return "", ErrArchiveGenerationV2 }
+		if _, err := writeArchivePackV2FileLocked(baseDir, archive.ID, archive.NewPack, packLocations); err != nil {
+			return "", err
+		}
+		packIDs[archive.ID] = struct{}{}
+	} else if len(archive.NewPack) != 0 {
+		return "", ErrArchiveGenerationV2
+	}
+	if err := runChunkArchiveHook(hook, "v2_v3_pack_published"); err != nil { return "", err }
+	for packID := range packIDs {
+		if _, err := ReadArchivePackV2File(baseDir, packID, archive.Locations); err != nil { return "", err }
+	}
+
+	records, dictionary, err := BuildArchiveIndexV2IRecords(archive.Locations, previousDictionary)
+	if err != nil { return "", err }
+	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+	if err != nil { return "", err }
+	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil { return "", err }
+	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_v3_pages_persisted"); err != nil { return "", err }
+	dictionaryBytes, err := EncodeArchiveIndexV2IPackDictionary(dictionary)
+	if err != nil { return "", err }
+	dictionaryHash := sha256.Sum256(dictionaryBytes)
+	if _, err := writeArchiveIndexV2IImmutableObjectLocked(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes); err != nil {
+		return "", err
+	}
+	if err := runChunkArchiveHook(hook, "v2_v3_dictionary_persisted"); err != nil { return "", err }
+
+	manifestBytes, generation, err := EncodeArchiveGenerationV2ManifestV3(ArchiveGenerationV2ManifestV3{
+		Previous: parentID, Root: tree.Root, DictionaryHash: dictionaryHash,
+		DictionarySize: uint64(len(dictionaryBytes)), EntryCount: tree.EntryCount,
+		PageCount: uint64(len(tree.Pages)), Depth: tree.Depth,
+	})
+	if err != nil { return "", err }
+	name := hex.EncodeToString(generation[:])
+	gensDir := filepath.Join(baseDir, "generations")
+	if err := os.MkdirAll(gensDir, 0o700); err != nil { return "", err }
+	if err := validateArchiveV2Directory(gensDir); err != nil { return "", err }
+	stage, err := os.MkdirTemp(gensDir, ".stage-v3-")
+	if err != nil { return "", err }
+	stageName := stage
+	keep := false
+	defer func() { if !keep { _ = os.RemoveAll(stageName) } }()
+	if err := writeSyncedFile(filepath.Join(stage, "manifest.bin"), manifestBytes); err != nil { return "", err }
+	if err := syncDirectory(stage); err != nil { return "", err }
+	final := filepath.Join(gensDir, name)
+	if _, statErr := os.Lstat(final); statErr == nil {
+		existing, readErr := readArchiveV2RegularFile(filepath.Join(final, "manifest.bin"))
+		if readErr != nil || !bytes.Equal(existing, manifestBytes) {
+			if readErr != nil { return "", readErr }
+			return "", ErrArchiveGenerationV2
+		}
+		if err := os.RemoveAll(stage); err != nil { return "", err }
+		keep = true
+	} else if !os.IsNotExist(statErr) { return "", statErr
+	} else {
+		if err := os.Rename(stage, final); err != nil { return "", err }
+		keep = true
+	}
+	if err := syncDirectory(gensDir); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_v3_generation_published"); err != nil { return "", err }
+
+	// A retry after HEAD rename is accepted only when it names the exact same
+	// content-derived generation. Any other intervening writer is stale.
+	if currentName != expectedParent {
+		if currentName == name {
+			if currentHead.ManifestHash != sha256.Sum256(manifestBytes) { return "", ErrArchiveGenerationV2 }
+			return name, nil
+		}
+		return "", ErrArchiveGenerationV2Conflict
+	}
+	headBytes, err := EncodeArchiveGenerationV2Head(ArchiveGenerationV2Head{Generation: generation, ManifestHash: sha256.Sum256(manifestBytes)})
+	if err != nil { return "", err }
+	tmp, err := os.CreateTemp(baseDir, ".ARCHIVE_HEAD_V2-")
+	if err != nil { return "", err }
+	tmpName := tmp.Name()
+	published := false
+	defer func() { if !published { _ = os.Remove(tmpName) } }()
+	n, writeErr := tmp.Write(headBytes)
+	if writeErr != nil { _ = tmp.Close(); return "", writeErr }
+	if n != len(headBytes) { _ = tmp.Close(); return "", io.ErrShortWrite }
+	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return "", err }
+	if err := tmp.Close(); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_v3_head_temp_synced"); err != nil { return "", err }
+	if err := os.Rename(tmpName, filepath.Join(baseDir, "ARCHIVE_HEAD_V2")); err != nil { return "", err }
+	published = true
+	if err := syncDirectory(baseDir); err != nil { return name, err }
+	if err := runChunkArchiveHook(hook, "v2_v3_head_published"); err != nil { return name, err }
+	return name, nil
 }
