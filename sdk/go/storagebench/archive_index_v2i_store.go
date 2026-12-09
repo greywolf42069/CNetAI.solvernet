@@ -140,9 +140,27 @@ func ReadArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID) ([]byte, 
 		return nil, ArchiveIndexV2IPage{}, err
 	}
 	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
-	data, err := readArchiveV2RegularFile(path)
+	file, err := openChunkArchiveRegularFile(path)
 	if err != nil {
 		return nil, ArchiveIndexV2IPage{}, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, ArchiveIndexV2IPage{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != ArchiveIndexV2IPageSize {
+		_ = file.Close()
+		return nil, ArchiveIndexV2IPage{}, ErrArchiveIndexV2IPageStore
+	}
+	data := make([]byte, ArchiveIndexV2IPageSize)
+	_, readErr := io.ReadFull(file, data)
+	closeErr := file.Close()
+	if readErr != nil {
+		return nil, ArchiveIndexV2IPage{}, readErr
+	}
+	if closeErr != nil {
+		return nil, ArchiveIndexV2IPage{}, closeErr
 	}
 	page, got, err := DecodeArchiveIndexV2IPage(data)
 	if err != nil || got != id {
