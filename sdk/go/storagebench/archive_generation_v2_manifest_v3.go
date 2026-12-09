@@ -222,10 +222,6 @@ func publishArchivePackV2GenerationV3WithHook(baseDir, expectedParent string, ar
 	} else if !os.IsNotExist(headErr) {
 		return "", headErr
 	}
-	if currentName != expectedParent && currentName != "" && expectedParent == "" {
-		return "", ErrArchiveGenerationV2Conflict
-	}
-
 	// Reuse is restricted to exact locations in the immediate parent.
 	packIDs := make(map[ArchivePackID]struct{})
 	for id, location := range archive.Locations {
