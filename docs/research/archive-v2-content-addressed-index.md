@@ -168,35 +168,42 @@ Do not label final-file byte accounting as physical NAND write amplification. Be
 - How much page reuse does full rebuild plus content-address dedup achieve before path-copying? Measure this before implementing mutable-tree algorithms.
 
 
-## 10. Prototype status (2026-12-08)
+## 10. Prototype status (2026-12-09)
 
 Implemented in `sdk/go/storagebench`:
 
-- `archive_index_v2i_codec.go`: canonical 4 KiB page codec, 52-byte leaves, 64-byte child fences, domain-separated page identity and checksum, zero-padding checks, and the append-only pack dictionary codec.
-- `archive_index_v2i_tree.go`: deterministic bottom-up full-tree construction, content-addressed page map, tree depth/page counts, page reuse accounting against a prior page map, and a verifier that rejects missing, extra, shared/cyclic, mis-leveled, mis-fenced, or out-of-order pages.
-- `archive_index_v2i_lookup.go`: point lookup with page-hash, descending-level, and selected-fence checks.
-- `archive_index_v2i_records.go`: conversion from V2 `ArchivePackLocation` maps into compact leaves while preserving the predecessor dictionary prefix and appending newly referenced pack IDs in bytewise order.
-- Tests cover codec round trips, checksum corruption, fuzz decoder seeds, leaf/internal capacities, multi-level trees, deterministic roots, cross-generation page reuse, invalid references, unreachable pages, point lookups, and corruption rejection.
-- The Go SDK workflow has an explicit V2I test step in addition to its full package test.
+- `archive_index_v2i.go`: canonical 4 KiB page and append-only pack-dictionary codecs. Pages use 52-byte leaf records and 64-byte child fences, domain-separated page identity/checksum, strict reserved-byte and zero-padding checks, sorted records, and checked offset arithmetic. Dictionary encoding rejects zero and duplicate pack IDs, including non-adjacent duplicates.
+- `archive_index_v2i_tree.go`: deterministic bottom-up full-tree construction, content-addressed page map, depth/page counts, byte-identical page reuse accounting, and full-tree validation for page hashes, levels, fences, ordering, dictionary bounds, and reachability.
+- `archive_index_v2i_lookup.go`: point lookup with page-hash verification, descending-level checks, and selected-path fence checks. Full-tree validation remains the required snapshot-open trust boundary; point lookup alone is not a substitute for it.
+- `archive_index_v2i_records.go`: conversion from V2 pack locations into compact leaves while preserving the predecessor dictionary prefix and appending new pack IDs deterministically.
+- `archive_index_v2i_store.go`: first durable page-store layer. It validates pages before writes, stages and syncs page bytes, publishes by no-overwrite hard link, syncs the containing directory, verifies existing bytes before reuse, and reads pages through no-follow regular-file opens. Tree persistence is deterministic and deliberately does not publish a generation root.
+- Tests cover codec round trips, checksum corruption, fuzz decoder seeds, leaf/internal capacities, multi-level trees, deterministic roots, cross-generation page reuse, invalid references, unreachable pages, point lookups, corruption, durable round trips, idempotence, tampered destinations, and symlink destinations.
 
-The prototype is intentionally in-memory. It does **not** yet persist pages, commit a V2I root/dictionary in a generation manifest, open leased V2I snapshots, or perform page reachability GC. Current V2 publication and GC remain unchanged.
+The V2I format remains experimental. V1 and current V2 publication, readers, and GC are unchanged. No default switch, migration, or cutover is authorized.
 
-### Verification status
+## 11. Verification and remaining implementation boundary
 
-The branch commits are present in GitHub, but the GitHub Actions lookup for the latest prototype commits returned no associated `push` or `pull_request` workflow runs. Therefore no Go test, race, vet, or fuzz execution is claimed. The explicit CI step is configured; its result is a hard gate before treating this prototype as verified.
+### Verified baseline
 
-The tree builder currently rebuilds the complete tree and measures exact byte-identical page reuse against a supplied prior page map. It does not implement path-copying. The dictionary converter preserves old entries, including currently unused entries, so later persistence/GC work must distinguish dictionary membership from actual leaf reachability.
+Corrected-head CI on `9df4a062d372084e98e3282e80591d9573bce270` completed successfully:
 
+- Run #605 (push): Linux `test` and macOS `archive-macos` both succeeded.
+- Run #606 (pull request): Linux `test` and macOS `archive-macos` both succeeded.
+- Linux gate included uncached Go tests, race tests, vet, benchmark smoke steps, the V2I codec/tree tests, the 10,000-entry metadata accounting test, and the standard-library-only dependency check.
+- macOS gate passed the configured archive durability/process-lock test selection.
 
-### CI compile failure and consolidation
+The first page-store CI attempt exposed a compile typo (`ErrArchiveIndexV2PageStore` instead of the declared `ErrArchiveIndexV2IPageStore`) before behavioral tests ran. The symbol was corrected. The subsequent page-store test and hardening commits are newer than the #605/#606 baseline; their own CI runs must pass before the page-store milestone is treated as verified. Do not roll the baseline success forward to later commits.
 
-The first full PR CI attempt for this prototype, run `48155220877` (merge commit `27c3d2e`, head `27001e3`), failed during the initial `go test ./...` compilation. The log identified duplicate declarations: an earlier `archive_index_v2i.go` implementation already defined the page types/codecs, while the new `archive_index_v2i_codec.go` re-declared them. No behavioral tests ran; race, vet, and benchmark steps were skipped.
+### Explicitly not implemented
 
-Corrective changes:
-- Removed the duplicate codec and duplicate codec-test files.
-- Consolidated on the existing canonical `archive_index_v2i.go` codec and its `ArchiveIndexV2IPackDictionary` API.
-- Kept the tree, lookup, and record-conversion layers using those existing types.
-- Hardened dictionary encoding to reject non-adjacent duplicate pack IDs, with a regression test.
-- Added a 10,000-entry metadata accounting fixture and a 1-iteration tree-build benchmark smoke step.
+- V2I root/dictionary commitment in a generation manifest or separate V2I HEAD.
+- Leased V2I snapshots that validate the complete tree and pin page descriptors.
+- Page reachability GC integrated with V2 generation retention and leases.
+- Atomic generation publication that binds V2 payload references, dictionary, root, page inventory, and predecessor lineage in one durable commitment.
+- Path-copying; current construction rebuilds the full logical tree and measures exact page-byte reuse.
+- Direct-pack-ID 80-byte leaf control measurements and a full apples-to-apples V1/V2/V2I workload replay.
+- Stable repeated latency distributions, cold-cache page I/O, range traversal cost, and long-running fuzz campaigns.
 
-A new CI result for the corrected head is not yet available. Until that run completes, compile and behavioral correctness remain unverified.
+The append-only dictionary intentionally preserves historical entries. GC must derive pack liveness from pack indices actually referenced by leaves reachable from every retained or leased root—not from dictionary membership. A future V2I snapshot must acquire its lease under the existing shared publication lock before opening pages or packs. GC must validate all retained roots, dictionaries, reachable pages, and pack metadata before deleting anything, and must fail closed on corruption.
+
+The immediate next milestone is a V2I generation commitment and leased snapshot, followed by page-and-pack reachability GC. Keep this separate from current V2 until crash, adversarial, Linux/macOS, and economics evidence is complete.
