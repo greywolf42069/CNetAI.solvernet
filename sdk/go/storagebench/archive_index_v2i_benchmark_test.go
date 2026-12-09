@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"sort"
 	"testing"
 )
@@ -237,4 +238,54 @@ func BenchmarkArchiveIndexV2IPackSnapshotOpenBaseline100k(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+func BenchmarkArchiveIndexV2ISnapshotRetainedHeap100k(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 100000)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var retained int64
+	for i := 0; i < b.N; i++ {
+		runtime.GC()
+		var before runtime.MemStats
+		runtime.ReadMemStats(&before)
+		snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+		if err != nil {
+			b.Fatal(err)
+		}
+		runtime.GC()
+		var after runtime.MemStats
+		runtime.ReadMemStats(&after)
+		runtime.KeepAlive(snapshot)
+		retained = int64(after.HeapAlloc) - int64(before.HeapAlloc)
+		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(retained), "retained-B")
+}
+
+func BenchmarkArchiveIndexV2IPackSnapshotRetainedHeap100k(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 100000)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var retained int64
+	for i := 0; i < b.N; i++ {
+		runtime.GC()
+		var before runtime.MemStats
+		runtime.ReadMemStats(&before)
+		snapshot, err := OpenArchivePackV2Snapshot(base)
+		if err != nil {
+			b.Fatal(err)
+		}
+		runtime.GC()
+		var after runtime.MemStats
+		runtime.ReadMemStats(&after)
+		runtime.KeepAlive(snapshot)
+		retained = int64(after.HeapAlloc) - int64(before.HeapAlloc)
+		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(retained), "retained-B")
 }
