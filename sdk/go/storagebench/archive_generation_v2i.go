@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 )
 
 // PublishArchivePackV2WithIndex is the supported combined publication path.
@@ -48,6 +49,22 @@ func publishArchivePackV2WithIndexHooks(baseDir, expectedV2Parent, expectedV2IPa
 				return "", "", ErrArchiveIndexV2IConflict
 			}
 			return hex.EncodeToString(targetGeneration[:]), currentV2IName, nil
+		} else {
+			manifestPath := filepath.Join(archiveIndexV2IGenerationPath(baseDir, currentV2IHead.Generation), "manifest.bin")
+			manifestBytes, readErr := readArchiveV2RegularFile(manifestPath)
+			if readErr != nil || sha256.Sum256(manifestBytes) != currentV2IHead.ManifestHash {
+				if readErr != nil {
+					return "", "", readErr
+				}
+				return "", "", ErrArchiveIndexV2IGeneration
+			}
+			manifest, _, _, previousArchive, verifyErr := loadArchiveIndexV2IGeneration(baseDir, currentV2IName)
+			if verifyErr != nil {
+				return "", "", verifyErr
+			}
+			if manifest.ArchiveGeneration != expectedPrevious || previousArchive.Generation != expectedPrevious {
+				return "", "", ErrArchiveIndexV2IConflict
+			}
 		}
 	} else if os.IsNotExist(headErr) {
 		if expectedV2IParent != "" {
