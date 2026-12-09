@@ -120,6 +120,16 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 		return nil, err
 	}
 	current := hex.EncodeToString(head.Generation[:])
+	currentManifestBytes, err := readArchiveV2RegularFile(filepath.Join(archiveIndexV2IGenerationPath(baseDir, head.Generation), "manifest.bin"))
+	if err != nil {
+		return nil, err
+	}
+	if sha256.Sum256(currentManifestBytes) != head.ManifestHash {
+		return nil, ErrArchiveIndexV2IGeneration
+	}
+	if _, id, err := DecodeArchiveIndexV2IGenerationManifest(currentManifestBytes); err != nil || id != head.Generation {
+		return nil, ErrArchiveIndexV2IGeneration
+	}
 	gensDir := filepath.Join(baseDir, archiveIndexV2IGenerationDirectory)
 	if err := validateArchiveV2Directory(gensDir); err != nil {
 		return nil, err
