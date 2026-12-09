@@ -31,8 +31,8 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 	var previous ChunkID
 	hasPrevious := false
 	var rootLevel uint8
-	var walk func(ArchiveIndexV2IPageID, int, *ChunkID) error
-	walk = func(id ArchiveIndexV2IPageID, expectedLevel int, expectedFirst *ChunkID) error {
+	var walk func(ArchiveIndexV2IPageID, int, ChunkID, bool) error
+	walk = func(id ArchiveIndexV2IPageID, expectedLevel int, expectedFirst ChunkID, hasExpectedFirst bool) error {
 		if id == (ArchiveIndexV2IPageID{}) {
 			return ErrArchiveIndexV2ITree
 		}
@@ -92,7 +92,7 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 					(hasPrevious && bytes.Compare(previous[:], leaf.ID[:]) >= 0) {
 					return ErrArchiveIndexV2ITree
 				}
-				if i == 0 && expectedFirst != nil && leaf.ID != *expectedFirst {
+				if i == 0 && hasExpectedFirst && leaf.ID != expectedFirst {
 					return ErrArchiveIndexV2ITree
 				}
 				if visitLeaf != nil {
@@ -127,7 +127,7 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 				(i > 0 && bytes.Compare(children[i-1].FirstID[:], child.FirstID[:]) >= 0) {
 				return ErrArchiveIndexV2ITree
 			}
-			if i == 0 && expectedFirst != nil && child.FirstID != *expectedFirst {
+			if i == 0 && hasExpectedFirst && child.FirstID != expectedFirst {
 				return ErrArchiveIndexV2ITree
 			}
 			children[i] = child
@@ -140,14 +140,14 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 		}
 		for i := uint32(0); i < count; i++ {
 			child := children[i]
-			if err := walk(child.PageID, int(level)-1, &child.FirstID); err != nil {
+			if err := walk(child.PageID, int(level)-1, child.FirstID, true); err != nil {
 				return err
 			}
 		}
 		internalPages++
 		return nil
 	}
-	if err := walk(manifest.Root, -1, nil); err != nil {
+	if err := walk(manifest.Root, -1, ChunkID{}, false); err != nil {
 		return ArchiveIndexV2ITree{}, nil, err
 	}
 	if uint64(len(visited)) != manifest.PageCount || entries != manifest.EntryCount ||
