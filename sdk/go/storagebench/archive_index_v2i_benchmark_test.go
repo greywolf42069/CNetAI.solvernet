@@ -41,7 +41,12 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	flatRefsBytes := uint64(16 + entries*80 + 32)
 	flatTotal := flatRefsBytes + archiveV2ManifestSize + archiveV2HeadSize
-	pageBytes := uint64(len(tree.Pages) * ArchiveIndexV2IPageSize)
+	var pageBytes uint64
+	for _, page := range tree.Pages {
+		stored, err := encodeArchiveIndexV2IPageStorage(page)
+		if err != nil { t.Fatal(err) }
+		pageBytes += uint64(len(stored))
+	}
 	v3Total := pageBytes + uint64(len(dictionaryBytes)+len(manifestBytes)+len(headBytes))
 	if v3Total >= flatTotal {
 		t.Fatalf("V3 authoritative index did not beat legacy flat metadata: pages=%d v3=%d legacy=%d", len(tree.Pages), v3Total, flatTotal)
