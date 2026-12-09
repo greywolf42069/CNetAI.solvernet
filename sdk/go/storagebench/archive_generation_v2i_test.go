@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestPublishArchivePackV2WithIndex(t *testing.T) {
+func TestPublishArchivePackV2WithV2IIndex(t *testing.T) {
 	base := t.TempDir()
 	firstData := []byte("combined V2 and V2I first generation")
 	firstArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(firstData), Data: firstData}}, nil)
@@ -53,7 +53,7 @@ func TestPublishArchivePackV2WithIndex(t *testing.T) {
 	}
 }
 
-func TestPublishArchivePackV2WithIndexRecoversBothHEADBoundaries(t *testing.T) {
+func TestPublishArchivePackV2WithV2IIndexRecoversBothHEADBoundaries(t *testing.T) {
 	base := t.TempDir()
 	firstData := []byte("combined crash recovery base")
 	firstArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(firstData), Data: firstData}}, nil)
