@@ -84,9 +84,29 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 	// every archive generation still named by a V2I generation directory.
 	// V2I GC runs first to remove obsolete roots; V2 GC then reclaims their packs.
 	v2iDir := filepath.Join(baseDir, archiveIndexV2IGenerationDirectory)
+	v2iHead, v2iHeadErr := readArchiveIndexV2IHead(baseDir)
+	if v2iHeadErr != nil && !os.IsNotExist(v2iHeadErr) {
+		return nil, v2iHeadErr
+	}
 	if _, statErr := os.Lstat(v2iDir); statErr == nil {
 		if err := validateArchiveV2Directory(v2iDir); err != nil {
 			return nil, err
+		}
+		if v2iHeadErr == nil {
+			headGenerationDir := archiveIndexV2IGenerationPath(baseDir, v2iHead.Generation)
+			if err := validateArchiveV2Directory(headGenerationDir); err != nil {
+				return nil, err
+			}
+			headManifestBytes, err := readArchiveV2RegularFile(filepath.Join(headGenerationDir, "manifest.bin"))
+			if err != nil || sha256.Sum256(headManifestBytes) != v2iHead.ManifestHash {
+				if err != nil {
+					return nil, err
+				}
+				return nil, ErrArchiveIndexV2IGeneration
+			}
+			if _, id, err := DecodeArchiveIndexV2IGenerationManifest(headManifestBytes); err != nil || id != v2iHead.Generation {
+				return nil, ErrArchiveIndexV2IGeneration
+			}
 		}
 		v2iEntries, err := os.ReadDir(v2iDir)
 		if err != nil {
@@ -110,6 +130,8 @@ func PruneArchivePackV2Generations(baseDir string, keepGenerations int) ([]strin
 		}
 	} else if !os.IsNotExist(statErr) {
 		return nil, statErr
+	} else if v2iHeadErr == nil {
+		return nil, ErrArchiveIndexV2IGeneration
 	}
 
 	leasesDir := filepath.Join(baseDir, "archive-leases")
