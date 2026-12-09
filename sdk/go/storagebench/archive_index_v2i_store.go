@@ -2,12 +2,14 @@ package storagebench
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/hex"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 var (
@@ -48,35 +50,20 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 	if err != nil || decodedID != id {
 		return "", ErrArchiveIndexV2IPageStore
 	}
+	storageBytes, err := encodeArchiveIndexV2IPageStorage(encoded)
+	if err != nil { return "", err }
 	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	if err := validateArchiveV2Directory(dir); err != nil {
-		return "", err
-	}
-	if err := syncDirectory(baseDir); err != nil {
-		return "", err
-	}
+	if err := os.MkdirAll(dir, 0o700); err != nil { return "", err }
+	if err := validateArchiveV2Directory(dir); err != nil { return "", err }
+	if err := syncDirectory(baseDir); err != nil { return "", err }
 	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
 	if _, err := os.Lstat(path); err == nil {
-		existing, readErr := readArchiveV2RegularFile(path)
-		if readErr != nil {
-			return "", readErr
-		}
-		if !bytes.Equal(existing, encoded) {
-			return "", ErrArchiveIndexV2IPageCollision
-		}
-		if _, got, decodeErr := DecodeArchiveIndexV2IPage(existing); decodeErr != nil || got != id {
-			return "", ErrArchiveIndexV2IPageStore
-		}
-		if err := syncDirectory(dir); err != nil {
-			return "", err
-		}
+		existing := make([]byte, ArchiveIndexV2IPageSize)
+		if readErr := readArchiveIndexV2IPageInto(baseDir, id, existing); readErr != nil { return "", readErr }
+		if !bytes.Equal(existing, encoded) { return "", ErrArchiveIndexV2IPageCollision }
+		if err := syncDirectory(dir); err != nil { return "", err }
 		return path, nil
-	} else if !os.IsNotExist(err) {
-		return "", err
-	}
+	} else if !os.IsNotExist(err) { return "", err }
 
 	stage, err := os.CreateTemp(dir, ".stage-page-")
 	if err != nil {
@@ -89,12 +76,12 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 			_ = os.Remove(stageName)
 		}
 	}()
-	n, writeErr := stage.Write(encoded)
+	n, writeErr := stage.Write(storageBytes)
 	if writeErr != nil {
 		_ = stage.Close()
 		return "", writeErr
 	}
-	if n != len(encoded) {
+	if n != len(storageBytes) {
 		_ = stage.Close()
 		return "", io.ErrShortWrite
 	}
@@ -107,7 +94,8 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 	}
 	if err := os.Link(stageName, path); err != nil {
 		if os.IsExist(err) {
-			existing, readErr := readArchiveV2RegularFile(path)
+			existing := make([]byte, ArchiveIndexV2IPageSize)
+			readErr := readArchiveIndexV2IPageInto(baseDir, id, existing)
 			if readErr != nil || !bytes.Equal(existing, encoded) {
 				if readErr != nil { return "", readErr }
 				return "", ErrArchiveIndexV2IPageCollision
@@ -132,37 +120,73 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 // ReadArchiveIndexV2IPage opens a regular immutable page file and verifies both
 // its canonical encoding and its filename-derived content address.
 
-func readArchiveIndexV2IPageInto(baseDir string, id ArchiveIndexV2IPageID, data []byte) error {
-	if len(data) != ArchiveIndexV2IPageSize {
+func encodeArchiveIndexV2IPageStorage(raw []byte) ([]byte, error) {
+	if len(raw) != ArchiveIndexV2IPageSize { return nil, ErrArchiveIndexV2IPageStore }
+	var compressed bytes.Buffer
+	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
+	if err != nil { return nil, err }
+	writer.Header.ModTime = time.Time{}
+	writer.Header.OS = 255
+	if _, err := writer.Write(raw); err != nil { _ = writer.Close(); return nil, err }
+	if err := writer.Close(); err != nil { return nil, err }
+	if compressed.Len() >= len(raw) { return raw, nil }
+	return compressed.Bytes(), nil
+}
+
+func decodeArchiveIndexV2IPageStorage(stored, raw []byte) error {
+	if len(raw) != ArchiveIndexV2IPageSize { return ErrArchiveIndexV2IPageStore }
+	if len(stored) == ArchiveIndexV2IPageSize && !(len(stored) >= 2 && stored[0] == 0x1f && stored[1] == 0x8b) {
+		copy(raw, stored)
+		return nil
+	}
+	if len(stored) < 18 || stored[0] != 0x1f || stored[1] != 0x8b {
 		return ErrArchiveIndexV2IPageStore
 	}
-	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
-	if err := validateArchiveV2Directory(dir); err != nil {
-		return err
+	source := bytes.NewReader(stored)
+	reader, err := gzip.NewReader(source)
+	if err != nil { return ErrArchiveIndexV2IPageStore }
+	reader.Multistream(false)
+	n, readErr := io.ReadFull(reader, raw)
+	if readErr != nil || n != len(raw) {
+		_ = reader.Close()
+		return ErrArchiveIndexV2IPageStore
 	}
+	var extra [1]byte
+	if n, tailErr := reader.Read(extra[:]); n != 0 || tailErr != io.EOF {
+		_ = reader.Close()
+		return ErrArchiveIndexV2IPageStore
+	}
+	if err := reader.Close(); err != nil { return ErrArchiveIndexV2IPageStore }
+	if source.Len() != 0 { return ErrArchiveIndexV2IPageStore }
+	return nil
+}
+
+func readArchiveIndexV2IPageInto(baseDir string, id ArchiveIndexV2IPageID, data []byte) error {
+	if len(data) != ArchiveIndexV2IPageSize { return ErrArchiveIndexV2IPageStore }
+	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
+	if err := validateArchiveV2Directory(dir); err != nil { return err }
 	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
 	file, err := openChunkArchiveRegularFile(path)
-	if err != nil {
-		return err
-	}
+	if err != nil { return err }
 	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return err
-	}
-	if !info.Mode().IsRegular() || info.Size() != ArchiveIndexV2IPageSize {
+	if err != nil { _ = file.Close(); return err }
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > ArchiveIndexV2IPageSize {
 		_ = file.Close()
 		return ErrArchiveIndexV2IPageStore
 	}
-	_, readErr := io.ReadFull(file, data)
+	if info.Size() == ArchiveIndexV2IPageSize {
+		_, readErr := io.ReadFull(file, data)
+		closeErr := file.Close()
+		if readErr != nil { return readErr }
+		if closeErr != nil { return closeErr }
+		return nil
+	}
+	stored := make([]byte, int(info.Size()))
+	_, readErr := io.ReadFull(file, stored)
 	closeErr := file.Close()
-	if readErr != nil {
-		return readErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return nil
+	if readErr != nil { return readErr }
+	if closeErr != nil { return closeErr }
+	return decodeArchiveIndexV2IPageStorage(stored, data)
 }
 
 func ReadArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID) ([]byte, ArchiveIndexV2IPage, error) {
