@@ -24,6 +24,7 @@ type archiveV3Economics struct {
 	generationManifestBytes uint64
 	headBytes uint64
 	totalFileBytesWritten uint64
+	legacyV2FileBytesWritten uint64
 	v1FileBytesWritten uint64
 }
 
@@ -67,6 +68,9 @@ func measureArchiveV3Update(f MutationFixture, strategy string) (archiveV3Econom
 	v1, err := measureArchiveUpdate(f, strategy)
 	if err != nil { return stats, err }
 	stats.v1FileBytesWritten = v1.generationBytesWritten + v1.headBytesWritten
+	legacyV2, err := measureArchiveV2Update(f, strategy)
+	if err != nil { return stats, err }
+	stats.legacyV2FileBytesWritten = legacyV2.totalFileBytesWritten
 
 	base, err := os.MkdirTemp("", "solvernet-archive-v3-economics-")
 	if err != nil { return stats, err }
@@ -192,12 +196,16 @@ func BenchmarkArchiveV3CrossGenerationWriteAmplification(b *testing.B) {
 				b.ReportMetric(float64(stats.generationManifestBytes), "manifest-B/op")
 				b.ReportMetric(float64(stats.headBytes), "head-B/op")
 				b.ReportMetric(float64(stats.totalFileBytesWritten), "v3-write-B/op")
+				b.ReportMetric(float64(stats.legacyV2FileBytesWritten), "legacy-v2-write-B/op")
 				b.ReportMetric(float64(stats.v1FileBytesWritten), "v1-write-B/op")
 				if stats.changedLogicalBytes > 0 {
 					b.ReportMetric(float64(stats.totalFileBytesWritten)/float64(stats.changedLogicalBytes), "v3-write-amp-x")
 				}
 				if stats.v1FileBytesWritten > 0 {
-					b.ReportMetric(100*(1-float64(stats.totalFileBytesWritten)/float64(stats.v1FileBytesWritten)), "write-reduction-pct")
+					b.ReportMetric(100*(1-float64(stats.totalFileBytesWritten)/float64(stats.v1FileBytesWritten)), "v1-write-reduction-pct")
+				}
+				if stats.legacyV2FileBytesWritten > 0 {
+					b.ReportMetric(100*(1-float64(stats.totalFileBytesWritten)/float64(stats.legacyV2FileBytesWritten)), "legacy-v2-write-reduction-pct")
 				}
 				for i := 0; i < b.N; i++ {
 					if _, err := measureArchiveV3Update(fixture, strategy); err != nil { b.Fatal(err) }
