@@ -9,11 +9,6 @@ import (
 	"strings"
 )
 
-type archiveIndexV2IRetained struct {
-	manifest ArchiveIndexV2IGenerationManifest
-	tree ArchiveIndexV2ITree
-}
-
 func loadArchiveIndexV2IGeneration(baseDir, name string) (ArchiveIndexV2IGenerationManifest, ArchiveIndexV2IPackDictionary, ArchiveIndexV2ITree, ArchiveGenerationV2Snapshot, error) {
 	var zeroManifest ArchiveIndexV2IGenerationManifest
 	var zeroDictionary ArchiveIndexV2IPackDictionary
@@ -179,7 +174,6 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 	}
 	livePages := make(map[ArchiveIndexV2IPageID]bool)
 	liveDictionaries := make(map[[32]byte]bool)
-	retainedState := make(map[string]archiveIndexV2IRetained, len(retained))
 	for generation := range retained {
 		manifest, _, tree, _, err := loadArchiveIndexV2IGeneration(baseDir, generation)
 		if err != nil {
@@ -188,7 +182,6 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 			}
 			return nil, err
 		}
-		retainedState[generation] = archiveIndexV2IRetained{manifest: manifest, tree: tree}
 		liveDictionaries[manifest.DictionaryHash] = true
 		for id := range tree.Pages {
 			livePages[id] = true
