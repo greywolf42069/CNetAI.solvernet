@@ -124,6 +124,9 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 // ReadArchiveIndexV2IPage opens a regular immutable page file and verifies both
 // its canonical encoding and its filename-derived content address.
 
+// encodeArchiveIndexV2IPageStorage compresses sparse page files without changing
+// their content IDs: IDs always hash the canonical uncompressed 4 KiB page.
+// Raw pages remain readable for stores created before page compression.
 func encodeArchiveIndexV2IPageStorage(raw []byte) ([]byte, error) {
 	if len(raw) != ArchiveIndexV2IPageSize { return nil, ErrArchiveIndexV2IPageStore }
 	var compressed bytes.Buffer
