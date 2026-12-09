@@ -82,8 +82,7 @@ func TestArchiveIndexV2IPageStoreRejectsSymlinkDestination(t *testing.T) {
 	if err := os.WriteFile(target, []byte("untouched"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(pageDir, filepath.Base(filepath.Join(pageDir, "x")))
-	link = filepath.Join(pageDir, fmtPageID(id)+".page")
+	link := filepath.Join(pageDir, fmtPageID(id)+".page")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
