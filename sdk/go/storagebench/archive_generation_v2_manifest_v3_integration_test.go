@@ -98,7 +98,7 @@ func TestV3GenerationSingleHeadCrashRecovery(t *testing.T) {
 	name, err := PublishArchivePackV2GenerationV3(base, "", archive)
 	if err != nil { t.Fatalf("retry did not reuse staged generation: %v", err) }
 	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil { t.Fatal(err) }
-	if err := publishArchivePackV2GenerationV3WithHook(base, "", archive, func(stage string) error {
+	if _, err = publishArchivePackV2GenerationV3WithHook(base, "", archive, func(stage string) error {
 		if stage == "v2_v3_head_published" { return injected }
 		return nil
 	}); !errors.Is(err, injected) { t.Fatalf("expected post-HEAD interruption: %v", err) }
