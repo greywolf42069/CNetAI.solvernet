@@ -1,9 +1,9 @@
 package storagebench
 
 import (
-	"fmt"
-	"encoding/hex"
 	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"testing"
 )
 
