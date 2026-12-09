@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"fmt"
+	"encoding/hex"
 	"crypto/sha256"
 	"testing"
 )
@@ -79,5 +80,96 @@ func BenchmarkArchiveIndexV2ITreeBuild(b *testing.B) {
 				if _, err := BuildArchiveIndexV2ITree(records, packCount); err != nil { b.Fatal(err) }
 			}
 		})
+	}
+}
+
+func buildArchiveIndexV2IBenchmarkFixture(tb testing.TB, entries int) (string, []ChunkID) {
+	tb.Helper()
+	base := tb.TempDir()
+	chunks := make([]Chunk, entries)
+	ids := make([]ChunkID, entries)
+	for i := 0; i < entries; i++ {
+		data := []byte(fmt.Sprintf("solvernet-v2i-benchmark-chunk-%08d", i))
+		id := chunkID(data)
+		chunks[i] = Chunk{ID: id, Data: data}
+		ids[i] = id
+	}
+	archive, err := BuildArchivePackV2(chunks, nil)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	archiveGeneration, err := PublishArchivePackV2Generation(base, "", archive)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	metadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	records, dictionary, err := BuildArchiveIndexV2IRecords(metadata.Locations, ArchiveIndexV2IPackDictionary{})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	raw, err := hex.DecodeString(archiveGeneration)
+	if err != nil || len(raw) != 32 {
+		tb.Fatalf("invalid V2 generation name: %v", err)
+	}
+	var archiveID [32]byte
+	copy(archiveID[:], raw)
+	if _, err := PublishArchiveIndexV2IGeneration(base, "", archiveID, tree, dictionary); err != nil {
+		tb.Fatal(err)
+	}
+	return base, ids
+}
+
+func BenchmarkArchiveIndexV2ISnapshotOpen(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 10000)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkArchiveIndexV2ISnapshotLookup(b *testing.B) {
+	base, ids := buildArchiveIndexV2IBenchmarkFixture(b, 10000)
+	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer snapshot.Close()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := snapshot.Lookup(ids[i%len(ids)]); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkArchiveIndexV2ISnapshotRead32(b *testing.B) {
+	base, ids := buildArchiveIndexV2IBenchmarkFixture(b, 10000)
+	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer snapshot.Close()
+	readIDs := ids[:32]
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, _, err := snapshot.ReadChunks(readIDs); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
