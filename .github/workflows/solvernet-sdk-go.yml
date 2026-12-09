@@ -56,39 +56,9 @@ jobs:
       - name: Content-addressed V2I codec, persistence, snapshot, and GC tests
         working-directory: sdk/go
         run: go test -count=1 -run '^(Test.*V2I|FuzzDecodeArchiveIndexV2I.*)$' ./storagebench
-      - name: V2I metadata accounting and tree-build benchmark smoke
+      - name: V2I metadata accounting and benchmark smoke
         working-directory: sdk/go
-        run: go test -count=1 -run '^TestArchiveIndexV2IMetadataAccounting$' ./storagebench && go test -run '^
-      - name: Shared immutable archive pack v2 codec and reuse tests
-        working-directory: sdk/go
-        run: go test -count=1 -run '^Test(BuildArchivePackV2|ArchivePackV2|ArchiveGenerationV2|ArchivePackV2Snapshot|PruneArchivePackV2Generations|PublishArchiveGenerationV2|LoadArchiveGenerationV2)' ./storagebench
-      - name: Archive cross-generation write-amplification benchmark smoke
-        working-directory: sdk/go
-        run: go test -run '^TestArchiveCrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveCrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
-      - name: Shared-pack V2 cross-generation write-amplification benchmark smoke
-        working-directory: sdk/go
-        run: go test -run '^TestArchiveV2CrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveV2CrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
-      - name: Archive reader-open versus full-audit benchmark smoke
-        working-directory: sdk/go
-        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
-      - name: Verify standard-library-only dependency graph
-        working-directory: sdk/go
-        run: |
-          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
-
-  archive-macos:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25.0"
-          cache-dependency-path: sdk/go/go.mod
-      - name: Archive durability, V2I, and process-lock tests
-        working-directory: sdk/go
-        run: go test -race -count=1 -run 'Test.*V2I|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
- -bench '^BenchmarkArchiveIndexV2I' -benchtime=1x -benchmem -count=1 ./storagebench
+        run: go test -count=1 -run '^TestArchiveIndexV2IMetadataAccounting$' ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveIndexV2I' -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Shared immutable archive pack v2 codec and reuse tests
         working-directory: sdk/go
         run: go test -count=1 -run '^Test(BuildArchivePackV2|ArchivePackV2|ArchiveGenerationV2|ArchivePackV2Snapshot|PruneArchivePackV2Generations|PublishArchiveGenerationV2|LoadArchiveGenerationV2)' ./storagebench
