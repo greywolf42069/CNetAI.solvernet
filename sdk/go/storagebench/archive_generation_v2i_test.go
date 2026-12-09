@@ -2,8 +2,9 @@ package storagebench
 
 import (
 	"bytes"
-	"errors"
 	"testing"
+	"os"
+	"path/filepath"
 )
 
 func TestPublishArchivePackV2WithV2IIndex(t *testing.T) {
