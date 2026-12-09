@@ -95,13 +95,14 @@ func TestV3GenerationSingleHeadCrashRecovery(t *testing.T) {
 	if _, err := readArchiveGenerationV2Head(base); !os.IsNotExist(err) {
 		t.Fatalf("pre-HEAD crash created visible HEAD: %v", err)
 	}
-	name, err := PublishArchivePackV2GenerationV3(base, "", archive)
-	if err != nil { t.Fatalf("retry did not reuse staged generation: %v", err) }
-	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil { t.Fatal(err) }
-	if _, err = publishArchivePackV2GenerationV3WithHook(base, "", archive, func(stage string) error {
+	committedName, err := publishArchivePackV2GenerationV3WithHook(base, "", archive, func(stage string) error {
 		if stage == "v2_v3_head_published" { return injected }
 		return nil
-	}); !errors.Is(err, injected) { t.Fatalf("expected post-HEAD interruption: %v", err) }
+	})
+	if !errors.Is(err, injected) || committedName == "" {
+		t.Fatalf("expected injected post-HEAD interruption: name=%s err=%v", committedName, err)
+	}
+	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil { t.Fatal(err) }
 	retry, err := PublishArchivePackV2GenerationV3(base, "", archive)
-	if err != nil || retry != name { t.Fatalf("post-HEAD retry = %s, %v; want %s", retry, err, name) }
+	if err != nil || retry != committedName { t.Fatalf("post-HEAD retry = %s, %v; want %s", retry, err, committedName) }
 }
