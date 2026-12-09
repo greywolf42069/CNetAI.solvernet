@@ -158,9 +158,11 @@ func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
 	leaves := make([]ArchiveIndexV2ILeaf, ArchiveIndexV2ILeafCapacity)
 	for i := range leaves {
 		id := sha256.Sum256([]byte(fmtPageID(ArchiveIndexV2IPageID{byte(i), byte(i >> 8)})))
+		length := uint32(id[12])<<24 | uint32(id[13])<<16 | uint32(id[14])<<8 | uint32(id[15])
+		if length == 0 { length = 1 }
 		leaves[i] = ArchiveIndexV2ILeaf{
-			ID: ChunkID(id), PackIndex: uint32(id[5] % 8),
-			StoredLength: 64 + uint32(id[6]%64), PlainLength: 64 + uint32(id[6]%64),
+			ID: ChunkID(id), PackIndex: uint32(id[8])<<24 | uint32(id[9])<<16 | uint32(id[10])<<8 | uint32(id[11]),
+			StoredLength: length, PlainLength: length,
 		}
 	}
 	sort.Slice(leaves, func(i, j int) bool { return bytes.Compare(leaves[i].ID[:], leaves[j].ID[:]) < 0 })
