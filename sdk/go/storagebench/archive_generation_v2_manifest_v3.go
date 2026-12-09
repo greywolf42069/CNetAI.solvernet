@@ -78,3 +78,62 @@ func DecodeArchiveGenerationV2ManifestV3(data []byte) (ArchiveGenerationV2Manife
 	}
 	return m, id, nil
 }
+
+
+// loadArchiveGenerationV2V3Snapshot decodes the authoritative V2I metadata
+// committed by a v3 V2 manifest. It never consults the transitional V2I HEAD.
+func loadArchiveGenerationV2V3Snapshot(baseDir string, expected [32]byte, manifestBytes []byte) (ArchiveGenerationV2Snapshot, []ArchivePackV2LocationEntry, error) {
+	var snapshot ArchiveGenerationV2Snapshot
+	manifest, generation, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+	if err != nil || generation != expected {
+		return snapshot, nil, ErrArchiveGenerationV2ManifestV3
+	}
+	dictionaryBytes, err := readArchiveV2RegularFile(archiveIndexV2IDictionaryPath(baseDir, manifest.DictionaryHash))
+	if err != nil {
+		return snapshot, nil, err
+	}
+	if uint64(len(dictionaryBytes)) != manifest.DictionarySize || sha256.Sum256(dictionaryBytes) != manifest.DictionaryHash {
+		return snapshot, nil, ErrArchiveGenerationV2ManifestV3
+	}
+	if len(dictionaryBytes) < 48 || (len(dictionaryBytes)-48)%32 != 0 {
+		return snapshot, nil, ErrArchiveGenerationV2ManifestV3
+	}
+	dictionary, err := DecodeArchiveIndexV2IPackDictionary(dictionaryBytes, uint32((len(dictionaryBytes)-48)/32))
+	if err != nil {
+		return snapshot, nil, err
+	}
+	v2iManifest := ArchiveIndexV2IGenerationManifest{
+		Root: manifest.Root, DictionaryHash: manifest.DictionaryHash,
+		DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
+		PageCount: manifest.PageCount, Depth: manifest.Depth,
+	}
+	entries := make([]ArchivePackV2LocationEntry, 0)
+	_, _, err = validateArchiveIndexV2ITreeFromDisk(baseDir, v2iManifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
+			return ErrArchiveIndexV2I
+		}
+		entries = append(entries, ArchivePackV2LocationEntry{
+			ID: leaf.ID,
+			Location: ArchivePackLocation{
+				PackID: dictionary.PackIDs[leaf.PackIndex], Offset: leaf.Offset,
+				StoredLength: leaf.StoredLength, PlainLength: leaf.PlainLength,
+			},
+		})
+		return nil
+	})
+	if err != nil || uint64(len(entries)) != manifest.EntryCount {
+		if err != nil { return snapshot, nil, err }
+		return snapshot, nil, ErrArchiveGenerationV2ManifestV3
+	}
+	locations := make(map[ChunkID]ArchivePackLocation, len(entries))
+	for _, entry := range entries {
+		if _, exists := locations[entry.ID]; exists {
+			return snapshot, nil, ErrArchiveGenerationV2ManifestV3
+		}
+		locations[entry.ID] = entry.Location
+	}
+	snapshot = ArchiveGenerationV2Snapshot{
+		Generation: generation, Previous: manifest.Previous, Locations: locations,
+	}
+	return snapshot, entries, nil
+}
