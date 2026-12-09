@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 )
 
 var ErrArchiveGenerationV2ManifestV3 = errors.New("invalid V2 manifest v3")
@@ -324,4 +325,69 @@ func publishArchivePackV2GenerationV3WithHook(baseDir, expectedParent string, ar
 	if err := syncDirectory(baseDir); err != nil { return name, err }
 	if err := runChunkArchiveHook(hook, "v2_v3_head_published"); err != nil { return name, err }
 	return name, nil
+}
+
+
+// loadArchiveGenerationV2V3CompactSnapshot validates the full V3 tree without
+// materializing one location record per chunk. It retains only the dictionary
+// and distinct referenced pack IDs needed to open the immutable payload files.
+func loadArchiveGenerationV2V3CompactSnapshot(baseDir string, expected [32]byte, manifestBytes []byte) (archiveGenerationV2CompactSnapshot, error) {
+	var snapshot archiveGenerationV2CompactSnapshot
+	manifest, generation, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+	if err != nil || generation != expected {
+		return snapshot, ErrArchiveGenerationV2ManifestV3
+	}
+	dictionaryBytes, err := readArchiveV2RegularFile(archiveIndexV2IDictionaryPath(baseDir, manifest.DictionaryHash))
+	if err != nil { return snapshot, err }
+	if uint64(len(dictionaryBytes)) != manifest.DictionarySize || sha256.Sum256(dictionaryBytes) != manifest.DictionaryHash ||
+		len(dictionaryBytes) < 48 || (len(dictionaryBytes)-48)%32 != 0 {
+		return snapshot, ErrArchiveGenerationV2ManifestV3
+	}
+	dictionary, err := DecodeArchiveIndexV2IPackDictionary(dictionaryBytes, uint32((len(dictionaryBytes)-48)/32))
+	if err != nil { return snapshot, err }
+
+	packSizes := make(map[ArchivePackID]uint64)
+	lastEnds := make(map[ArchivePackID]uint64)
+	usedPacks := make(map[ArchivePackID]struct{})
+	v2iManifest := ArchiveIndexV2IGenerationManifest{
+		Root: manifest.Root, DictionaryHash: manifest.DictionaryHash,
+		DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
+		PageCount: manifest.PageCount, Depth: manifest.Depth,
+	}
+	_, _, err = validateArchiveIndexV2ITreeFromDisk(baseDir, v2iManifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) || leaf.StoredLength == 0 ||
+			leaf.StoredLength != leaf.PlainLength || uint64(leaf.StoredLength) > ^uint64(0)-leaf.Offset {
+			return ErrArchivePackV2
+		}
+		packID := dictionary.PackIDs[leaf.PackIndex]
+		packSize, ok := packSizes[packID]
+		if !ok {
+			path := filepath.Join(baseDir, "packs", hex.EncodeToString(packID[:])+".dat")
+			file, openErr := openChunkArchiveRegularFile(path)
+			if openErr != nil { return openErr }
+			info, statErr := file.Stat()
+			closeErr := file.Close()
+			if statErr != nil { return statErr }
+			if closeErr != nil { return closeErr }
+			if !info.Mode().IsRegular() { return ErrArchivePackV2 }
+			packSize = uint64(info.Size())
+			packSizes[packID] = packSize
+		}
+		if leaf.Offset < lastEnds[packID] || leaf.Offset > packSize ||
+			uint64(leaf.StoredLength) > packSize-leaf.Offset {
+			return ErrArchivePackV2
+		}
+		lastEnds[packID] = leaf.Offset + uint64(leaf.StoredLength)
+		usedPacks[packID] = struct{}{}
+		return nil
+	})
+	if err != nil { return snapshot, err }
+	packIDs := make([]ArchivePackID, 0, len(usedPacks))
+	for id := range usedPacks { packIDs = append(packIDs, id) }
+	sort.Slice(packIDs, func(i, j int) bool { return bytes.Compare(packIDs[i][:], packIDs[j][:]) < 0 })
+	snapshot = archiveGenerationV2CompactSnapshot{
+		Generation: generation, Previous: manifest.Previous,
+		V3Manifest: &manifest, Dictionary: dictionary, PackIDs: packIDs,
+	}
+	return snapshot, nil
 }
