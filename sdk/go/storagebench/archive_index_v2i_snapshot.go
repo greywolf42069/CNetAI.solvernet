@@ -71,6 +71,10 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 	if archive.Generation != hex.EncodeToString(manifest.ArchiveGeneration[:]) {
 		return fail(ErrArchiveIndexV2IConflict)
 	}
+	dictionariesDir := filepath.Join(baseDir, archiveIndexV2IDictionaryDirectory)
+	if err := validateArchiveV2Directory(dictionariesDir); err != nil {
+		return fail(err)
+	}
 	dictionaryPath := archiveIndexV2IDictionaryPath(baseDir, manifest.DictionaryHash)
 	dictionaryBytes, err := readArchiveV2RegularFile(dictionaryPath)
 	if err != nil {
