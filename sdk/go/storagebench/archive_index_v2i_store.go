@@ -18,7 +18,7 @@ var (
 const archiveIndexV2IPageDirectory = "index-v2i-pages"
 
 // WriteArchiveIndexV2IPage publishes one canonical page under its content ID.
-// The page is validated before I/O, staged and synced before rename, and the
+// The page is validated before I/O, staged and synced before no-overwrite publication, and the
 // containing directory is synced before success. Existing names are reusable
 // only when their complete bytes match the requested page.
 func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded []byte) (string, error) {
