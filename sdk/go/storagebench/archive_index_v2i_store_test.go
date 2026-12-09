@@ -2,12 +2,12 @@ package storagebench
 
 import (
 	"bytes"
-	"errors"
 	"encoding/hex"
+	"errors"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"sort"
-	"math/rand"
 	"testing"
 )
 
