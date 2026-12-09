@@ -2,12 +2,12 @@ package storagebench
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"encoding/hex"
 	"os"
 	"path/filepath"
 	"sort"
+	"math/rand"
 	"testing"
 )
 
@@ -155,21 +155,19 @@ func TestArchiveIndexV2IPageStoreRejectsCorruptCompressedPage(t *testing.T) {
 }
 
 func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
+	rng := rand.New(rand.NewSource(42))
 	leaves := make([]ArchiveIndexV2ILeaf, ArchiveIndexV2ILeafCapacity)
 	for i := range leaves {
-		id := sha256.Sum256([]byte(fmtPageID(ArchiveIndexV2IPageID{byte(i), byte(i >> 8)})))
-		length := uint32(id[12])<<24 | uint32(id[13])<<16 | uint32(id[14])<<8 | uint32(id[15])
+		var id ChunkID
+		if _, err := rng.Read(id[:]); err != nil { t.Fatal(err) }
+		length := rng.Uint32()
 		if length == 0 { length = 1 }
 		leaves[i] = ArchiveIndexV2ILeaf{
-			ID: ChunkID(id), PackIndex: uint32(id[8])<<24 | uint32(id[9])<<16 | uint32(id[10])<<8 | uint32(id[11]),
-			StoredLength: length, PlainLength: length,
+			ID: id, PackIndex: rng.Uint32(), StoredLength: length, PlainLength: length,
 		}
 	}
 	sort.Slice(leaves, func(i, j int) bool { return bytes.Compare(leaves[i].ID[:], leaves[j].ID[:]) < 0 })
-	for i := range leaves {
-		id := sha256.Sum256(leaves[i].ID[:])
-		leaves[i].Offset = uint64(i)<<40 | uint64(id[0])<<24 | uint64(id[1])<<16 | uint64(id[2])<<8 | uint64(id[3])
-	}
+	for i := range leaves { leaves[i].Offset = uint64(i)<<40 | uint64(rng.Uint32()) }
 	raw, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:leaves})
 	if err != nil { t.Fatal(err) }
 	stored, err := encodeArchiveIndexV2IPageStorage(raw)
