@@ -131,6 +131,40 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 
 // ReadArchiveIndexV2IPage opens a regular immutable page file and verifies both
 // its canonical encoding and its filename-derived content address.
+
+func readArchiveIndexV2IPageInto(baseDir string, id ArchiveIndexV2IPageID, data []byte) error {
+	if len(data) != ArchiveIndexV2IPageSize {
+		return ErrArchiveIndexV2IPageStore
+	}
+	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
+	if err := validateArchiveV2Directory(dir); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
+	file, err := openChunkArchiveRegularFile(path)
+	if err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != ArchiveIndexV2IPageSize {
+		_ = file.Close()
+		return ErrArchiveIndexV2IPageStore
+	}
+	_, readErr := io.ReadFull(file, data)
+	closeErr := file.Close()
+	if readErr != nil {
+		return readErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return nil
+}
+
 func ReadArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID) ([]byte, ArchiveIndexV2IPage, error) {
 	if id == (ArchiveIndexV2IPageID{}) {
 		return nil, ArchiveIndexV2IPage{}, ErrArchiveIndexV2IPageStore
@@ -139,28 +173,9 @@ func ReadArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID) ([]byte, 
 	if err := validateArchiveV2Directory(dir); err != nil {
 		return nil, ArchiveIndexV2IPage{}, err
 	}
-	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
-	file, err := openChunkArchiveRegularFile(path)
-	if err != nil {
-		return nil, ArchiveIndexV2IPage{}, err
-	}
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return nil, ArchiveIndexV2IPage{}, err
-	}
-	if !info.Mode().IsRegular() || info.Size() != ArchiveIndexV2IPageSize {
-		_ = file.Close()
-		return nil, ArchiveIndexV2IPage{}, ErrArchiveIndexV2IPageStore
-	}
 	data := make([]byte, ArchiveIndexV2IPageSize)
-	_, readErr := io.ReadFull(file, data)
-	closeErr := file.Close()
-	if readErr != nil {
-		return nil, ArchiveIndexV2IPage{}, readErr
-	}
-	if closeErr != nil {
-		return nil, ArchiveIndexV2IPage{}, closeErr
+	if err := readArchiveIndexV2IPageInto(baseDir, id, data); err != nil {
+		return nil, ArchiveIndexV2IPage{}, err
 	}
 	page, got, err := DecodeArchiveIndexV2IPage(data)
 	if err != nil || got != id {
