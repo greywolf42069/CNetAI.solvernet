@@ -43,6 +43,19 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 	if err != nil {
 		return nil, err
 	}
+	if archive.v3Manifest != nil {
+		manifest := ArchiveIndexV2IGenerationManifest{
+			Root: archive.v3Manifest.Root, DictionaryHash: archive.v3Manifest.DictionaryHash,
+			DictionarySize: archive.v3Manifest.DictionarySize, EntryCount: archive.v3Manifest.EntryCount,
+			PageCount: archive.v3Manifest.PageCount, Depth: archive.v3Manifest.Depth,
+		}
+		tree := ArchiveIndexV2ITree{Root: manifest.Root, EntryCount: manifest.EntryCount, Depth: manifest.Depth}
+		return &ArchiveIndexV2ISnapshot{
+			Generation: archive.Generation, manifest: manifest, dictionary: archive.v3Dictionary,
+			tree: tree, baseDir: baseDir, archive: archive,
+			pageCache: make(map[ArchiveIndexV2IPageID]*list.Element), pageLRU: list.New(),
+		}, nil
+	}
 	unlock, err := acquireChunkArchiveReadLock(baseDir)
 	if err != nil {
 		_ = archive.Close()
@@ -302,6 +315,9 @@ func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
 	defer s.mu.RUnlock()
 	if s.closed {
 		return ErrArchiveIndexV2ISnapshotClosed
+	}
+	if s.archive != nil && s.archive.v3Manifest != nil {
+		return s.archive.FullAudit()
 	}
 	locationIndex := 0
 	tree, _, err := validateArchiveIndexV2ITreeFromDisk(s.baseDir, s.manifest, uint32(len(s.dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
