@@ -26,6 +26,11 @@ const (
 type ArchivePackID [32]byte
 
 // ArchivePackLocation identifies one immutable chunk within a content-addressed pack.
+type ArchivePackV2LocationEntry struct {
+	ID ChunkID
+	Location ArchivePackLocation
+}
+
 type ArchivePackLocation struct {
 	PackID ArchivePackID
 	Offset uint64
@@ -134,30 +139,56 @@ func EncodeArchivePackV2Locations(locations map[ChunkID]ArchivePackLocation) ([]
 
 // DecodeArchivePackV2Locations validates framing, checksum, canonical ID order,
 // nonzero pack references, and offset arithmetic before exposing locations.
-func DecodeArchivePackV2Locations(data []byte, maxLocations uint32) (map[ChunkID]ArchivePackLocation, error) {
-	if len(data) < archivePackV2HeaderSize+32 || !bytes.Equal(data[:4], []byte("SLPR")) || data[4] != 2 || data[5] != 0 || data[6] != 0 || data[7] != 0 { return nil, ErrArchivePackV2 }
+func DecodeArchivePackV2LocationEntries(data []byte, maxLocations uint32) ([]ArchivePackV2LocationEntry, error) {
+	if len(data) < archivePackV2HeaderSize+32 || !bytes.Equal(data[:4], []byte("SLPR")) || data[4] != 2 ||
+		data[5] != 0 || data[6] != 0 || data[7] != 0 {
+		return nil, ErrArchivePackV2
+	}
 	count := binary.BigEndian.Uint32(data[8:12])
-	if binary.BigEndian.Uint32(data[12:16]) != 0 || count > maxLocations { return nil, ErrArchivePackV2 }
-	want := uint64(archivePackV2HeaderSize)+uint64(count)*archivePackV2LocationSize+32
-	if want != uint64(len(data)) { return nil, ErrArchivePackV2 }
-	checksumAt := len(data)-32
-	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"), data[:checksumAt]...))
-	if !bytes.Equal(data[checksumAt:], sum[:]) { return nil, ErrArchivePackV2 }
-	locations := make(map[ChunkID]ArchivePackLocation, count)
+	if binary.BigEndian.Uint32(data[12:16]) != 0 || count > maxLocations {
+		return nil, ErrArchivePackV2
+	}
+	want := uint64(archivePackV2HeaderSize) + uint64(count)*archivePackV2LocationSize + 32
+	if want != uint64(len(data)) {
+		return nil, ErrArchivePackV2
+	}
+	checksumAt := len(data) - 32
+	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\\x00"), data[:checksumAt]...))
+	if !bytes.Equal(data[checksumAt:], sum[:]) {
+		return nil, ErrArchivePackV2
+	}
+	entries := make([]ArchivePackV2LocationEntry, count)
 	var previous ChunkID
 	for i := uint32(0); i < count; i++ {
-		base := archivePackV2HeaderSize+int(i)*archivePackV2LocationSize
-		var id ChunkID
-		var location ArchivePackLocation
-		copy(id[:], data[base:base+32])
-		copy(location.PackID[:], data[base+32:base+64])
-		location.Offset = binary.BigEndian.Uint64(data[base+64:base+72])
-		location.StoredLength = binary.BigEndian.Uint32(data[base+72:base+76])
-		location.PlainLength = binary.BigEndian.Uint32(data[base+76:base+80])
-		if location.PackID == (ArchivePackID{}) || location.StoredLength == 0 || location.StoredLength != location.PlainLength || uint64(location.StoredLength) > math.MaxUint64-location.Offset ||
-			(i > 0 && bytes.Compare(previous[:], id[:]) >= 0) { return nil, ErrArchivePackV2 }
-		locations[id] = location
-		previous = id
+		base := archivePackV2HeaderSize + int(i)*archivePackV2LocationSize
+		entry := ArchivePackV2LocationEntry{}
+		copy(entry.ID[:], data[base:base+32])
+		copy(entry.Location.PackID[:], data[base+32:base+64])
+		entry.Location.Offset = binary.BigEndian.Uint64(data[base+64:base+72])
+		entry.Location.StoredLength = binary.BigEndian.Uint32(data[base+72:base+76])
+		entry.Location.PlainLength = binary.BigEndian.Uint32(data[base+76:base+80])
+		if entry.Location.PackID == (ArchivePackID{}) || entry.Location.StoredLength == 0 ||
+			entry.Location.StoredLength != entry.Location.PlainLength ||
+			uint64(entry.Location.StoredLength) > math.MaxUint64-entry.Location.Offset ||
+			(i > 0 && bytes.Compare(previous[:], entry.ID[:]) >= 0) {
+			return nil, ErrArchivePackV2
+		}
+		entries[i] = entry
+		previous = entry.ID
+	}
+	return entries, nil
+}
+
+// DecodeArchivePackV2Locations materializes the canonical sorted reference
+// encoding into a map for generation-building and mutation paths.
+func DecodeArchivePackV2Locations(data []byte, maxLocations uint32) (map[ChunkID]ArchivePackLocation, error) {
+	entries, err := DecodeArchivePackV2LocationEntries(data, maxLocations)
+	if err != nil {
+		return nil, err
+	}
+	locations := make(map[ChunkID]ArchivePackLocation, len(entries))
+	for _, entry := range entries {
+		locations[entry.ID] = entry.Location
 	}
 	return locations, nil
 }
