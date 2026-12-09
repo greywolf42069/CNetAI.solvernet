@@ -278,7 +278,7 @@ The user-approved format decision is now the implementation target:
 
 Implementation commits on `research/persistent-head-stagenet-sdk-0007` include the v3 codec, V3 manifest/page/dictionary loader, one-HEAD publisher, v3 snapshot dispatch, V2/V2I GC coordination, and targeted integration tests. The workflow was restored to one Linux job and one macOS job and now has an explicit v3 test gate.
 
-**Verification status:** targeted v3 tests and both platform jobs are still pending on the corrected head. Earlier failures were caught and corrected: one test's return-value arity, two GC helper result arities, a post-HEAD retry test setup, and test imports. Do not describe v3 as green until a run on the latest head passes Linux and macOS, including race tests and vet.
+**Verification status:** runs #844 (Linux) and #845 (macOS) passed on code head `48cdc1a`. This includes the default-writer assertion, explicit legacy-v2 fixtures, V3 single-HEAD publication/retry, legacy-v2-to-v3 transition, v3 lease pinning, corrupt-root fail-closed GC, the full Go suite, race tests, and vet. The later `1e8d0b5` commit only updates this document; subsequent code changes must earn a fresh green pair.
 
 ### Remaining v3 gates
 
