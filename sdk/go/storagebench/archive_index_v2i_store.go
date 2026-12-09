@@ -37,7 +37,17 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 		return "", err
 	}
 	defer unlock()
+	return writeArchiveIndexV2IPageLocked(baseDir, id, encoded)
+}
 
+func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, encoded []byte) (string, error) {
+	if id == (ArchiveIndexV2IPageID{}) {
+		return "", ErrArchiveIndexV2IPageStore
+	}
+	_, decodedID, err := DecodeArchiveIndexV2IPage(encoded)
+	if err != nil || decodedID != id {
+		return "", ErrArchiveIndexV2IPageStore
+	}
 	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -118,6 +128,7 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 	}
 	return path, nil
 }
+}
 
 // ReadArchiveIndexV2IPage opens a regular immutable page file and verifies both
 // its canonical encoding and its filename-derived content address.
@@ -125,7 +136,11 @@ func ReadArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID) ([]byte, 
 	if id == (ArchiveIndexV2IPageID{}) {
 		return nil, ArchiveIndexV2IPage{}, ErrArchiveIndexV2IPageStore
 	}
-	path := filepath.Join(baseDir, archiveIndexV2IPageDirectory, hex.EncodeToString(id[:])+".page")
+	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
+	if err := validateArchiveV2Directory(dir); err != nil {
+		return nil, ArchiveIndexV2IPage{}, err
+	}
+	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
 	data, err := readArchiveV2RegularFile(path)
 	if err != nil {
 		return nil, ArchiveIndexV2IPage{}, err
@@ -144,13 +159,25 @@ func PersistArchiveIndexV2ITree(baseDir string, tree ArchiveIndexV2ITree, packCo
 	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
 		return err
 	}
+	if err := os.MkdirAll(baseDir, 0o700); err != nil {
+		return err
+	}
+	unlock, err := acquireChunkArchiveLock(baseDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return persistArchiveIndexV2ITreeLocked(baseDir, tree)
+}
+
+func persistArchiveIndexV2ITreeLocked(baseDir string, tree ArchiveIndexV2ITree) error {
 	ids := make([]ArchiveIndexV2IPageID, 0, len(tree.Pages))
 	for id := range tree.Pages {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
 	for _, id := range ids {
-		if _, err := WriteArchiveIndexV2IPage(baseDir, id, tree.Pages[id]); err != nil {
+		if _, err := writeArchiveIndexV2IPageLocked(baseDir, id, tree.Pages[id]); err != nil {
 			return err
 		}
 	}
