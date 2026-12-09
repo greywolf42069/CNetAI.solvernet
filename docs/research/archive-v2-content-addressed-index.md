@@ -1,6 +1,6 @@
 # V2 content-addressed index: format and experiment plan
 
-**Status:** pure-codec and in-memory tree prototype implemented; not an on-disk format commitment. V1 and the current V2 flat-reference format remain unchanged. No default switch, migration, or cutover is authorized.
+**Status:** V2 manifest v3 implementation in progress. New v3 generations commit the V2I root and dictionary in the existing `ARCHIVE_HEAD_V2` lineage; legacy v2 generations remain readable. The pre-v3 separate V2I HEAD path is retained only for legacy compatibility. No migration, default switch, merge, or cutover is authorized.
 
 ## 1. Problem statement
 
@@ -245,15 +245,11 @@ The raw-page validator reduced 100k V2I open allocation from 87.46 MB to 57.25 M
 
 ### Publication and GC semantics
 
-V2 and V2I still have separate HEAD files. The combined publisher sequences both commits and makes retry after either boundary idempotent, but it does not create a single atomic HEAD spanning payload and index metadata. During the interval after V2 HEAD and before V2I HEAD, V2I snapshot open fails closed.
+Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD protocol is superseded for new writes by V2 manifest v3; the public `PublishArchivePackV2WithIndex` entry point now writes v3 and commits once through `ARCHIVE_HEAD_V2`.
 
-After the first V2I generation is established, each subsequent V2 generation must be followed immediately by its V2I generation. The publisher checks that the predecessor V2 generation equals the archive generation named by the current V2I manifest. Skipping an intermediate V2 generation is rejected.
+New v3 generations carry their own predecessor link, V2I root, and dictionary commitment in the same immutable generation manifest. A legacy v2 generation can be the immediate parent of the first v3 generation; that transition rebuilds the pack dictionary from the full current location set.
 
-GC order is:
-1. `PruneArchiveIndexV2IGenerations(baseDir, keep)`
-2. `PruneArchivePackV2Generations(baseDir, keep)`
-
-V2 pack GC preserves every V2 archive generation still named by an extant V2I generation, including old roots not in the V2 HEAD ancestry retention window. Active V2I snapshots hold both V2 and V2I leases. The pack-local `.dat.refs` sidecar is GC/full-audit metadata; selected reads are protected by the committed V2 refs table, pack bounds, and chunk content-ID verification.
+For legacy two-HEAD stores, run `PruneArchiveIndexV2IGenerations` before `PruneArchivePackV2Generations`. For v3-only stores, the V2I GC scans extant V2 v3 manifests and preserves their page/dictionary roots; V2 generation GC owns generation leases and removes obsolete v3 manifests before a later V2I object-GC pass reclaims their objects. Active v3 snapshots hold the V2 generation lease, which therefore pins both payload and index objects. The pack-local `.dat.refs` sidecar remains GC/full-audit metadata; it is not the authoritative generation location index.
 
 ### Explicitly not complete
 
@@ -265,3 +261,31 @@ V2 pack GC preserves every V2 archive generation still named by an extant V2I ge
 - A production cutover plan, migration, or default selection.
 
 The append-only dictionary intentionally preserves historical entries. Pack liveness is determined by actual leaf references reachable from retained roots, not dictionary membership. Snapshot open must continue to validate the full tree before exposing the snapshot; page reads must verify content addresses; GC must validate all retained roots before deleting any generation, page, dictionary, or pack.
+
+## 12. V2 manifest v3: single-HEAD implementation
+
+The user-approved format decision is now the implementation target:
+
+- Keep the existing V2 namespace, `generations/` directory, and `ARCHIVE_HEAD_V2`.
+- Continue decoding legacy `SLGM` version 2 manifests and their `pack-refs.bin` files without rewriting them.
+- New publications use `SLGM` version 3. Its fixed-width manifest commits the predecessor generation, V2I root page ID, content-addressed dictionary hash/size, entry count, page count, and tree depth.
+- New v3 generation directories contain `manifest.bin` only; they do **not** write generation-level `pack-refs.bin`.
+- V2I pages and dictionaries remain immutable content-addressed objects in the shared page/dictionary stores. Pack-local `.dat.refs` sidecars remain for complete pack inventory validation and GC; they are not the authoritative generation location index.
+- `PublishArchivePackV2WithIndex` is now a compatibility wrapper around `PublishArchivePackV2GenerationV3`. It returns the same generation identity in both legacy return slots and ignores the obsolete separate V2I-parent token. New commits replace only `ARCHIVE_HEAD_V2`.
+- `OpenArchivePackV2Snapshot` and `LoadArchiveGenerationV2Snapshot` dispatch by manifest version. The v3 reader reconstructs sorted location entries from the committed V2I tree and dictionary. `OpenArchiveIndexV2ISnapshot` recognizes v3 and uses the V2 generation lease; it does not consult `ARCHIVE_INDEX_HEAD_V2I`.
+- V2 pack GC decodes v3 manifests to discover payload reachability. V2I object GC preserves every extant v3 root, including roots pinned by V2 generation leases; once V2 generation GC removes an obsolete manifest, a subsequent V2I GC can reclaim its now-unreachable pages and dictionary.
+- A v3 child may follow a legacy v2 parent. It validates exact inherited locations against that parent and initializes its append-only dictionary from the complete current location set. Subsequent v3 children preserve the prior dictionary prefix.
+
+Implementation commits on `research/persistent-head-stagenet-sdk-0007` include the v3 codec, V3 manifest/page/dictionary loader, one-HEAD publisher, v3 snapshot dispatch, V2/V2I GC coordination, and targeted integration tests. The workflow was restored to one Linux job and one macOS job and now has an explicit v3 test gate.
+
+**Verification status:** targeted v3 tests and both platform jobs are still pending on the corrected head. Earlier failures were caught and corrected: one test's return-value arity, two GC helper result arities, a post-HEAD retry test setup, and test imports. Do not describe v3 as green until a run on the latest head passes Linux and macOS, including race tests and vet.
+
+### Remaining v3 gates
+
+1. Green Linux + macOS CI on the corrected head, including single-HEAD crash/retry and legacy-v2-to-v3 transition tests.
+2. Adversarial GC tests proving active v3 snapshots pin pages/dictionaries and that corruption in any retained v3 root prevents deletion.
+3. Cross-generation economics replay where v3 omits flat `pack-refs.bin`; count exact final-file bytes including pack-local sidecars, V2 manifest/HEAD, dictionary, and newly created versus reused pages.
+4. Repeated/cold-cache latency distributions and 1M+ entry memory curves.
+5. Path-copying remains a separate optimization; full-tree rebuild plus content-addressed page reuse is still the current construction algorithm.
+
+No migration of existing stores, default switch, PR merge, or cutover has occurred.
