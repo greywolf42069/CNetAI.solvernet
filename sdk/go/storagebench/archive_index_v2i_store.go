@@ -47,6 +47,14 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 }
 
 func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, encoded []byte) (string, error) {
+	return writeArchiveIndexV2IPageWithSync(baseDir, id, encoded, true)
+}
+
+func writeArchiveIndexV2IPageBatchLocked(baseDir string, id ArchiveIndexV2IPageID, encoded []byte) (string, error) {
+	return writeArchiveIndexV2IPageWithSync(baseDir, id, encoded, false)
+}
+
+func writeArchiveIndexV2IPageWithSync(baseDir string, id ArchiveIndexV2IPageID, encoded []byte, syncDirectories bool) (string, error) {
 	if id == (ArchiveIndexV2IPageID{}) {
 		return "", ErrArchiveIndexV2IPageStore
 	}
@@ -59,13 +67,17 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
 	if err := os.MkdirAll(dir, 0o700); err != nil { return "", err }
 	if err := validateArchiveV2Directory(dir); err != nil { return "", err }
-	if err := syncDirectory(baseDir); err != nil { return "", err }
+	if syncDirectories {
+		if err := syncDirectory(baseDir); err != nil { return "", err }
+	}
 	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
 	if _, err := os.Lstat(path); err == nil {
 		existing := make([]byte, ArchiveIndexV2IPageSize)
 		if readErr := readArchiveIndexV2IPageInto(baseDir, id, existing); readErr != nil { return "", readErr }
 		if !bytes.Equal(existing, encoded) { return "", ErrArchiveIndexV2IPageCollision }
-		if err := syncDirectory(dir); err != nil { return "", err }
+		if syncDirectories {
+			if err := syncDirectory(dir); err != nil { return "", err }
+		}
 		return path, nil
 	} else if !os.IsNotExist(err) { return "", err }
 
@@ -259,14 +271,19 @@ func PersistArchiveIndexV2ITree(baseDir string, tree ArchiveIndexV2ITree, packCo
 
 func persistArchiveIndexV2ITreeLocked(baseDir string, tree ArchiveIndexV2ITree) error {
 	ids := make([]ArchiveIndexV2IPageID, 0, len(tree.Pages))
-	for id := range tree.Pages {
-		ids = append(ids, id)
-	}
+	for id := range tree.Pages { ids = append(ids, id) }
 	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+	dir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
+	if err := os.MkdirAll(dir, 0o700); err != nil { return err }
+	if err := validateArchiveV2Directory(dir); err != nil { return err }
+	if err := syncDirectory(baseDir); err != nil { return err }
 	for _, id := range ids {
-		if _, err := writeArchiveIndexV2IPageLocked(baseDir, id, tree.Pages[id]); err != nil {
-			return err
-		}
+		if _, err := writeArchiveIndexV2IPageBatchLocked(baseDir, id, tree.Pages[id]); err != nil { return err }
+	}
+	// Each page file is synced before linking; batch the containing-directory
+	// sync once so large generations do not fsync the same directory per page.
+	if len(ids) > 0 {
+		if err := syncDirectory(dir); err != nil { return err }
 	}
 	return nil
 }
