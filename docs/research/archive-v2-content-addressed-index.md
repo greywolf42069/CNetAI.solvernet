@@ -206,7 +206,7 @@ V2I remains experimental. V1 and current V2 defaults are unchanged. No migration
 - Runs #747/#750 passed the separation of payload reads from GC sidecar validation.
 - Runs #751/#752 passed the V2 read-path sidecar deferral and linear location validation.
 - Runs #753/#754 passed the V2 reference checksum allocation change.
-- Runs #755/#756 and #757/#758 cover the bounded-cache and merge-validation follow-ups; treat those as pending until their final conclusions are green.
+- Runs #755/#756 passed the bounded-cache test; runs #757/#758 passed the streamed merge-validation follow-up. Both Linux and macOS jobs succeeded.
 
 Two workflow-edit regressions occurred during targeted text replacement of the long YAML file. The workflow was restored from a canonical complete definition and checked to contain one Linux job and one macOS job. The current workflow includes V2I metadata accounting output and the V2I snapshot/range benchmarks. Do not treat the malformed-workflow runs as Go test failures.
 
