@@ -31,8 +31,8 @@ type ArchivePackV2Snapshot struct {
 
 // OpenArchivePackV2Snapshot resolves V2 HEAD, acquires a generation lease, and
 // opens every referenced pack descriptor while holding the shared publication
-// lock. Compact sorted location entries avoid the large per-entry overhead of
-// a Go map on the immutable read path.
+// lock. Legacy v2 snapshots retain compact sorted location entries; v3 snapshots
+// stream-validate the V2I tree and resolve locations through a bounded page cache.
 func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 	unlock, err := acquireChunkArchiveReadLock(baseDir)
 	if err != nil {
