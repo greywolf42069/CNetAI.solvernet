@@ -218,27 +218,33 @@ The CI accounting test uses 10,000 entries and eight pack IDs. This now compares
 
 | Component | Legacy flat V2 | V2 manifest v3 |
 |---|---:|---:|
-| Location index | 800,048 B flat refs | 548,864 B pages |
+| Location index | 800,048 B flat refs | 415,909 B compressed pages |
 | Pack dictionary | — | 304 B |
 | Generation manifest | 112 B | 160 B |
 | Shared `ARCHIVE_HEAD_V2` | 104 B | 104 B |
-| **Total** | **800,264 B** | **549,432 B** |
+| **Total** | **800,264 B** | **416,477 B** |
 
-For this synthetic 10k/eight-pack fixture, v3 is **31.34% smaller** than the legacy flat generation metadata, saving 250,832 serialized bytes. New generations actually omit generation-level `pack-refs.bin`; this is no longer an additive candidate comparison. Payload packs and their pack-local `.dat.refs` sidecars are common to both compared layouts and are excluded, as are filesystem block rounding and device-level write amplification. The 10k/eight-pack accounting is a format fixture, not a workload-wide result.
+The fixture now uses SHA-256-distributed chunk IDs rather than sequential, highly compressible IDs. For this 10k/eight-pack fixture, v3 is **47.96% smaller** than legacy flat generation metadata, saving 383,787 serialized bytes. New generations omit generation-level `pack-refs.bin`. Sparse 4 KiB pages are stored with deterministic gzip only when compression saves at least 128 bytes; near-full/random pages stay raw. The reader accepts both compressed and legacy raw page files. Payload packs and pack-local `.dat.refs` sidecars are common to both layouts and excluded, as are filesystem block rounding and device-level write amplification.
 
-The latest green Linux smoke on the V3 streaming snapshot path (run #864, one iteration per benchmark) measured:
+The latest green Linux smoke on the V3 streaming snapshot path (run #903, one iteration per benchmark) measured:
 
-- V2I snapshot open, 10k entries: 2.28 ms / 773 KB allocated
-- V2 pack snapshot open, 10k entries: 2.28 ms / 781 KB allocated
-- V2I point lookup: 40.5 µs / 27.8 KB allocated
-- V2I read of 32 chunks: 0.389 ms / 372 KB allocated
-- V2I range of 32 keys: 54.4 µs / 42.3 KB allocated
-- V2I tree build: 2.80 ms for 10k entries; 27.53 ms for 100k entries
-- V2I snapshot open, 100k entries: 20.05 ms / 7.52 MB allocated
-- V2 pack snapshot open baseline, 100k entries: 21.03 ms / 7.58 MB allocated
-- Post-GC retained heap at 100k: 1,872 B for V2I snapshot versus 1,504 B for V2-only snapshot
+- V2I snapshot open, 10k entries: 9.21 ms / 1.33 MB allocated
+- V2 pack snapshot open, 10k entries: 9.30 ms / 1.38 MB allocated
+- V2I point lookup: 133 µs / 31.7 KB allocated
+- V2I read of 32 chunks: 1.84 ms / 434 KB allocated
+- V2I range of 32 keys: 194 µs / 49.5 KB allocated
+- V2I tree build: 6.19 ms for 10k entries; 60.39 ms for 100k entries
+- V2I snapshot open, 100k entries: 84.57 ms / 12.15 MB allocated
+- V2 pack snapshot open baseline, 100k entries: 85.46 ms / 12.28 MB allocated
+- Post-GC retained heap at 100k: 45,992 B for V2I snapshot versus 90,520 B for V2-only snapshot
 
-The streaming V3 reader no longer materializes a per-chunk location array when opening a snapshot. It validates the complete tree from fixed-size pages, retains only the dictionary and distinct referenced pack IDs, and performs point reads through a bounded 128-page cache. `ArchiveIndexV2ISnapshot.ReadChunks` delegates to the already-validated V2 snapshot so each requested chunk traverses the V3 tree only once. Compared with the earlier additive prototype's 100k open at 57.25 MB allocated and roughly 8.0 MB retained, the V3 path reduced one-iteration allocation by about **86.8%** and retained heap by more than 99.9% in this fixture. These are one-iteration smoke measurements, not stable latency distributions or RSS; repeated/cold-cache distributions and larger entry-count curves remain outstanding.
+The streaming V3 reader does not materialize a per-chunk location array when opening a snapshot. It validates the complete tree from fixed-size pages, retains only the dictionary and distinct referenced pack IDs, and performs point reads through a bounded 128-page cache. `ArchiveIndexV2ISnapshot.ReadChunks` delegates to the already-validated V2 snapshot so each requested V3 chunk traverses the tree only once. Compared with the earlier additive prototype's 100k open at 57.25 MB allocated and roughly 8.0 MB retained, this V3 run reduced one-iteration allocation by about **78.7%** and retained heap by more than 99%. These are one-iteration smoke measurements, not stable latency distributions or RSS; repeated/cold-cache distributions remain outstanding.
+
+### Cross-generation write economics and page reuse
+
+Run #896 exercised 24 mutation-corpus/strategy pairs with actual V3 publication and compared exact newly-created file bytes against the legacy V2 writer. V3 wrote fewer bytes in **all 24/24** cases; the observed reduction ranged from **0.19% to 43.10%**. This accounting includes new pack payloads and sidecars, new compressed index pages, new dictionary bytes, the 160-byte v3 manifest, and the 104-byte shared HEAD. It excludes directory metadata and physical-device write amplification. These are one-iteration smoke results, not repeated workload distributions.
+
+Large-index sparse updates now use stable high-nibble key buckets for leaf-page grouping. The 100k-entry sparse-append benchmark built a 1,334-page tree and reused **1,331 pages**, writing only **3 new pages** for one appended key. The end-to-end V3 publisher test confirms the persistent page store writes only the changed leaf and root for a 1,000-entry one-record update. The builder still reconstructs the logical tree in memory; path-copying is not implemented.
 ### Publication and GC semantics
 
 Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD protocol is superseded for new writes by V2 manifest v3; the public `PublishArchivePackV2WithIndex` entry point now writes v3 and commits once through `ARCHIVE_HEAD_V2`.
