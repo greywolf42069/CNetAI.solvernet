@@ -15,7 +15,7 @@ func TestPruneArchiveIndexV2IGenerationsRespectsLeasesAndReclaimsPages(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldV2, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestPruneArchiveIndexV2IGenerationsRespectsLeasesAndReclaimsPages(t *testin
 		_ = oldSnapshot.Close()
 		t.Fatal(err)
 	}
-	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	newV2, err := PublishArchivePackV2GenerationLegacy(base, oldV2, newArchive)
 	if err != nil {
 		_ = oldSnapshot.Close()
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestPruneArchiveIndexV2IGenerationsPreservesSharedPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstV2, err := PublishArchivePackV2Generation(base, "", first)
+	firstV2, err := PublishArchivePackV2GenerationLegacy(base, "", first)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestPruneArchiveIndexV2IGenerationsPreservesSharedPages(t *testing.T) {
 	if second.ID != (ArchivePackID{}) || len(second.NewPack) != 0 {
 		t.Fatal("identical second generation unexpectedly wrote a new pack")
 	}
-	secondV2, err := PublishArchivePackV2Generation(base, firstV2, second)
+	secondV2, err := PublishArchivePackV2GenerationLegacy(base, firstV2, second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestPruneArchiveIndexV2IGenerationsFailsClosedBeforeDeletingOnCorruption(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2Name, err := PublishArchivePackV2Generation(base, "", archive)
+	v2Name, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestPruneArchivePackV2GenerationsRespectsV2IRootsUntilV2IGC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldV2, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestPruneArchivePackV2GenerationsRespectsV2IRootsUntilV2IGC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	newV2, err := PublishArchivePackV2GenerationLegacy(base, oldV2, newArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IRoot(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldV2, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IRoot(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	newV2, err := PublishArchivePackV2GenerationLegacy(base, oldV2, newArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IHead(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldV2, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IHead(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	newV2, err := PublishArchivePackV2GenerationLegacy(base, oldV2, newArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
