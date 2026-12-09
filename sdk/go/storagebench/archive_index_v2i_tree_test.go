@@ -35,7 +35,7 @@ func TestArchiveIndexV2ITreeCrossesInternalFanout(t *testing.T) {
 	records := makeV2IRecords(ArchiveIndexV2ILeafCapacity*(ArchiveIndexV2IInternalCapacity+1))
 	tree, err := BuildArchiveIndexV2ITree(records, 1)
 	if err != nil { t.Fatal(err) }
-	if tree.LeafPageCount != uint64(ArchiveIndexV2IInternalCapacity+1) || tree.InternalPageCount != 3 || tree.Depth != 3 {
+	if tree.LeafPageCount != uint64(ArchiveIndexV2IInternalCapacity+2) || tree.InternalPageCount != 3 || tree.Depth != 3 {
 		t.Fatalf("multi-level tree dimensions wrong: leaves=%d internal=%d depth=%d", tree.LeafPageCount, tree.InternalPageCount, tree.Depth)
 	}
 	if err := ValidateArchiveIndexV2ITree(tree, 1); err != nil { t.Fatalf("valid tree rejected: %v", err) }
@@ -74,4 +74,32 @@ func TestArchiveIndexV2ITreeRejectsInvalidReferencesAndUnreachablePages(t *testi
 	if err != nil { t.Fatal(err) }
 	tree.Pages[ArchiveIndexV2IPageID{99}] = make([]byte, ArchiveIndexV2IPageSize)
 	if err := ValidateArchiveIndexV2ITree(tree, 1); !errors.Is(err, ErrArchiveIndexV2ITree) { t.Fatalf("unreachable page accepted: %v", err) }
+}
+
+func TestArchiveIndexV2ITreePrefixBucketsLocalizeSparseUpdates(t *testing.T) {
+	records := make([]ArchiveIndexV2ILeaf, 0, 16*50)
+	for bucket := 0; bucket < 16; bucket++ {
+		for i := 0; i < 50; i++ {
+			records = append(records, ArchiveIndexV2ILeaf{
+				ID: ChunkID{byte(bucket << 4), 0, byte(i), 0x55},
+				PackIndex: 0, Offset: uint64(bucket*50+i)*64, StoredLength: 32, PlainLength: 32,
+			})
+		}
+	}
+	first, err := BuildArchiveIndexV2ITree(records, 1)
+	if err != nil { t.Fatal(err) }
+	updated := append([]ArchiveIndexV2ILeaf(nil), records...)
+	updated = append(updated, ArchiveIndexV2ILeaf{
+		ID: ChunkID{0x30, 0, 50, 0x55}, PackIndex: 0,
+		Offset: 999999, StoredLength: 32, PlainLength: 32,
+	})
+	second, err := BuildArchiveIndexV2ITree(updated, 1, first.Pages)
+	if err != nil { t.Fatal(err) }
+	if second.LeafPageCount != first.LeafPageCount {
+		t.Fatalf("single-bucket insertion changed global leaf page count: %d -> %d", first.LeafPageCount, second.LeafPageCount)
+	}
+	if second.ReusedPageCount < 15 {
+		t.Fatalf("single-bucket insertion failed to reuse untouched leaf pages: reused=%d", second.ReusedPageCount)
+	}
+	if err := ValidateArchiveIndexV2ITree(second, 1); err != nil { t.Fatal(err) }
 }
