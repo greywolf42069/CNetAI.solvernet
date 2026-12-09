@@ -246,7 +246,7 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 	if err := os.Rename(tmpName, filepath.Join(baseDir, "ARCHIVE_HEAD_V2")); err != nil { return "", err }
 	published = true
 	if err := syncDirectory(baseDir); err != nil { return "", err }
-	if err := runChunkArchiveHook(hook, "v2_head_published"); err != nil { return "", err }
+	if err := runChunkArchiveHook(hook, "v2_head_published"); err != nil { return name, err }
 	return name, nil
 }
 
