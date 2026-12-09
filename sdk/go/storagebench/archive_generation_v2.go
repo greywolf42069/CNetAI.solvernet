@@ -136,7 +136,32 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 		parentSnapshot, err = LoadArchiveGenerationV2Snapshot(baseDir)
 		if err != nil { return "", err }
 	}
-	if currentName != expectedParent { return "", ErrArchiveGenerationV2Conflict }
+	if currentName != expectedParent {
+		// A retry after the HEAD rename may observe the generation that this
+		// exact request already committed. Accept only the same predecessor and
+		// byte-identical canonical reference table; otherwise reject as stale.
+		expectedPrevious := [32]byte{}
+		if expectedParent != "" {
+			raw, decodeErr := hex.DecodeString(expectedParent)
+			if decodeErr != nil || len(raw) != 32 {
+				return "", ErrArchiveGenerationV2Conflict
+			}
+			copy(expectedPrevious[:], raw)
+		}
+		if err == nil && parentSnapshot.Previous == expectedPrevious && bytes.Equal(parentSnapshot.References, refs) {
+			packIDs := make(map[ArchivePackID]struct{})
+			for _, location := range parentSnapshot.Locations {
+				packIDs[location.PackID] = struct{}{}
+			}
+			for packID := range packIDs {
+				if _, verifyErr := ReadArchivePackV2File(baseDir, packID, parentSnapshot.Locations); verifyErr != nil {
+					return "", verifyErr
+				}
+			}
+			return currentName, nil
+		}
+		return "", ErrArchiveGenerationV2Conflict
+	}
 	var previous [32]byte
 	if currentName != "" { previous = current.Generation }
 	// Every inherited location must be an exact location in the immediate
