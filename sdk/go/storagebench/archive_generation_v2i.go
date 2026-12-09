@@ -13,9 +13,9 @@ import (
 // expected parents and archive input. Snapshot open remains fail-closed until
 // both HEADs refer to the same V2 generation.
 func PublishArchivePackV2WithIndex(baseDir, expectedV2Parent, expectedV2IParent string, archive ArchivePackV2) (string, string, error) {
-	if expectedV2Parent != expectedV2IParent {
-		return "", "", ErrArchiveGenerationV2Conflict
-	}
+	// expectedV2IParent is retained for source compatibility with the former
+	// two-HEAD API. V3 lineage is anchored solely to the V2 generation parent.
+	_ = expectedV2IParent
 	name, err := PublishArchivePackV2GenerationV3(baseDir, expectedV2Parent, archive)
 	if err != nil {
 		return name, "", err
