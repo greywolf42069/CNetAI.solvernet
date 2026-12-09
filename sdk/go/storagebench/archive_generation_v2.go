@@ -127,15 +127,6 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 	unlock, err := acquireChunkArchiveLock(baseDir)
 	if err != nil { return "", err }
 	defer unlock()
-	if archive.ID != (ArchivePackID{}) {
-		packLocations := archivePackV2LocationsForPack(archive.ID, archive.Locations)
-		if _, err := writeArchivePackV2FileLocked(baseDir, archive.ID, archive.NewPack, packLocations); err != nil {
-			return "", err
-		}
-	}
-	if err := runChunkArchiveHook(hook, "v2_pack_published"); err != nil {
-		return "", err
-	}
 	current, err := readArchiveGenerationV2Head(baseDir)
 	if err != nil && !os.IsNotExist(err) { return "", err }
 	currentName := ""
@@ -162,6 +153,15 @@ func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, arch
 		packIDs[location.PackID] = struct{}{}
 	}
 	if archive.ID == (ArchivePackID{}) && len(archive.NewPack) != 0 { return "", ErrArchiveGenerationV2 }
+	if archive.ID != (ArchivePackID{}) {
+		packLocations := archivePackV2LocationsForPack(archive.ID, archive.Locations)
+		if _, err := writeArchivePackV2FileLocked(baseDir, archive.ID, archive.NewPack, packLocations); err != nil {
+			return "", err
+		}
+	}
+	if err := runChunkArchiveHook(hook, "v2_pack_published"); err != nil {
+		return "", err
+	}
 	// Validate every referenced pack while publication is serialized. A pack
 	// must be durable and byte-valid before the generation can become visible.
 	for packID := range packIDs {
