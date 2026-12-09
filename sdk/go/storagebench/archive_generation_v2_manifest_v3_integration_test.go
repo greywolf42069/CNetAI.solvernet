@@ -159,3 +159,99 @@ func TestV3PublisherReusesUntouchedPrefixPages(t *testing.T) {
 		t.Fatalf("newly indexed chunk unreadable after page reuse: %v", err)
 	}
 }
+
+func publishLegacyV2IForV3GCTest(t *testing.T, base, legacyGeneration string) string {
+	t.Helper()
+	metadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	records, dictionary, err := BuildArchiveIndexV2IRecords(metadata.Locations, ArchiveIndexV2IPackDictionary{})
+	if err != nil { t.Fatal(err) }
+	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+	if err != nil { t.Fatal(err) }
+	raw, err := hex.DecodeString(legacyGeneration)
+	if err != nil || len(raw) != 32 { t.Fatalf("invalid legacy generation name: %v", err) }
+	var archiveID [32]byte
+	copy(archiveID[:], raw)
+	name, err := PublishArchiveIndexV2IGeneration(base, "", archiveID, tree, dictionary)
+	if err != nil { t.Fatal(err) }
+	return name
+}
+
+func TestV3GCRemovesStaleLegacyV2IHeadAndGeneration(t *testing.T) {
+	base := t.TempDir()
+	data := []byte("legacy payload superseded by V3")
+	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
+	if err != nil { t.Fatal(err) }
+	legacy, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
+	if err != nil { t.Fatal(err) }
+	legacyV2I := publishLegacyV2IForV3GCTest(t, base, legacy)
+	current, err := PublishArchivePackV2Generation(base, legacy, archive)
+	if err != nil { t.Fatal(err) }
+
+	if _, err := PruneArchiveIndexV2IGenerations(base, 1); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(filepath.Join(base, archiveIndexV2IHeadName)); !os.IsNotExist(err) {
+		t.Fatalf("stale legacy V2I HEAD survived V3 authority: %v", err)
+	}
+	if _, err := os.Stat(archiveIndexV2IGenerationPath(base, mustV2IGenerationID(t, legacyV2I))); !os.IsNotExist(err) {
+		t.Fatalf("unleased legacy V2I generation survived V3 GC: %v", err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(filepath.Join(base, "generations", legacy)); !os.IsNotExist(err) {
+		t.Fatalf("obsolete legacy V2 generation survived V3 GC: %v", err)
+	}
+	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil { t.Fatal(err) }
+	defer snapshot.Close()
+	if snapshot.Generation != current { t.Fatalf("opened generation %s, want %s", snapshot.Generation, current) }
+	got, _, err := snapshot.ReadChunks([]ChunkID{chunkID(data)})
+	if err != nil || !bytes.Equal(got[chunkID(data)], data) { t.Fatalf("V3 read failed after legacy GC: %v", err) }
+}
+
+func TestV3GCDefersLegacyV2IReclamationUntilLeaseCloses(t *testing.T) {
+	base := t.TempDir()
+	data := []byte("leased legacy payload superseded by V3")
+	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
+	if err != nil { t.Fatal(err) }
+	legacy, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
+	if err != nil { t.Fatal(err) }
+	legacyV2I := publishLegacyV2IForV3GCTest(t, base, legacy)
+	legacySnapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil { t.Fatal(err) }
+	current, err := PublishArchivePackV2Generation(base, legacy, archive)
+	if err != nil { _ = legacySnapshot.Close(); t.Fatal(err) }
+
+	if _, err := PruneArchiveIndexV2IGenerations(base, 1); err != nil { _ = legacySnapshot.Close(); t.Fatal(err) }
+	if _, err := os.Stat(archiveIndexV2IGenerationPath(base, mustV2IGenerationID(t, legacyV2I))); err != nil {
+		_ = legacySnapshot.Close()
+		t.Fatalf("active legacy V2I snapshot was not retained: %v", err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil { _ = legacySnapshot.Close(); t.Fatal(err) }
+	if _, err := os.Stat(filepath.Join(base, "generations", legacy)); err != nil {
+		_ = legacySnapshot.Close()
+		t.Fatalf("active legacy V2 snapshot did not pin payload generation: %v", err)
+	}
+	got, _, err := legacySnapshot.ReadChunks([]ChunkID{chunkID(data)})
+	if err != nil || !bytes.Equal(got[chunkID(data)], data) {
+		_ = legacySnapshot.Close()
+		t.Fatalf("leased legacy read failed after V3 publication: %v", err)
+	}
+	if err := legacySnapshot.Close(); err != nil { t.Fatal(err) }
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil { t.Fatal(err) }
+	if _, err := PruneArchiveIndexV2IGenerations(base, 1); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(archiveIndexV2IGenerationPath(base, mustV2IGenerationID(t, legacyV2I))); !os.IsNotExist(err) {
+		t.Fatalf("released legacy V2I generation was not reclaimed: %v", err)
+	}
+	currentSnapshot, err := OpenArchivePackV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	defer currentSnapshot.Close()
+	if currentSnapshot.Generation != current { t.Fatalf("current V3 generation changed: got %s want %s", currentSnapshot.Generation, current) }
+}
+
+func mustV2IGenerationID(t *testing.T, name string) [32]byte {
+	t.Helper()
+	raw, err := hex.DecodeString(name)
+	if err != nil || len(raw) != 32 { t.Fatalf("invalid V2I generation name: %v", err) }
+	var id [32]byte
+	copy(id[:], raw)
+	return id
+}
