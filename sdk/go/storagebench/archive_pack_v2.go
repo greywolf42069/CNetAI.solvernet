@@ -153,8 +153,11 @@ func DecodeArchivePackV2LocationEntries(data []byte, maxLocations uint32) ([]Arc
 		return nil, ErrArchivePackV2
 	}
 	checksumAt := len(data) - 32
-	sum := sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"), data[:checksumAt]...))
-	if !bytes.Equal(data[checksumAt:], sum[:]) {
+	hash := sha256.New()
+	_, _ = hash.Write([]byte("SOLVERNET/ARCHIVE-PACK-REFS/V2\x00"))
+	_, _ = hash.Write(data[:checksumAt])
+	sum := hash.Sum(nil)
+	if !bytes.Equal(data[checksumAt:], sum) {
 		return nil, ErrArchivePackV2
 	}
 	entries := make([]ArchivePackV2LocationEntry, count)
