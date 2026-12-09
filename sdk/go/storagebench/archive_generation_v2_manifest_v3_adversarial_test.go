@@ -1,8 +1,8 @@
 package storagebench
 
 import (
-	"errors"
 	"os"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 )
@@ -69,7 +69,7 @@ func TestV3CorruptRetainedRootStopsBothGCPathsBeforePackDeletion(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	manifest, _, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
 	if err != nil { t.Fatal(err) }
-	pagePath := filepath.Join(base, archiveIndexV2IPageDirectory, hexEncodePageID(manifest.Root)+".page")
+	pagePath := filepath.Join(base, archiveIndexV2IPageDirectory, hex.EncodeToString(manifest.Root[:])+".page")
 	pageBytes, err := os.ReadFile(pagePath)
 	if err != nil { t.Fatal(err) }
 	pageBytes[100] ^= 0x40
@@ -89,5 +89,4 @@ func TestV3CorruptRetainedRootStopsBothGCPathsBeforePackDeletion(t *testing.T) {
 	if len(after) != len(before) {
 		t.Fatalf("GC changed pack inventory after retained-root corruption: before=%d after=%d", len(before), len(after))
 	}
-	_ = errors.Is
 }
