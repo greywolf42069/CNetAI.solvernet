@@ -57,6 +57,56 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 		_ = archive.Close()
 		return nil, cause
 	}
+	// V2 manifest v3 embeds the authoritative V2I root and dictionary.
+	// The V2 generation lease acquired by archive protects both payload and
+	// index reachability; no second HEAD or V2I lease is consulted.
+	if archiveGeneration, decodeErr := hex.DecodeString(archive.Generation); decodeErr == nil && len(archiveGeneration) == 32 {
+		var archiveID [32]byte
+		copy(archiveID[:], archiveGeneration)
+		generationDir := filepath.Join(baseDir, "generations", archive.Generation)
+		manifestBytes, readErr := readArchiveV2RegularFile(filepath.Join(generationDir, "manifest.bin"))
+		if readErr != nil { return fail(readErr) }
+		if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
+			manifestV3, id, decodeErr := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+			if decodeErr != nil || id != archiveID { return fail(ErrArchiveGenerationV2ManifestV3) }
+			dictionaryBytes, readErr := readArchiveV2RegularFile(archiveIndexV2IDictionaryPath(baseDir, manifestV3.DictionaryHash))
+			if readErr != nil { return fail(readErr) }
+			if uint64(len(dictionaryBytes)) != manifestV3.DictionarySize || sha256.Sum256(dictionaryBytes) != manifestV3.DictionaryHash || len(dictionaryBytes) < 48 || (len(dictionaryBytes)-48)%32 != 0 {
+				return fail(ErrArchiveGenerationV2ManifestV3)
+			}
+			dictionary, decodeErr := DecodeArchiveIndexV2IPackDictionary(dictionaryBytes, uint32((len(dictionaryBytes)-48)/32))
+			if decodeErr != nil { return fail(decodeErr) }
+			manifest := ArchiveIndexV2IGenerationManifest{
+				Root: manifestV3.Root, DictionaryHash: manifestV3.DictionaryHash,
+				DictionarySize: manifestV3.DictionarySize, EntryCount: manifestV3.EntryCount,
+				PageCount: manifestV3.PageCount, Depth: manifestV3.Depth,
+			}
+			locationIndex := 0
+			tree, _, validateErr := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+				if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) || locationIndex >= len(archive.locations) {
+					return ErrArchiveIndexV2I
+				}
+				entry := archive.locations[locationIndex]
+				want := ArchivePackLocation{PackID: dictionary.PackIDs[leaf.PackIndex], Offset: leaf.Offset, StoredLength: leaf.StoredLength, PlainLength: leaf.PlainLength}
+				if entry.ID != leaf.ID || entry.Location != want { return ErrArchiveGenerationV2ManifestV3 }
+				locationIndex++
+				return nil
+			})
+			if validateErr != nil { return fail(validateErr) }
+			if locationIndex != len(archive.locations) || tree.EntryCount != manifest.EntryCount || tree.Depth != manifest.Depth || tree.LeafPageCount+tree.InternalPageCount != manifest.PageCount {
+				return fail(ErrArchiveGenerationV2ManifestV3)
+			}
+			if err := unlock(); err != nil {
+				_ = archive.Close()
+				return nil, err
+			}
+			return &ArchiveIndexV2ISnapshot{
+				Generation: archive.Generation, manifest: manifest, dictionary: dictionary,
+				tree: tree, baseDir: baseDir, archive: archive,
+				pageCache: make(map[ArchiveIndexV2IPageID]*list.Element), pageLRU: list.New(),
+			}, nil
+		}
+	}
 	head, err := readArchiveIndexV2IHead(baseDir)
 	if err != nil {
 		return fail(err)
