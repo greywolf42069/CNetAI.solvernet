@@ -57,7 +57,7 @@ func buildArchiveIndexV2IRangeFixture(t *testing.T, count int) (string, []ChunkI
 }
 
 func TestArchiveIndexV2ISnapshotRangeAndReadRange(t *testing.T) {
-	base, ids, dataByID := buildArchiveIndexV2IRangeFixture(t, 6000)
+	base, ids, dataByID := buildArchiveIndexV2IRangeFixture(t, 12000)
 	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +108,15 @@ func TestArchiveIndexV2ISnapshotRangeAndReadRange(t *testing.T) {
 	}
 	if _, err := snapshot.Range(start, end, -1); err != ErrArchiveIndexV2IRange {
 		t.Fatalf("negative range limit accepted: %v", err)
+	}
+	if _, err := snapshot.Range(ids[0], ids[len(ids)-1], 0); err != nil {
+		t.Fatalf("full-tree range scan failed: %v", err)
+	}
+	snapshot.cacheMu.Lock()
+	cachedPages := len(snapshot.pageCache)
+	snapshot.cacheMu.Unlock()
+	if cachedPages > archiveIndexV2IPageCacheCapacity {
+		t.Fatalf("page cache exceeded configured bound: %d > %d", cachedPages, archiveIndexV2IPageCacheCapacity)
 	}
 }
 
