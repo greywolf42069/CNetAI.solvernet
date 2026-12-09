@@ -208,50 +208,145 @@ func VerifyArchivePackV2(packID ArchivePackID, pack []byte, locations map[ChunkI
 // An empty pack ID is a no-op for generations that reuse every chunk.
 func WriteArchivePackV2File(baseDir string, packID ArchivePackID, pack []byte, locations map[ChunkID]ArchivePackLocation) (string, error) {
 	if packID == (ArchivePackID{}) {
-		if len(pack) != 0 { return "", ErrArchivePackV2 }
+		if len(pack) != 0 {
+			return "", ErrArchivePackV2
+		}
 		return "", nil
 	}
 	packLocations := archivePackV2LocationsForPack(packID, locations)
-	if err := VerifyArchivePackV2(packID, pack, packLocations); err != nil { return "", err }
-	references, err := EncodeArchivePackV2Locations(packLocations)
-	if err != nil { return "", err }
-	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
+	if err := VerifyArchivePackV2(packID, pack, packLocations); err != nil {
+		return "", err
+	}
+	if _, err := EncodeArchivePackV2Locations(packLocations); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(baseDir, 0o700); err != nil {
+		return "", err
+	}
 	unlock, err := acquireChunkArchiveLock(baseDir)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	defer unlock()
+	return writeArchivePackV2FileLocked(baseDir, packID, pack, packLocations)
+}
+
+// writeArchivePackV2FileLocked is the no-recursive-lock variant used by V2
+// generation publication while it holds the archive publication lock across
+// pack staging, generation staging, and HEAD replacement.
+func writeArchivePackV2FileLocked(baseDir string, packID ArchivePackID, pack []byte, packLocations map[ChunkID]ArchivePackLocation) (string, error) {
+	if packID == (ArchivePackID{}) {
+		if len(pack) != 0 {
+			return "", ErrArchivePackV2
+		}
+		return "", nil
+	}
+	if err := VerifyArchivePackV2(packID, pack, packLocations); err != nil {
+		return "", err
+	}
+	references, err := EncodeArchivePackV2Locations(packLocations)
+	if err != nil {
+		return "", err
+	}
 	packsDir := filepath.Join(baseDir, "packs")
-	if err := os.MkdirAll(packsDir, 0o700); err != nil { return "", err }
+	if err := os.MkdirAll(packsDir, 0o700); err != nil {
+		return "", err
+	}
 	info, err := os.Lstat(packsDir)
-	if err != nil || !info.IsDir() { return "", ErrArchivePackV2 }
-	name := hex.EncodeToString(packID[:])+".dat"
+	if err != nil || !info.IsDir() {
+		return "", ErrArchivePackV2
+	}
+	if err := syncDirectory(baseDir); err != nil {
+		return "", err
+	}
+	name := hex.EncodeToString(packID[:]) + ".dat"
 	final := filepath.Join(packsDir, name)
 	if existingInfo, statErr := os.Lstat(final); statErr == nil {
-		if !existingInfo.Mode().IsRegular() { return "", ErrArchivePackV2 }
+		if !existingInfo.Mode().IsRegular() {
+			return "", ErrArchivePackV2
+		}
 		existingFile, openErr := openChunkArchiveRegularFile(final)
-		if openErr != nil { return "", openErr }
+		if openErr != nil {
+			return "", openErr
+		}
 		existing, readErr := io.ReadAll(existingFile)
 		closeErr := existingFile.Close()
-		if readErr != nil { return "", readErr }
-		if closeErr != nil { return "", closeErr }
-		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, packLocations) != nil { return "", ErrArchivePackV2 }
-		if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil { return "", err }
-		if err := syncDirectory(packsDir); err != nil { return "", err }
+		if readErr != nil {
+			return "", readErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, packLocations) != nil {
+			return "", ErrArchivePackV2
+		}
+		if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil {
+			return "", err
+		}
+		if err := syncDirectory(packsDir); err != nil {
+			return "", err
+		}
 		return final, nil
-	} else if !os.IsNotExist(statErr) { return "", statErr }
+	} else if !os.IsNotExist(statErr) {
+		return "", statErr
+	}
 	stage, err := os.CreateTemp(packsDir, ".stage-pack-")
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	stageName := stage.Name()
 	published := false
-	defer func() { if !published { _ = os.Remove(stageName) } }()
+	defer func() {
+		if !published {
+			_ = os.Remove(stageName)
+		}
+	}()
 	n, writeErr := stage.Write(pack)
-	if writeErr != nil { _ = stage.Close(); return "", writeErr }
-	if n != len(pack) { _ = stage.Close(); return "", io.ErrShortWrite }
-	if err := stage.Sync(); err != nil { _ = stage.Close(); return "", err }
-	if err := stage.Close(); err != nil { return "", err }
-	if err := os.Rename(stageName, final); err != nil { return "", err }
+	if writeErr != nil {
+		_ = stage.Close()
+		return "", writeErr
+	}
+	if n != len(pack) {
+		_ = stage.Close()
+		return "", io.ErrShortWrite
+	}
+	if err := stage.Sync(); err != nil {
+		_ = stage.Close()
+		return "", err
+	}
+	if err := stage.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Link(stageName, final); err != nil {
+		if !os.IsExist(err) {
+			return "", err
+		}
+		existingFile, openErr := openChunkArchiveRegularFile(final)
+		if openErr != nil {
+			return "", openErr
+		}
+		existing, readErr := io.ReadAll(existingFile)
+		closeErr := existingFile.Close()
+		if readErr != nil {
+			return "", readErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		if !bytes.Equal(existing, pack) || VerifyArchivePackV2(packID, existing, packLocations) != nil {
+			return "", ErrArchivePackV2Collision
+		}
+	}
+	if err := os.Remove(stageName); err != nil {
+		return "", err
+	}
 	published = true
-	if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil { return "", err }
-	if err := syncDirectory(packsDir); err != nil { return "", err }
+	if err := writeArchiveV2ImmutableFile(final+".refs", references); err != nil {
+		return "", err
+	}
+	if err := syncDirectory(packsDir); err != nil {
+		return "", err
+	}
 	return final, nil
 }
 
