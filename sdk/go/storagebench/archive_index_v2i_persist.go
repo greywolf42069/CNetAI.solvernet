@@ -187,6 +187,9 @@ func publishArchiveIndexV2IGenerationWithHook(baseDir, expectedParent string, ar
 				currentManifest.EntryCount == tree.EntryCount &&
 				currentManifest.PageCount == uint64(len(tree.Pages)) &&
 				currentManifest.Depth == tree.Depth {
+				if _, _, _, _, verifyErr := loadArchiveIndexV2IGeneration(baseDir, currentName); verifyErr != nil {
+					return "", verifyErr
+				}
 				return currentName, nil
 			}
 			return "", ErrArchiveIndexV2IConflict
