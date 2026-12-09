@@ -3,7 +3,6 @@ package storagebench
 import (
 	"bytes"
 	"encoding/hex"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -246,4 +245,3 @@ func mustDecodeV2IGeneration(t *testing.T, name string) [32]byte {
 	return id
 }
 
-var _ = errors.Is
