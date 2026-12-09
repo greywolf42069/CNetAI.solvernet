@@ -174,7 +174,7 @@ func BenchmarkArchiveIndexV2ISnapshotRead32(b *testing.B) {
 	}
 }
 
-func BenchmarkArchivePackV2SnapshotOpen(b *testing.B) {
+func BenchmarkArchiveIndexV2IPackSnapshotOpenBaseline(b *testing.B) {
 	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 10000)
 	b.ReportAllocs()
 	b.ResetTimer()
