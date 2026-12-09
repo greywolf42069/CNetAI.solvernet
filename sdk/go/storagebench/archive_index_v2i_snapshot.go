@@ -1,6 +1,7 @@
 package storagebench
 
 import (
+	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -11,20 +12,32 @@ import (
 
 var ErrArchiveIndexV2ISnapshotClosed = errors.New("V2I archive snapshot is closed")
 
+const archiveIndexV2IPageCacheCapacity = 128
+
+type archiveIndexV2IPageCacheEntry struct {
+	id ArchiveIndexV2IPageID
+	page ArchiveIndexV2IPage
+}
+
 type ArchiveIndexV2ISnapshot struct {
 	Generation string
 	manifest ArchiveIndexV2IGenerationManifest
 	dictionary ArchiveIndexV2IPackDictionary
 	tree ArchiveIndexV2ITree
+	baseDir string
 	archive *ArchivePackV2Snapshot
 	lease *os.File
 	closed bool
 	mu sync.RWMutex
+	cacheMu sync.Mutex
+	pageCache map[ArchiveIndexV2IPageID]*list.Element
+	pageLRU *list.List
 }
 
 // OpenArchiveIndexV2ISnapshot opens matching V2 payload and V2I metadata
 // generations. It pins the V2 payload snapshot first, then acquires the V2I
 // generation lease under the shared publication lock before reading metadata.
+// Full-tree validation streams pages from disk; it does not retain the tree.
 func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, error) {
 	archive, err := OpenArchivePackV2Snapshot(baseDir)
 	if err != nil {
@@ -88,42 +101,31 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 	if err != nil {
 		return fail(err)
 	}
-	tree, err := loadArchiveIndexV2ITreeFromDisk(baseDir, manifest)
-	if err != nil {
-		return fail(err)
-	}
-	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil {
-		return fail(err)
-	}
-	if tree.EntryCount != manifest.EntryCount || uint64(len(tree.Pages)) != manifest.PageCount || tree.Depth != manifest.Depth {
-		return fail(ErrArchiveIndexV2IGeneration)
-	}
 	if uint64(len(archive.locations)) != manifest.EntryCount {
 		return fail(ErrArchiveIndexV2IGeneration)
 	}
-	for _, encoded := range tree.Pages {
-		page, _, decodeErr := DecodeArchiveIndexV2IPage(encoded)
-		if decodeErr != nil {
-			return fail(decodeErr)
+	tree, _, err := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
+			return ErrArchiveIndexV2I
 		}
-		if page.Level != 0 {
-			continue
+		location, ok := archive.locations[leaf.ID]
+		want := ArchivePackLocation{
+			PackID: dictionary.PackIDs[leaf.PackIndex],
+			Offset: leaf.Offset,
+			StoredLength: leaf.StoredLength,
+			PlainLength: leaf.PlainLength,
 		}
-		for _, leaf := range page.Leaves {
-			if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
-				return fail(ErrArchiveIndexV2I)
-			}
-			location, ok := archive.locations[leaf.ID]
-			want := ArchivePackLocation{
-				PackID: dictionary.PackIDs[leaf.PackIndex],
-				Offset: leaf.Offset,
-				StoredLength: leaf.StoredLength,
-				PlainLength: leaf.PlainLength,
-			}
-			if !ok || location != want {
-				return fail(ErrArchiveIndexV2IGeneration)
-			}
+		if !ok || location != want {
+			return ErrArchiveIndexV2IGeneration
 		}
+		return nil
+	})
+	if err != nil {
+		return fail(err)
+	}
+	if tree.EntryCount != manifest.EntryCount || tree.Depth != manifest.Depth ||
+		tree.LeafPageCount+tree.InternalPageCount != manifest.PageCount {
+		return fail(ErrArchiveIndexV2IGeneration)
 	}
 	if err := unlock(); err != nil {
 		_ = releaseChunkArchiveLock(lease)
@@ -135,9 +137,45 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 		manifest: manifest,
 		dictionary: dictionary,
 		tree: tree,
+		baseDir: baseDir,
 		archive: archive,
 		lease: lease,
+		pageCache: make(map[ArchiveIndexV2IPageID]*list.Element),
+		pageLRU: list.New(),
 	}, nil
+}
+
+func (s *ArchiveIndexV2ISnapshot) loadPage(id ArchiveIndexV2IPageID) (ArchiveIndexV2IPage, error) {
+	s.cacheMu.Lock()
+	if element, ok := s.pageCache[id]; ok {
+		s.pageLRU.MoveToFront(element)
+		page := element.Value.(archiveIndexV2IPageCacheEntry).page
+		s.cacheMu.Unlock()
+		return page, nil
+	}
+	s.cacheMu.Unlock()
+
+	_, page, err := ReadArchiveIndexV2IPage(s.baseDir, id)
+	if err != nil {
+		return ArchiveIndexV2IPage{}, err
+	}
+	s.cacheMu.Lock()
+	if element, ok := s.pageCache[id]; ok {
+		s.pageLRU.MoveToFront(element)
+		page = element.Value.(archiveIndexV2IPageCacheEntry).page
+		s.cacheMu.Unlock()
+		return page, nil
+	}
+	element := s.pageLRU.PushFront(archiveIndexV2IPageCacheEntry{id: id, page: page})
+	s.pageCache[id] = element
+	if s.pageLRU.Len() > archiveIndexV2IPageCacheCapacity {
+		oldest := s.pageLRU.Back()
+		entry := oldest.Value.(archiveIndexV2IPageCacheEntry)
+		delete(s.pageCache, entry.id)
+		s.pageLRU.Remove(oldest)
+	}
+	s.cacheMu.Unlock()
+	return page, nil
 }
 
 func (s *ArchiveIndexV2ISnapshot) LocationCount() int {
@@ -152,8 +190,8 @@ func (s *ArchiveIndexV2ISnapshot) LocationCount() int {
 	return int(s.manifest.EntryCount)
 }
 
-// Lookup returns one validated leaf from the already full-tree-validated
-// snapshot. The returned leaf is a value copy and cannot mutate the snapshot.
+// Lookup returns one validated leaf from the disk-backed page tree. Pages are
+// loaded on demand and held in a bounded LRU cache.
 func (s *ArchiveIndexV2ISnapshot) Lookup(id ChunkID) (ArchiveIndexV2ILeaf, error) {
 	if s == nil {
 		return ArchiveIndexV2ILeaf{}, ErrArchiveIndexV2ISnapshotClosed
@@ -163,7 +201,7 @@ func (s *ArchiveIndexV2ISnapshot) Lookup(id ChunkID) (ArchiveIndexV2ILeaf, error
 	if s.closed {
 		return ArchiveIndexV2ILeaf{}, ErrArchiveIndexV2ISnapshotClosed
 	}
-	return LookupArchiveIndexV2ITree(s.tree.Root, s.tree.Pages, id)
+	return LookupArchiveIndexV2IPageReader(s.tree.Root, id, s.loadPage)
 }
 
 // ReadChunks uses V2I point lookups to validate the selected location records,
@@ -180,7 +218,7 @@ func (s *ArchiveIndexV2ISnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte,
 	}
 	unique := uniqueChunkIDs(ids)
 	for _, id := range unique {
-		leaf, err := LookupArchiveIndexV2ITree(s.tree.Root, s.tree.Pages, id)
+		leaf, err := LookupArchiveIndexV2IPageReader(s.tree.Root, id, s.loadPage)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -210,8 +248,28 @@ func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
 	if s.closed {
 		return ErrArchiveIndexV2ISnapshotClosed
 	}
-	if err := ValidateArchiveIndexV2ITree(s.tree, uint32(len(s.dictionary.PackIDs))); err != nil {
+	tree, _, err := validateArchiveIndexV2ITreeFromDisk(s.baseDir, s.manifest, uint32(len(s.dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) {
+			return ErrArchiveIndexV2I
+		}
+		location, ok := s.archive.locations[leaf.ID]
+		want := ArchivePackLocation{
+			PackID: s.dictionary.PackIDs[leaf.PackIndex],
+			Offset: leaf.Offset,
+			StoredLength: leaf.StoredLength,
+			PlainLength: leaf.PlainLength,
+		}
+		if !ok || location != want {
+			return ErrArchiveIndexV2IGeneration
+		}
+		return nil
+	})
+	if err != nil {
 		return err
+	}
+	if tree.EntryCount != s.manifest.EntryCount || tree.Depth != s.manifest.Depth ||
+		tree.LeafPageCount+tree.InternalPageCount != s.manifest.PageCount {
+		return ErrArchiveIndexV2IGeneration
 	}
 	return s.archive.FullAudit()
 }
@@ -226,6 +284,10 @@ func (s *ArchiveIndexV2ISnapshot) Close() error {
 		return nil
 	}
 	s.closed = true
+	s.cacheMu.Lock()
+	s.pageCache = nil
+	s.pageLRU = nil
+	s.cacheMu.Unlock()
 	var first error
 	if s.archive != nil {
 		if err := s.archive.Close(); err != nil {
