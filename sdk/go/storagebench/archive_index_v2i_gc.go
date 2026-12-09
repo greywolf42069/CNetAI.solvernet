@@ -107,7 +107,7 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 	// Once the authoritative V2 HEAD names a V3 manifest, any old
 	// two-HEAD V2I generation is legacy state. Do not let its stale HEAD
 	// pin the pre-V3 generation forever; the helper preserves active leases.
-	v2Head, v2HeadErr := readArchiveV2Head(baseDir)
+	v2Head, v2HeadErr := readArchiveGenerationV2Head(baseDir)
 	if v2HeadErr == nil {
 		v2ManifestBytes, readErr := readArchiveV2RegularFile(filepath.Join(baseDir, "generations", hex.EncodeToString(v2Head.Generation[:]), "manifest.bin"))
 		if readErr != nil { return nil, readErr }
