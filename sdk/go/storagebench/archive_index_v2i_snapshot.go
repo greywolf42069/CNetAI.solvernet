@@ -101,14 +101,14 @@ func OpenArchiveIndexV2ISnapshot(baseDir string) (*ArchiveIndexV2ISnapshot, erro
 	if err != nil {
 		return fail(err)
 	}
-	if uint64(len(archive.locations)) != manifest.EntryCount {
+	if uint64(archive.LocationCount()) != manifest.EntryCount {
 		return fail(ErrArchiveIndexV2IGeneration)
 	}
 	tree, _, err := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
 		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
 			return ErrArchiveIndexV2I
 		}
-		location, ok := archive.locations[leaf.ID]
+		location, ok := archive.LookupLocation(leaf.ID)
 		want := ArchivePackLocation{
 			PackID: dictionary.PackIDs[leaf.PackIndex],
 			Offset: leaf.Offset,
@@ -225,7 +225,7 @@ func (s *ArchiveIndexV2ISnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte,
 		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) {
 			return nil, 0, ErrArchiveIndexV2I
 		}
-		location, ok := s.archive.locations[id]
+		location, ok := s.archive.LookupLocation(id)
 		want := ArchivePackLocation{
 			PackID: s.dictionary.PackIDs[leaf.PackIndex],
 			Offset: leaf.Offset,
@@ -252,7 +252,7 @@ func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
 		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) {
 			return ErrArchiveIndexV2I
 		}
-		location, ok := s.archive.locations[leaf.ID]
+		location, ok := s.archive.LookupLocation(leaf.ID)
 		want := ArchivePackLocation{
 			PackID: s.dictionary.PackIDs[leaf.PackIndex],
 			Offset: leaf.Offset,
