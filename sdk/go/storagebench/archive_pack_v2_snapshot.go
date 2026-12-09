@@ -251,6 +251,11 @@ func (s *ArchivePackV2Snapshot) FullAudit() error {
 		if err := VerifyArchivePackV2(packID, pack, locations); err != nil {
 			return err
 		}
+		for _, entry := range s.locations {
+			if entry.Location.PackID == packID && locations[entry.ID] != entry.Location {
+				return ErrArchivePackV2
+			}
+		}
 	}
 	return nil
 }
