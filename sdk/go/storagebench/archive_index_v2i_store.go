@@ -18,7 +18,10 @@ var (
 	ErrArchiveIndexV2IPageCollision = errors.New("V2I page content-address collision")
 )
 
-const archiveIndexV2IPageDirectory = "index-v2i-pages"
+const (
+	archiveIndexV2IPageDirectory = "index-v2i-pages"
+	archiveIndexV2IPageCompressionMinSavings = 128
+)
 
 // WriteArchiveIndexV2IPage publishes one canonical page under its content ID.
 // The page is validated before I/O, staged and synced before no-overwrite publication, and the
@@ -130,7 +133,7 @@ func encodeArchiveIndexV2IPageStorage(raw []byte) ([]byte, error) {
 	writer.Header.OS = 255
 	if _, err := writer.Write(raw); err != nil { _ = writer.Close(); return nil, err }
 	if err := writer.Close(); err != nil { return nil, err }
-	if compressed.Len() >= len(raw) { return raw, nil }
+	if compressed.Len()+archiveIndexV2IPageCompressionMinSavings >= len(raw) { return raw, nil }
 	return compressed.Bytes(), nil
 }
 
