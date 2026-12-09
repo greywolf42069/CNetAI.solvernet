@@ -223,7 +223,7 @@ The CI accounting test uses 10,000 entries and eight pack IDs:
 | **V2I total** | **549,464** |
 | Flat 80-byte-per-entry SLPR reference table + framing | 800,048 |
 
-That is a **31.32% serialized metadata reduction** for this synthetic 10k/eight-pack fixture. It is not yet a workload-wide or device-write-amplification result.
+The V2I representation is **31.32% smaller than the flat table** for this synthetic 10k/eight-pack fixture when compared as alternative encodings. This is not a realized saving in the current prototype: V2 still persists the 800,048-byte flat reference table and V2I adds its 549,464-byte index, for 1,349,512 bytes combined—**68.68% more than flat-only**. V2I is currently a secondary validated index, not yet the replacement source of location metadata. This is not a workload-wide or device-write-amplification result.
 
 At the pre-sidecar-deferral benchmark revision, one-iteration Linux smoke measured V2I snapshot open at 13.37 ms / 15.32 MB allocated and V2 pack snapshot open at 9.40 ms / 11.47 MB. After deferring sidecar scans from the read-open path and using compact sorted references, one-iteration smoke measured:
 
@@ -253,6 +253,7 @@ V2 pack GC preserves every V2 archive generation still named by an extant V2I ge
 - Stable repeated latency distributions, cold-cache range throughput, larger 1M+ entry memory curves, and long-running fuzz campaigns.
 - Path-copying; current construction rebuilds the full logical tree and measures exact byte-identical page reuse.
 - A single atomic publication commitment spanning V2 payload and V2I metadata HEADs; current combined publication is retryable and fail-closed but still two commits.
+- Replace the V2 flat `pack-refs.bin` table with V2I as the authoritative location index. Until this is integrated, the 31.32% alternative-encoding comparison is not a realized disk saving; the prototype is additive.
 - Full apples-to-apples V1/V2/V2I workload replay across shifted regions, sparse record updates, and repeated state subtrees.
 - A production cutover plan, migration, or default selection.
 
