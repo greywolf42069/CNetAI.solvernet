@@ -104,6 +104,19 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 		return nil, err
 	}
 	defer unlock()
+	// Once the authoritative V2 HEAD names a V3 manifest, any old
+	// two-HEAD V2I generation is legacy state. Do not let its stale HEAD
+	// pin the pre-V3 generation forever; the helper preserves active leases.
+	v2Head, v2HeadErr := readArchiveV2Head(baseDir)
+	if v2HeadErr == nil {
+		v2ManifestBytes, readErr := readArchiveV2RegularFile(filepath.Join(baseDir, "generations", hex.EncodeToString(v2Head.Generation[:]), "manifest.bin"))
+		if readErr != nil { return nil, readErr }
+		if len(v2ManifestBytes) > 4 && v2ManifestBytes[4] == 3 {
+			return pruneArchiveV2V3IndexObjectsLocked(baseDir)
+		}
+	} else if !os.IsNotExist(v2HeadErr) {
+		return nil, v2HeadErr
+	}
 	head, err := readArchiveIndexV2IHead(baseDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -436,6 +449,53 @@ func pruneArchiveV2V3IndexObjectsLocked(baseDir string) ([]string, error) {
 		for id := range tree.ReachablePageIDs { livePages[id] = true }
 	}
 	removed := make([]string, 0)
+	// Remove obsolete standalone V2I generation manifests when V3 is
+	// authoritative. A leased legacy snapshot keeps its generation and page
+	// graph alive until the next GC pass after that snapshot closes.
+	legacyGenerationsDir := filepath.Join(baseDir, archiveIndexV2IGenerationDirectory)
+	legacyEntries, legacyReadErr := os.ReadDir(legacyGenerationsDir)
+	if legacyReadErr != nil && !os.IsNotExist(legacyReadErr) { return nil, legacyReadErr }
+	candidateLeases := make(map[string]*os.File)
+	for _, entry := range legacyEntries {
+		if !entry.IsDir() || len(entry.Name()) != 64 { continue }
+		if _, decodeErr := hex.DecodeString(entry.Name()); decodeErr != nil { continue }
+		lease, leaseErr := acquireChunkArchiveGenerationLease(baseDir, "v2i-"+entry.Name(), true, true)
+		if leaseErr != nil {
+			if isChunkArchiveLeaseBusy(leaseErr) {
+				manifest, _, tree, _, loadErr := loadArchiveIndexV2IGeneration(baseDir, entry.Name())
+				if loadErr != nil {
+					for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+					return nil, loadErr
+				}
+				liveDictionaries[manifest.DictionaryHash] = true
+				for id := range tree.ReachablePageIDs { livePages[id] = true }
+				continue
+			}
+			for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+			return nil, leaseErr
+		}
+		candidateLeases[entry.Name()] = lease
+	}
+	for generation, lease := range candidateLeases {
+		if err := os.RemoveAll(filepath.Join(legacyGenerationsDir, generation)); err != nil {
+			for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+			return removed, err
+		}
+		if err := releaseChunkArchiveLock(lease); err != nil { return removed, err }
+		if err := os.Remove(filepath.Join(baseDir, "archive-leases", "v2i-"+generation+".lock")); err != nil && !os.IsNotExist(err) {
+			return removed, err
+		}
+		removed = append(removed, "generation:"+generation)
+	}
+	if err := os.Remove(filepath.Join(baseDir, archiveIndexV2IHeadFile)); err != nil && !os.IsNotExist(err) {
+		return removed, err
+	} else if err == nil {
+		removed = append(removed, "head:"+archiveIndexV2IHeadFile)
+	}
+	if len(removed) > 0 {
+		if err := syncDirectory(legacyGenerationsDir); err != nil && !os.IsNotExist(err) { return removed, err }
+		if err := syncDirectory(baseDir); err != nil { return removed, err }
+	}
 	pagesDir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
 	if pageEntries, readErr := os.ReadDir(pagesDir); readErr == nil {
 		for _, entry := range pageEntries {
