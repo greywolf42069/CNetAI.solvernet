@@ -80,33 +80,9 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 			_ = file.Close()
 			return fail(ErrArchivePackV2)
 		}
-		sidecar, err := readArchiveV2RegularFile(path + ".refs")
-		if err != nil {
+		if err := validateArchivePackV2GenerationEntries(packID, metadata.Locations, uint64(info.Size())); err != nil {
 			_ = file.Close()
 			return fail(err)
-		}
-		packLocations, err := DecodeArchivePackV2LocationEntries(sidecar, uint32(len(sidecar)/archivePackV2LocationSize))
-		if err != nil {
-			_ = file.Close()
-			return fail(err)
-		}
-		if err := validateArchivePackV2LayoutEntries(packID, packLocations, uint64(info.Size())); err != nil {
-			_ = file.Close()
-			return fail(err)
-		}
-		for _, entry := range metadata.Locations {
-			if entry.Location.PackID != packID {
-				continue
-			}
-			i := sort.Search(len(packLocations), func(i int) bool {
-				return bytes.Compare(packLocations[i].ID[:], entry.ID[:]) >= 0
-			})
-			if i == len(packLocations) || packLocations[i].ID != entry.ID || packLocations[i].Location != entry.Location ||
-				entry.Location.Offset > uint64(info.Size()) ||
-				uint64(entry.Location.StoredLength) > uint64(info.Size())-entry.Location.Offset {
-				_ = file.Close()
-				return fail(ErrArchivePackV2)
-			}
 		}
 		snapshot.packs[packID] = file
 	}
@@ -292,6 +268,35 @@ func (s *ArchivePackV2Snapshot) Close() error {
 		first = err
 	}
 	return first
+}
+
+// validateArchivePackV2GenerationEntries validates the read-path subset
+// without loading the pack-local GC sidecar. Generation references are sorted
+// by ChunkID, and pack construction assigns monotonically increasing offsets
+// in that same order. FullAudit and pack-aware GC validate the complete sidecar.
+func validateArchivePackV2GenerationEntries(packID ArchivePackID, locations []ArchivePackV2LocationEntry, packSize uint64) error {
+	if packID == (ArchivePackID{}) {
+		return ErrArchivePackV2
+	}
+	var lastEnd uint64
+	found := false
+	for _, entry := range locations {
+		location := entry.Location
+		if location.PackID != packID {
+			continue
+		}
+		if location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+			location.Offset < lastEnd || location.Offset > packSize ||
+			uint64(location.StoredLength) > packSize-location.Offset {
+			return ErrArchivePackV2
+		}
+		lastEnd = location.Offset + uint64(location.StoredLength)
+		found = true
+	}
+	if !found {
+		return ErrArchivePackV2
+	}
+	return nil
 }
 
 func validateArchivePackV2LayoutEntries(packID ArchivePackID, locations []ArchivePackV2LocationEntry, packSize uint64) error {
