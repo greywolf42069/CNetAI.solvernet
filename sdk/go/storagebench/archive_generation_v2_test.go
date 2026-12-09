@@ -161,3 +161,58 @@ func TestLoadArchiveGenerationV2RejectsManifestAndReferenceTampering(t *testing.
 }
 
 func sha256Bytes(data []byte) [32]byte { return sha256.Sum256(data) }
+
+func TestArchiveGenerationV2PackStageInterruptionIsGCRecoverable(t *testing.T) {
+	base := t.TempDir()
+	oldData := []byte("committed predecessor")
+	oldArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(oldData), Data: oldData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newData := []byte("uncommitted pack staging candidate")
+	newArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(newData), Data: newData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	injected := errors.New("stop after V2 pack publication")
+	_, err = publishArchivePackV2GenerationWithHook(base, parent, newArchive, func(stage string) error {
+		if stage == "v2_pack_published" {
+			return injected
+		}
+		return nil
+	})
+	if !errors.Is(err, injected) {
+		t.Fatalf("expected pack-stage interruption, got %v", err)
+	}
+	afterCrash, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hex.EncodeToString(afterCrash.Generation[:]) != parent {
+		t.Fatal("pack-stage interruption changed visible V2 HEAD")
+	}
+	newPackPath := filepath.Join(base, "packs", hex.EncodeToString(newArchive.ID[:])+".dat")
+	if _, err := os.Stat(newPackPath); err != nil {
+		t.Fatalf("expected uncommitted staged pack to exist before GC: %v", err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(newPackPath); !os.IsNotExist(err) {
+		t.Fatalf("V2 GC did not reclaim uncommitted orphan pack: %v", err)
+	}
+	recovered, err := PublishArchivePackV2Generation(base, parent, newArchive)
+	if err != nil {
+		t.Fatalf("retry after orphan-pack collection failed: %v", err)
+	}
+	if recovered == parent {
+		t.Fatal("retry did not publish the new V2 generation")
+	}
+	if _, err := os.Stat(newPackPath); err != nil {
+		t.Fatalf("retry did not recreate the immutable pack: %v", err)
+	}
+}
