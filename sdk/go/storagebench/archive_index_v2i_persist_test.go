@@ -169,7 +169,7 @@ func TestArchiveIndexV2ISnapshotRejectsTamperedPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, tree := publishTestV2I(t, base, v2Name, metadata.Locations, ArchiveIndexV2IPackDictionary{}, "")
+	_, dictionary, tree := publishTestV2I(t, base, v2Name, metadata.Locations, ArchiveIndexV2IPackDictionary{}, "")
 	for id := range tree.Pages {
 		path := filepath.Join(base, archiveIndexV2IPageDirectory, hex.EncodeToString(id[:])+".page")
 		page, err := os.ReadFile(path)
@@ -184,6 +184,9 @@ func TestArchiveIndexV2ISnapshotRejectsTamperedPage(t *testing.T) {
 	}
 	if _, err := OpenArchiveIndexV2ISnapshot(base); err == nil {
 		t.Fatal("tampered V2I page accepted")
+	}
+	if _, err := PublishArchiveIndexV2IGeneration(base, "", mustDecodeV2IGeneration(t, v2Name), tree, dictionary); err == nil {
+		t.Fatal("idempotent V2I publication accepted a corrupted committed root")
 	}
 }
 
