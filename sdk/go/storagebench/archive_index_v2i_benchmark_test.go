@@ -60,7 +60,7 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 }
 
 func BenchmarkArchiveIndexV2ITreeBuild(b *testing.B) {
-	for _, n := range []int{1000, 10000, 100000} {
+	for _, n := range []int{1000, 10000, 100000, 1000000} {
 		records, packCount := archiveIndexV2IMetadataFixture(n, 32)
 		b.Run(fmt.Sprintf("entries_%d", n), func(b *testing.B) {
 			b.ReportAllocs()
