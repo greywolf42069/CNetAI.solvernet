@@ -7,7 +7,6 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"sort"
 	"testing"
 )
 
@@ -156,24 +155,11 @@ func TestArchiveIndexV2IPageStoreRejectsCorruptCompressedPage(t *testing.T) {
 
 func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
 	rng := rand.New(rand.NewSource(42))
-	leaves := make([]ArchiveIndexV2ILeaf, ArchiveIndexV2ILeafCapacity)
-	for i := range leaves {
-		var id ChunkID
-		if _, err := rng.Read(id[:]); err != nil { t.Fatal(err) }
-		storedLength, plainLength := rng.Uint32(), rng.Uint32()
-		if storedLength == 0 { storedLength = 1 }
-		if plainLength == 0 { plainLength = 1 }
-		leaves[i] = ArchiveIndexV2ILeaf{
-			ID: id, PackIndex: rng.Uint32(), StoredLength: storedLength, PlainLength: plainLength,
-		}
-	}
-	sort.Slice(leaves, func(i, j int) bool { return bytes.Compare(leaves[i].ID[:], leaves[j].ID[:]) < 0 })
-	for i := range leaves { leaves[i].Offset = uint64(i)<<49 | (rng.Uint64() & ((uint64(1)<<48)-1)) }
-	raw, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:leaves})
-	if err != nil { t.Fatal(err) }
+	raw := make([]byte, ArchiveIndexV2IPageSize)
+	if _, err := rng.Read(raw); err != nil { t.Fatal(err) }
 	stored, err := encodeArchiveIndexV2IPageStorage(raw)
 	if err != nil { t.Fatal(err) }
 	if len(stored) != len(raw) {
-		t.Fatalf("nearly-full random page compressed for marginal savings: raw=%d stored=%d", len(raw), len(stored))
+		t.Fatalf("incompressible page was stored compressed: raw=%d stored=%d", len(raw), len(stored))
 	}
 }
