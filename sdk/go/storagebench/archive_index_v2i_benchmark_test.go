@@ -3,7 +3,6 @@ package storagebench
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"runtime"
 	"sort"
@@ -104,29 +103,7 @@ func buildArchiveIndexV2IBenchmarkFixture(tb testing.TB, entries int) (string, [
 	if err != nil {
 		tb.Fatal(err)
 	}
-	archiveGeneration, err := PublishArchivePackV2Generation(base, "", archive)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	metadata, err := LoadArchiveGenerationV2Snapshot(base)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	records, dictionary, err := BuildArchiveIndexV2IRecords(metadata.Locations, ArchiveIndexV2IPackDictionary{})
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	raw, err := hex.DecodeString(archiveGeneration)
-	if err != nil || len(raw) != 32 {
-		tb.Fatalf("invalid V2 generation name: %v", err)
-	}
-	var archiveID [32]byte
-	copy(archiveID[:], raw)
-	if _, err := PublishArchiveIndexV2IGeneration(base, "", archiveID, tree, dictionary); err != nil {
+	if _, err := PublishArchivePackV2Generation(base, "", archive); err != nil {
 		tb.Fatal(err)
 	}
 	return base, ids
