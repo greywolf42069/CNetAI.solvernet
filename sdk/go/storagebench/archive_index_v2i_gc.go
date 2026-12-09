@@ -186,7 +186,7 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 			return nil, err
 		}
 		liveDictionaries[manifest.DictionaryHash] = true
-		for id := range tree.Pages {
+		for id := range tree.ReachablePageIDs {
 			livePages[id] = true
 		}
 	}
