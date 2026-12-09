@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -133,6 +134,31 @@ func encodeArchiveIndexV2IPageStorage(raw []byte) ([]byte, error) {
 	return compressed.Bytes(), nil
 }
 
+type archiveIndexV2IPageGzipReader struct {
+	source *bytes.Reader
+	reader *gzip.Reader
+}
+
+var archiveIndexV2IPageGzipPool sync.Pool
+
+func acquireArchiveIndexV2IPageGzipReader(stored []byte) (*archiveIndexV2IPageGzipReader, error) {
+	if pooled := archiveIndexV2IPageGzipPool.Get(); pooled != nil {
+		state := pooled.(*archiveIndexV2IPageGzipReader)
+		state.source.Reset(stored)
+		if err := state.reader.Reset(state.source); err != nil {
+			_ = state.reader.Close()
+			return nil, err
+		}
+		state.reader.Multistream(false)
+		return state, nil
+	}
+	source := bytes.NewReader(stored)
+	reader, err := gzip.NewReader(source)
+	if err != nil { return nil, err }
+	reader.Multistream(false)
+	return &archiveIndexV2IPageGzipReader{source:source, reader:reader}, nil
+}
+
 func decodeArchiveIndexV2IPageStorage(stored, raw []byte) error {
 	if len(raw) != ArchiveIndexV2IPageSize { return ErrArchiveIndexV2IPageStore }
 	if len(stored) == ArchiveIndexV2IPageSize && !(len(stored) >= 2 && stored[0] == 0x1f && stored[1] == 0x8b) {
@@ -142,22 +168,21 @@ func decodeArchiveIndexV2IPageStorage(stored, raw []byte) error {
 	if len(stored) < 18 || stored[0] != 0x1f || stored[1] != 0x8b {
 		return ErrArchiveIndexV2IPageStore
 	}
-	source := bytes.NewReader(stored)
-	reader, err := gzip.NewReader(source)
+	state, err := acquireArchiveIndexV2IPageGzipReader(stored)
 	if err != nil { return ErrArchiveIndexV2IPageStore }
-	reader.Multistream(false)
-	n, readErr := io.ReadFull(reader, raw)
+	n, readErr := io.ReadFull(state.reader, raw)
 	if readErr != nil || n != len(raw) {
-		_ = reader.Close()
+		_ = state.reader.Close()
 		return ErrArchiveIndexV2IPageStore
 	}
 	var extra [1]byte
-	if n, tailErr := reader.Read(extra[:]); n != 0 || tailErr != io.EOF {
-		_ = reader.Close()
+	if n, tailErr := state.reader.Read(extra[:]); n != 0 || tailErr != io.EOF {
+		_ = state.reader.Close()
 		return ErrArchiveIndexV2IPageStore
 	}
-	if err := reader.Close(); err != nil { return ErrArchiveIndexV2IPageStore }
-	if source.Len() != 0 { return ErrArchiveIndexV2IPageStore }
+	closeErr := state.reader.Close()
+	if closeErr != nil || state.source.Len() != 0 { return ErrArchiveIndexV2IPageStore }
+	archiveIndexV2IPageGzipPool.Put(state)
 	return nil
 }
 
