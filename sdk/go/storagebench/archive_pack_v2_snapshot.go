@@ -64,6 +64,7 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 			return fail(err)
 		}
 	}
+	packSizes := make(map[ArchivePackID]uint64, len(packIDs))
 	for packID := range packIDs {
 		name := hex.EncodeToString(packID[:]) + ".dat"
 		path := filepath.Join(packsDir, name)
@@ -80,11 +81,19 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 			_ = file.Close()
 			return fail(ErrArchivePackV2)
 		}
-		if err := validateArchivePackV2GenerationEntries(packID, metadata.Locations, uint64(info.Size())); err != nil {
-			_ = file.Close()
-			return fail(err)
-		}
 		snapshot.packs[packID] = file
+		packSizes[packID] = uint64(info.Size())
+	}
+	lastEnds := make(map[ArchivePackID]uint64, len(packIDs))
+	for _, entry := range metadata.Locations {
+		location := entry.Location
+		packSize, ok := packSizes[location.PackID]
+		if !ok || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+			location.Offset < lastEnds[location.PackID] || location.Offset > packSize ||
+			uint64(location.StoredLength) > packSize-location.Offset {
+			return fail(ErrArchivePackV2)
+		}
+		lastEnds[location.PackID] = location.Offset + uint64(location.StoredLength)
 	}
 	return snapshot, nil
 }
