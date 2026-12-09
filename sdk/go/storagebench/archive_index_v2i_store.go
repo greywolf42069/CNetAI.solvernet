@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
-	"os"
 	"io"
-	"sort"
+	"os"
 	"path/filepath"
+	"sort"
 )
 
 var (
@@ -59,6 +59,9 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 		}
 		if _, got, decodeErr := DecodeArchiveIndexV2IPage(existing); decodeErr != nil || got != id {
 			return "", ErrArchiveIndexV2IPageStore
+		}
+		if err := syncDirectory(dir); err != nil {
+			return "", err
 		}
 		return path, nil
 	} else if !os.IsNotExist(err) {
