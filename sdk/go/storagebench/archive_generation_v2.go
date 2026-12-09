@@ -293,6 +293,11 @@ func loadArchiveGenerationV2SnapshotEntries(baseDir string) (archiveGenerationV2
 	if sha256.Sum256(manifestBytes) != head.ManifestHash {
 		return snapshot, ErrArchiveGenerationV2
 	}
+	if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
+		v3, entries, err := loadArchiveGenerationV2V3Snapshot(baseDir, head.Generation, manifestBytes)
+		if err != nil { return snapshot, err }
+		return archiveGenerationV2CompactSnapshot{Generation: v3.Generation, Previous: v3.Previous, Locations: entries}, nil
+	}
 	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
 	if err != nil || generation != head.Generation {
 		return snapshot, ErrArchiveGenerationV2
@@ -331,6 +336,11 @@ func LoadArchiveGenerationV2Snapshot(baseDir string) (ArchiveGenerationV2Snapsho
 	if readErr != nil { return snapshot, readErr }
 	if closeErr != nil { return snapshot, closeErr }
 	if sha256.Sum256(manifestBytes) != head.ManifestHash { return snapshot, ErrArchiveGenerationV2 }
+	if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
+		v3, _, err := loadArchiveGenerationV2V3Snapshot(baseDir, head.Generation, manifestBytes)
+		if err != nil { return snapshot, err }
+		return v3, nil
+	}
 	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
 	if err != nil || generation != head.Generation { return snapshot, ErrArchiveGenerationV2 }
 	refsFile, err := openChunkArchiveRegularFile(filepath.Join(dir, "pack-refs.bin"))
