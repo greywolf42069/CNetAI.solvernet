@@ -226,19 +226,19 @@ The CI accounting test uses 10,000 entries and eight pack IDs. This now compares
 
 For this synthetic 10k/eight-pack fixture, v3 is **31.34% smaller** than the legacy flat generation metadata, saving 250,832 serialized bytes. New generations actually omit generation-level `pack-refs.bin`; this is no longer an additive candidate comparison. Payload packs and their pack-local `.dat.refs` sidecars are common to both compared layouts and are excluded, as are filesystem block rounding and device-level write amplification. The 10k/eight-pack accounting is a format fixture, not a workload-wide result.
 
-The first green Linux smoke on the V3 streaming snapshot path (run #860, one iteration per benchmark) measured:
+The latest green Linux smoke on the V3 streaming snapshot path (run #864, one iteration per benchmark) measured:
 
-- V2I snapshot open, 10k entries: 3.24 ms / 773 KB allocated
-- V2 pack snapshot open, 10k entries: 2.94 ms / 781 KB allocated
-- V2I point lookup: 74.8 µs / 27.8 KB allocated
-- V2I read of 32 chunks: 1.09 ms / 735 KB allocated
-- V2I range of 32 keys: 74.0 µs / 42.3 KB allocated
-- V2I tree build: 2.92 ms for 10k entries; 24.85 ms for 100k entries
-- V2I snapshot open, 100k entries: 25.47 ms / 7.54 MB allocated
-- V2 pack snapshot open baseline, 100k entries: 23.92 ms / 7.58 MB allocated
-- Post-GC retained heap at 100k: 1,872 B for V2I snapshot versus 1,408 B for V2-only snapshot
+- V2I snapshot open, 10k entries: 2.28 ms / 773 KB allocated
+- V2 pack snapshot open, 10k entries: 2.28 ms / 781 KB allocated
+- V2I point lookup: 40.5 µs / 27.8 KB allocated
+- V2I read of 32 chunks: 0.389 ms / 372 KB allocated
+- V2I range of 32 keys: 54.4 µs / 42.3 KB allocated
+- V2I tree build: 2.80 ms for 10k entries; 27.53 ms for 100k entries
+- V2I snapshot open, 100k entries: 20.05 ms / 7.52 MB allocated
+- V2 pack snapshot open baseline, 100k entries: 21.03 ms / 7.58 MB allocated
+- Post-GC retained heap at 100k: 1,872 B for V2I snapshot versus 1,504 B for V2-only snapshot
 
-The streaming V3 reader no longer materializes a per-chunk location array when opening a snapshot. It validates the complete tree from fixed-size pages, retains only the dictionary and distinct referenced pack IDs, and performs point reads through a bounded 128-page cache. Compared with the earlier additive prototype's 100k open at 57.25 MB allocated and roughly 8.0 MB retained, the V3 path reduced one-iteration allocation by about **86.8%** and retained heap by more than 99.9% in this fixture. These are one-iteration smoke measurements, not stable latency distributions or RSS; repeated/cold-cache distributions and larger entry-count curves remain outstanding.
+The streaming V3 reader no longer materializes a per-chunk location array when opening a snapshot. It validates the complete tree from fixed-size pages, retains only the dictionary and distinct referenced pack IDs, and performs point reads through a bounded 128-page cache. `ArchiveIndexV2ISnapshot.ReadChunks` delegates to the already-validated V2 snapshot so each requested chunk traverses the V3 tree only once. Compared with the earlier additive prototype's 100k open at 57.25 MB allocated and roughly 8.0 MB retained, the V3 path reduced one-iteration allocation by about **86.8%** and retained heap by more than 99.9% in this fixture. These are one-iteration smoke measurements, not stable latency distributions or RSS; repeated/cold-cache distributions and larger entry-count curves remain outstanding.
 ### Publication and GC semantics
 
 Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD protocol is superseded for new writes by V2 manifest v3; the public `PublishArchivePackV2WithIndex` entry point now writes v3 and commits once through `ARCHIVE_HEAD_V2`.
