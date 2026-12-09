@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 )
 
@@ -162,6 +163,7 @@ func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
 			StoredLength: 64, PlainLength: 64,
 		}
 	}
+	sort.Slice(leaves, func(i, j int) bool { return bytes.Compare(leaves[i].ID[:], leaves[j].ID[:]) < 0 })
 	raw, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:leaves})
 	if err != nil { t.Fatal(err) }
 	stored, err := encodeArchiveIndexV2IPageStorage(raw)
