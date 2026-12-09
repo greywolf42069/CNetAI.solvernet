@@ -278,14 +278,13 @@ The user-approved format decision is now the implementation target:
 
 Implementation commits on `research/persistent-head-stagenet-sdk-0007` include the v3 codec, V3 manifest/page/dictionary loader, one-HEAD publisher, v3 snapshot dispatch, V2/V2I GC coordination, and targeted integration tests. The workflow was restored to one Linux job and one macOS job and now has an explicit v3 test gate.
 
-**Verification status:** runs #844 (Linux) and #845 (macOS) passed on code head `48cdc1a`. This includes the default-writer assertion, explicit legacy-v2 fixtures, V3 single-HEAD publication/retry, legacy-v2-to-v3 transition, v3 lease pinning, corrupt-root fail-closed GC, the full Go suite, race tests, and vet. The later `1e8d0b5` commit only updates this document; subsequent code changes must earn a fresh green pair.
+**Verification status:** run #928 passed Linux and macOS with compressed-page storage, hash-distributed metadata accounting, the full Go suite, race tests, vet, and the 24-case V3 write-amplification replay. Runs #939/#940 passed stale legacy V2I HEAD retirement and active legacy snapshot lease-retention tests; #941/#942 passed V3 HEAD manifest-hash validation and both platform suites. Runs #944/#945 passed the one-million-entry in-memory tree-build benchmark (559 ms, 309 MB allocated). The follow-up one-million-entry snapshot-open/retained-heap benchmark added in commit `4a8fd0d` is awaiting its own green run.
 
 ### Remaining v3 gates
 
-1. Green Linux + macOS CI on the corrected head, including single-HEAD crash/retry and legacy-v2-to-v3 transition tests.
-2. Adversarial GC tests proving active v3 snapshots pin pages/dictionaries and that corruption in any retained v3 root prevents deletion.
-3. Cross-generation economics replay where v3 omits flat `pack-refs.bin`; count exact final-file bytes including pack-local sidecars, V2 manifest/HEAD, dictionary, and newly created versus reused pages.
-4. Repeated/cold-cache latency distributions and 1M+ entry memory curves.
-5. Path-copying remains a separate optimization; full-tree rebuild plus content-addressed page reuse is still the current construction algorithm.
+1. Repeated multi-run and cold-cache latency distributions; current benchmark timings are one-iteration smoke measurements.
+2. One-million-entry snapshot-open and retained-heap measurements (added; CI pending on commit `4a8fd0d`).
+3. Path-copying remains a separate optimization. The current builder reconstructs the logical tree in memory; prefix-bucketed page grouping provides persisted reuse, including 1,331/1,334 pages on the 100k sparse-append case.
+4. Larger production-shaped mutation replay beyond the 24 fixture/strategy pairs already measured, including 1M+ chunk update sequences.
 
-No migration of existing stores, default switch, PR merge, or cutover has occurred.
+The generation writer API now defaults to V3. No existing store migration, runtime cutover, PR merge, or production deployment has occurred.
