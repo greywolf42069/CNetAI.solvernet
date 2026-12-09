@@ -164,6 +164,7 @@ func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
 		}
 	}
 	sort.Slice(leaves, func(i, j int) bool { return bytes.Compare(leaves[i].ID[:], leaves[j].ID[:]) < 0 })
+	for i := range leaves { leaves[i].Offset = uint64(i) * 96 }
 	raw, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:leaves})
 	if err != nil { t.Fatal(err) }
 	stored, err := encodeArchiveIndexV2IPageStorage(raw)
