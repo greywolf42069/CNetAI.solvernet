@@ -42,7 +42,7 @@ func measureArchiveV2Update(f MutationFixture, strategy string) (archiveV2Econom
 	defer os.RemoveAll(base)
 	oldArchive, err := BuildArchivePackV2(oldChunks, nil)
 	if err != nil { return stats, err }
-	oldGeneration, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldGeneration, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil { return stats, err }
 	snapshot, err := OpenArchivePackV2Snapshot(base)
 	if err != nil { return stats, err }
@@ -50,7 +50,7 @@ func measureArchiveV2Update(f MutationFixture, strategy string) (archiveV2Econom
 	if err != nil { _ = snapshot.Close(); return stats, err }
 	next, err := BuildArchivePackV2(newChunks, candidates)
 	if err != nil { _ = snapshot.Close(); return stats, err }
-	newGeneration, err := PublishArchivePackV2Generation(base, oldGeneration, next)
+	newGeneration, err := PublishArchivePackV2GenerationLegacy(base, oldGeneration, next)
 	closeErr := snapshot.Close()
 	if err != nil { return stats, err }
 	if closeErr != nil { return stats, closeErr }
