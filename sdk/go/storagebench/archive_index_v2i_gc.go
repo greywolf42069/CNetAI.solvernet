@@ -230,7 +230,7 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 				DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
 				PageCount: manifest.PageCount, Depth: manifest.Depth,
 			}
-			tree, _, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
+			tree, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
 			if loadErr != nil {
 				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
 				return nil, loadErr
