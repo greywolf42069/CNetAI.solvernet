@@ -35,6 +35,10 @@ func loadArchiveIndexV2IGeneration(baseDir, name string) (ArchiveIndexV2IGenerat
 	if err != nil || id != expected {
 		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, ErrArchiveIndexV2IGeneration
 	}
+	dictionariesDir := filepath.Join(baseDir, archiveIndexV2IDictionaryDirectory)
+	if err := validateArchiveV2Directory(dictionariesDir); err != nil {
+		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
+	}
 	dictionaryBytes, err := readArchiveV2RegularFile(archiveIndexV2IDictionaryPath(baseDir, manifest.DictionaryHash))
 	if err != nil {
 		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
