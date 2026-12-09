@@ -365,3 +365,50 @@ func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IRoot(t *testing.T) 
 		t.Fatalf("V2 GC deleted predecessor before validating V2I roots: %v", err)
 	}
 }
+
+func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IHead(t *testing.T) {
+	base := t.TempDir()
+	oldData := []byte("V2I head validation predecessor")
+	oldArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(oldData), Data: oldData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2I, oldDictionary, _ := publishTestV2I(t, base, oldV2, oldMetadata.Locations, ArchiveIndexV2IPackDictionary{}, "")
+	newData := []byte("V2I head validation current")
+	newArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(newData), Data: newData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = publishTestV2I(t, base, newV2, newMetadata.Locations, oldDictionary, oldV2I)
+	headPath := filepath.Join(base, archiveIndexV2IHeadName)
+	head, err := os.ReadFile(headPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head[len(head)-1] ^= 1
+	if err := os.WriteFile(headPath, head, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err == nil {
+		t.Fatal("V2 GC accepted a corrupt V2I HEAD")
+	}
+	if _, err := os.Stat(filepath.Join(base, "generations", oldV2)); err != nil {
+		t.Fatalf("V2 GC deleted predecessor before validating V2I HEAD: %v", err)
+	}
+}
