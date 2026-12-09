@@ -487,10 +487,10 @@ func pruneArchiveV2V3IndexObjectsLocked(baseDir string) ([]string, error) {
 		}
 		removed = append(removed, "generation:"+generation)
 	}
-	if err := os.Remove(filepath.Join(baseDir, archiveIndexV2IHeadFile)); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(filepath.Join(baseDir, archiveIndexV2IHeadName)); err != nil && !os.IsNotExist(err) {
 		return removed, err
 	} else if err == nil {
-		removed = append(removed, "head:"+archiveIndexV2IHeadFile)
+		removed = append(removed, "head:"+archiveIndexV2IHeadName)
 	}
 	if len(removed) > 0 {
 		if err := syncDirectory(legacyGenerationsDir); err != nil && !os.IsNotExist(err) { return removed, err }
