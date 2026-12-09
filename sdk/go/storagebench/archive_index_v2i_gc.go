@@ -430,7 +430,7 @@ func pruneArchiveV2V3IndexObjectsLocked(baseDir string) ([]string, error) {
 			DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
 			PageCount: manifest.PageCount, Depth: manifest.Depth,
 		}
-		tree, _, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
+		tree, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
 		if loadErr != nil { return nil, loadErr }
 		liveDictionaries[manifest.DictionaryHash] = true
 		for id := range tree.ReachablePageIDs { livePages[id] = true }
