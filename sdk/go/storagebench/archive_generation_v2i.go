@@ -13,7 +13,16 @@ import (
 // expected parents and archive input. Snapshot open remains fail-closed until
 // both HEADs refer to the same V2 generation.
 func PublishArchivePackV2WithIndex(baseDir, expectedV2Parent, expectedV2IParent string, archive ArchivePackV2) (string, string, error) {
-	return publishArchivePackV2WithIndexHooks(baseDir, expectedV2Parent, expectedV2IParent, archive, nil, nil)
+	if expectedV2Parent != expectedV2IParent {
+		return "", "", ErrArchiveGenerationV2Conflict
+	}
+	name, err := PublishArchivePackV2GenerationV3(baseDir, expectedV2Parent, archive)
+	if err != nil {
+		return name, "", err
+	}
+	// Both return values are retained for source compatibility. V3 has one
+	// generation identity and one ARCHIVE_HEAD_V2; there is no separate V2I HEAD.
+	return name, name, nil
 }
 
 func publishArchivePackV2WithIndexHooks(baseDir, expectedV2Parent, expectedV2IParent string, archive ArchivePackV2, v2Hook, v2iHook func(string) error) (string, string, error) {
