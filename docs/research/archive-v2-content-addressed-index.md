@@ -176,6 +176,7 @@ Implemented in `sdk/go/storagebench`:
 - `archive_index_v2i_tree.go`: deterministic bottom-up full-tree construction, content-addressed page map, depth/page counts, byte-identical page reuse accounting, and full-tree validation for page hashes, levels, fences, ordering, dictionary bounds, and reachability.
 - `archive_index_v2i_lookup.go`: point lookup with page-hash verification, descending-level checks, and selected-path fence checks. Full-tree validation remains the required snapshot-open trust boundary; point lookup alone is not a substitute for it.
 - `archive_index_v2i_records.go`: conversion from V2 pack locations into compact leaves while preserving the predecessor dictionary prefix and appending new pack IDs deterministically.
+- `archive_index_v2i_generation.go`: canonical fixed-width `SLIM` generation manifest and `SLIH` HEAD codecs. The manifest binds the V2 archive generation, predecessor V2I generation, root page ID, dictionary hash/size, entry/page counts, and tree depth; generation IDs are content-derived.
 - `archive_index_v2i_store.go`: first durable page-store layer. It validates pages before writes, stages and syncs page bytes, publishes by no-overwrite hard link, syncs the containing directory, verifies existing bytes before reuse, and reads pages through no-follow regular-file opens. Tree persistence is deterministic and deliberately does not publish a generation root.
 - Tests cover codec round trips, checksum corruption, fuzz decoder seeds, leaf/internal capacities, multi-level trees, deterministic roots, cross-generation page reuse, invalid references, unreachable pages, point lookups, corruption, durable round trips, idempotence, tampered destinations, and symlink destinations.
 
@@ -196,7 +197,7 @@ The first page-store CI attempt exposed a compile typo (`ErrArchiveIndexV2PageSt
 
 ### Explicitly not implemented
 
-- V2I root/dictionary commitment in a generation manifest or separate V2I HEAD.
+- Durable publication/loading of the V2I generation manifest, dictionary object, and separate V2I HEAD; the codecs exist, but no filesystem generation publisher/loader currently uses them.
 - Leased V2I snapshots that validate the complete tree and pin page descriptors.
 - Page reachability GC integrated with V2 generation retention and leases.
 - Atomic generation publication that binds V2 payload references, dictionary, root, page inventory, and predecessor lineage in one durable commitment.
@@ -206,4 +207,4 @@ The first page-store CI attempt exposed a compile typo (`ErrArchiveIndexV2PageSt
 
 The append-only dictionary intentionally preserves historical entries. GC must derive pack liveness from pack indices actually referenced by leaves reachable from every retained or leased root—not from dictionary membership. A future V2I snapshot must acquire its lease under the existing shared publication lock before opening pages or packs. GC must validate all retained roots, dictionaries, reachable pages, and pack metadata before deleting anything, and must fail closed on corruption.
 
-The immediate next milestone is a V2I generation commitment and leased snapshot, followed by page-and-pack reachability GC. Keep this separate from current V2 until crash, adversarial, Linux/macOS, and economics evidence is complete.
+The immediate next milestone is durable publication/loading of the new V2I manifest, dictionary, and HEAD, then a leased V2I snapshot, followed by page-and-pack reachability GC. Keep this separate from current V2 until crash, adversarial, Linux/macOS, and economics evidence is complete.
