@@ -46,19 +46,38 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 		}
 	}
 	nodes := make([]archiveIndexV2INode, 0, (len(ordered)+ArchiveIndexV2ILeafCapacity-1)/ArchiveIndexV2ILeafCapacity)
-	for start := 0; start < len(ordered); start += ArchiveIndexV2ILeafCapacity {
-		end := start+ArchiveIndexV2ILeafCapacity
-		if end > len(ordered) { end = len(ordered) }
-		page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[start:end]...)}
-		encoded, id, err := EncodeArchiveIndexV2IPage(page)
-		if err != nil { return ArchiveIndexV2ITree{}, err }
-		if old, ok := prior[id]; ok {
-			if !bytes.Equal(old, encoded) { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
-			tree.ReusedPageCount++
+	appendLeafPages := func(start, end int) error {
+		for pageStart := start; pageStart < end; pageStart += ArchiveIndexV2ILeafCapacity {
+			pageEnd := pageStart + ArchiveIndexV2ILeafCapacity
+			if pageEnd > end { pageEnd = end }
+			page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[pageStart:pageEnd]...)}
+			encoded, id, err := EncodeArchiveIndexV2IPage(page)
+			if err != nil { return err }
+			if old, ok := prior[id]; ok {
+				if !bytes.Equal(old, encoded) { return ErrArchiveIndexV2ITree }
+				tree.ReusedPageCount++
+			}
+			tree.Pages[id] = encoded
+			nodes = append(nodes, archiveIndexV2INode{FirstID:page.Leaves[0].ID, PageID:id})
+			tree.LeafPageCount++
 		}
-		tree.Pages[id] = encoded
-		nodes = append(nodes, archiveIndexV2INode{FirstID:page.Leaves[0].ID, PageID:id})
-		tree.LeafPageCount++
+		return nil
+	}
+	// For larger indexes, group leaves by the high nibble of ChunkID before
+	// filling pages. This keeps insertions/deletions local to one of 16 stable
+	// key ranges instead of shifting every later fixed-capacity leaf page.
+	// Small trees retain dense global packing to avoid one mostly-empty page
+	// per bucket overwhelming their metadata footprint.
+	if len(ordered) < ArchiveIndexV2ILeafCapacity*4 {
+		if err := appendLeafPages(0, len(ordered)); err != nil { return ArchiveIndexV2ITree{}, err }
+	} else {
+		for start := 0; start < len(ordered); {
+			bucket := ordered[start].ID[0] >> 4
+			end := start + 1
+			for end < len(ordered) && ordered[end].ID[0]>>4 == bucket { end++ }
+			if err := appendLeafPages(start, end); err != nil { return ArchiveIndexV2ITree{}, err }
+			start = end
+		}
 	}
 	for len(nodes) > 1 {
 		if nodes[0].Level == 255 { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
