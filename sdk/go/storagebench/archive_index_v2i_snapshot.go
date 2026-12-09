@@ -234,15 +234,31 @@ func (s *ArchiveIndexV2ISnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte,
 	if s.closed {
 		return nil, 0, ErrArchiveIndexV2ISnapshotClosed
 	}
-	// Open validated the complete V2I tree against the immutable payload
-	// snapshot. The payload snapshot's V3 lookup path is the same V2I tree,
-	// while legacy V2 snapshots use the already-cross-checked flat references.
-	// Delegate once to avoid traversing the same index twice per requested ID.
-	data, bytesRead, err := s.archive.ReadChunks(uniqueChunkIDs(ids))
-	if errors.Is(err, ErrChunkMissing) {
-		return nil, bytesRead, ErrArchiveIndexV2IMissing
+	unique := uniqueChunkIDs(ids)
+	if s.archive.v3Manifest != nil {
+		// The V3 archive snapshot resolves locations through this same tree.
+		// Delegate once so each requested ID traverses the V3 index only once.
+		data, bytesRead, err := s.archive.ReadChunks(unique)
+		if errors.Is(err, ErrChunkMissing) {
+			return nil, bytesRead, ErrArchiveIndexV2IMissing
+		}
+		return data, bytesRead, err
 	}
-	return data, bytesRead, err
+	// Legacy two-HEAD snapshots keep the historical per-read cross-check:
+	// the separately committed V2I leaf must still agree with V2 flat refs.
+	for _, id := range unique {
+		leaf, err := LookupArchiveIndexV2IPageReader(s.tree.Root, id, s.loadPage)
+		if errors.Is(err, ErrArchiveIndexV2IMissing) { return nil, 0, err }
+		if err != nil { return nil, 0, err }
+		if uint64(leaf.PackIndex) >= uint64(len(s.dictionary.PackIDs)) { return nil, 0, ErrArchiveIndexV2I }
+		location, ok := s.archive.LookupLocation(id)
+		want := ArchivePackLocation{
+			PackID: s.dictionary.PackIDs[leaf.PackIndex], Offset: leaf.Offset,
+			StoredLength: leaf.StoredLength, PlainLength: leaf.PlainLength,
+		}
+		if !ok || location != want { return nil, 0, ErrArchiveIndexV2IGeneration }
+	}
+	return s.archive.ReadChunks(unique)
 }
 
 func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
