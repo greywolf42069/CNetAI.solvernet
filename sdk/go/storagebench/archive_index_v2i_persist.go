@@ -128,6 +128,10 @@ func writeArchiveIndexV2IImmutableObjectLocked(baseDir, directory, name string, 
 // the separate V2I HEAD is atomically replaced. A crash between V2 and V2I
 // publication leaves a detectable generation mismatch, never a false match.
 func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGeneration [32]byte, tree ArchiveIndexV2ITree, dictionary ArchiveIndexV2IPackDictionary) (string, error) {
+	return publishArchiveIndexV2IGenerationWithHook(baseDir, expectedParent, archiveGeneration, tree, dictionary, nil)
+}
+
+func publishArchiveIndexV2IGenerationWithHook(baseDir, expectedParent string, archiveGeneration [32]byte, tree ArchiveIndexV2ITree, dictionary ArchiveIndexV2IPackDictionary, hook func(string) error) (string, error) {
 	if uint64(len(dictionary.PackIDs)) > uint64(^uint32(0)) {
 		return "", ErrArchiveIndexV2IGeneration
 	}
@@ -201,7 +205,13 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil {
 		return "", err
 	}
+	if err := runChunkArchiveHook(hook, "v2i_pages_persisted"); err != nil {
+		return "", err
+	}
 	if _, err := writeArchiveIndexV2IImmutableObjectLocked(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes); err != nil {
+		return "", err
+	}
+	if err := runChunkArchiveHook(hook, "v2i_dictionary_persisted"); err != nil {
 		return "", err
 	}
 
@@ -272,6 +282,9 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	if err := syncDirectory(gensDir); err != nil {
 		return "", err
 	}
+	if err := runChunkArchiveHook(hook, "v2i_generation_published"); err != nil {
+		return "", err
+	}
 	headBytes, err := EncodeArchiveIndexV2IGenerationHead(ArchiveIndexV2IGenerationHead{
 		Generation: generation,
 		ManifestHash: sha256.Sum256(manifest),
@@ -306,14 +319,21 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
+	if err := runChunkArchiveHook(hook, "v2i_head_temp_synced"); err != nil {
+		return "", err
+	}
 	if err := os.Rename(tmpName, filepath.Join(baseDir, archiveIndexV2IHeadName)); err != nil {
 		return "", err
 	}
 	published = true
 	if err := syncDirectory(baseDir); err != nil {
-		return "", err
+		return hex.EncodeToString(generation[:]), err
 	}
-	return hex.EncodeToString(generation[:]), nil
+	name := hex.EncodeToString(generation[:])
+	if err := runChunkArchiveHook(hook, "v2i_head_published"); err != nil {
+		return name, err
+	}
+	return name, nil
 }
 
 func loadArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2IGenerationManifest) (ArchiveIndexV2ITree, error) {
