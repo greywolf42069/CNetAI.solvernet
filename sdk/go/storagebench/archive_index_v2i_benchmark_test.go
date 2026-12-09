@@ -13,7 +13,7 @@ func archiveIndexV2IMetadataFixture(n, packs int) ([]ArchiveIndexV2ILeaf, uint32
 	records := make([]ArchiveIndexV2ILeaf, n)
 	for i := range records {
 		records[i] = ArchiveIndexV2ILeaf{
-			ID:ChunkID{byte(i>>24), byte(i>>16), byte(i>>8), byte(i), 0x7d},
+			ID:ChunkID(sha256.Sum256([]byte(fmt.Sprintf("solvernet-v2i-metadata-chunk-%08d", i)))),
 			PackIndex:uint32(i%packs), Offset:uint64(i)*128, StoredLength:96, PlainLength:96,
 		}
 	}
