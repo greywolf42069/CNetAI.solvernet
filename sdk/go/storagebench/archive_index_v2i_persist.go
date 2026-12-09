@@ -339,51 +339,11 @@ func publishArchiveIndexV2IGenerationWithHook(baseDir, expectedParent string, ar
 	return name, nil
 }
 
-func loadArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2IGenerationManifest) (ArchiveIndexV2ITree, error) {
-	tree := ArchiveIndexV2ITree{
-		Root: manifest.Root,
-		EntryCount: manifest.EntryCount,
-		Depth: manifest.Depth,
-		Pages: make(map[ArchiveIndexV2IPageID][]byte),
+func loadArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2IGenerationManifest, packCount uint32) (ArchiveIndexV2ITree, error) {
+	tree, pageIDs, err := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, packCount, nil)
+	if err != nil {
+		return ArchiveIndexV2ITree{}, err
 	}
-	visiting := make(map[ArchiveIndexV2IPageID]bool)
-	var walk func(ArchiveIndexV2IPageID) error
-	walk = func(id ArchiveIndexV2IPageID) error {
-		if visiting[id] {
-			return ErrArchiveIndexV2ITree
-		}
-		if _, exists := tree.Pages[id]; exists {
-			return ErrArchiveIndexV2ITree
-		}
-		if uint64(len(tree.Pages)) >= manifest.PageCount {
-			return ErrArchiveIndexV2ITree
-		}
-		visiting[id] = true
-		encoded, page, err := ReadArchiveIndexV2IPage(baseDir, id)
-		if err != nil {
-			return err
-		}
-		tree.Pages[id] = encoded
-		if page.Level == 0 {
-			tree.LeafPageCount++
-		} else {
-			tree.InternalPageCount++
-			for _, child := range page.Children {
-				if err := walk(child.PageID); err != nil {
-					return err
-				}
-			}
-		}
-		delete(visiting, id)
-		return nil
-	}
-	if manifest.Root != (ArchiveIndexV2IPageID{}) {
-		if err := walk(manifest.Root); err != nil {
-			return ArchiveIndexV2ITree{}, err
-		}
-	}
-	if uint64(len(tree.Pages)) != manifest.PageCount {
-		return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
-	}
+	tree.ReachablePageIDs = pageIDs
 	return tree, nil
 }
