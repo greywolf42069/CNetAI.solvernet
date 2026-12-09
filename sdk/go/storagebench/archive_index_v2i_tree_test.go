@@ -103,3 +103,22 @@ func TestArchiveIndexV2ITreePrefixBucketsLocalizeSparseUpdates(t *testing.T) {
 	}
 	if err := ValidateArchiveIndexV2ITree(second, 1); err != nil { t.Fatal(err) }
 }
+
+func TestArchiveIndexV2ITreeSparseAppendReusesLargeMajorityOfPages(t *testing.T) {
+	baseRecords := makeV2IRecords(100000)
+	first, err := BuildArchiveIndexV2ITree(baseRecords, 1)
+	if err != nil { t.Fatal(err) }
+	updated := append([]ArchiveIndexV2ILeaf(nil), baseRecords...)
+	// Append at the end of one stable high-nibble bucket. Other buckets and
+	// earlier pages in this bucket must remain byte-identical.
+	updated = append(updated, ArchiveIndexV2ILeaf{
+		ID: ChunkID{0x3f, 0xff, 0xff, 0x55}, PackIndex: 0,
+		Offset: 90000000, StoredLength: 32, PlainLength: 32,
+	})
+	second, err := BuildArchiveIndexV2ITree(updated, 1, first.Pages)
+	if err != nil { t.Fatal(err) }
+	if second.ReusedPageCount < 1000 {
+		t.Fatalf("single-bucket sparse append reused too few pages: reused=%d total=%d", second.ReusedPageCount, len(second.Pages))
+	}
+	if err := ValidateArchiveIndexV2ITree(second, 1); err != nil { t.Fatal(err) }
+}
