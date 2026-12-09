@@ -224,7 +224,7 @@ The CI accounting test uses 10,000 entries and eight pack IDs. This now compares
 | Shared `ARCHIVE_HEAD_V2` | 104 B | 104 B |
 | **Total** | **800,264 B** | **416,477 B** |
 
-The fixture now uses SHA-256-distributed chunk IDs rather than sequential, highly compressible IDs. For this 10k/eight-pack fixture, v3 is **47.96% smaller** than legacy flat generation metadata, saving 383,787 serialized bytes. New generations omit generation-level `pack-refs.bin`. Sparse 4 KiB pages are stored with deterministic gzip only when compression saves at least 128 bytes; near-full/random pages stay raw. The reader accepts both compressed and legacy raw page files. Payload packs and pack-local `.dat.refs` sidecars are common to both layouts and excluded, as are filesystem block rounding and device-level write amplification.
+The fixture now uses SHA-256-distributed chunk IDs rather than sequential, highly compressible IDs. For this 10k/eight-pack fixture, v3 is **47.96% smaller** than legacy flat generation metadata, saving 383,787 serialized bytes. New generations omit generation-level `pack-refs.bin`. Sparse 4 KiB pages are stored with deterministic gzip only when compression saves at least 512 bytes; near-full/random pages stay raw. The reader accepts both compressed and legacy raw page files. Payload packs and pack-local `.dat.refs` sidecars are common to both layouts and excluded, as are filesystem block rounding and device-level write amplification.
 
 The latest green Linux smoke on the V3 streaming snapshot path (run #903, one iteration per benchmark) measured:
 
