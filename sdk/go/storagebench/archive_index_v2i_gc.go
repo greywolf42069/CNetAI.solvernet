@@ -106,6 +106,9 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 	defer unlock()
 	head, err := readArchiveIndexV2IHead(baseDir)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return pruneArchiveV2V3IndexObjectsLocked(baseDir)
+		}
 		return nil, err
 	}
 	current := hex.EncodeToString(head.Generation[:])
@@ -189,6 +192,55 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 		for id := range tree.ReachablePageIDs {
 			livePages[id] = true
 		}
+	}
+	// V2 manifest-v3 generations use this same content-addressed page and
+	// dictionary store, but are protected by their V2 generation leases.
+	// Preserve every extant v3 root; V2 generation GC removes obsolete manifests
+	// first, and a subsequent V2I GC can then reclaim their orphaned objects.
+	v2GenerationsDir := filepath.Join(baseDir, "generations")
+	if v2Entries, readErr := os.ReadDir(v2GenerationsDir); readErr == nil {
+		for _, entry := range v2Entries {
+			if !entry.IsDir() || len(entry.Name()) != 64 { continue }
+			raw, decodeErr := hex.DecodeString(entry.Name())
+			if decodeErr != nil || len(raw) != 32 { continue }
+			var expected [32]byte
+			copy(expected[:], raw)
+			manifestBytes, readErr := readArchiveV2RegularFile(filepath.Join(v2GenerationsDir, entry.Name(), "manifest.bin"))
+			if readErr != nil {
+				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+				return nil, readErr
+			}
+			if len(manifestBytes) <= 4 || manifestBytes[4] != 3 { continue }
+			manifest, id, decodeErr := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+			if decodeErr != nil || id != expected {
+				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+				return nil, ErrArchiveGenerationV2ManifestV3
+			}
+			v3Snapshot, _, loadErr := loadArchiveGenerationV2V3Snapshot(baseDir, expected, manifestBytes)
+			if loadErr != nil {
+				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+				return nil, loadErr
+			}
+			if err := validateArchivePackV2References(baseDir, v3Snapshot.Locations); err != nil {
+				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+				return nil, err
+			}
+			v3Manifest := ArchiveIndexV2IGenerationManifest{
+				Root: manifest.Root, DictionaryHash: manifest.DictionaryHash,
+				DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
+				PageCount: manifest.PageCount, Depth: manifest.Depth,
+			}
+			tree, _, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
+			if loadErr != nil {
+				for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+				return nil, loadErr
+			}
+			liveDictionaries[manifest.DictionaryHash] = true
+			for id := range tree.ReachablePageIDs { livePages[id] = true }
+		}
+	} else if !os.IsNotExist(readErr) {
+		for _, held := range candidateLeases { _ = releaseChunkArchiveLock(held) }
+		return nil, readErr
 	}
 	removed := make([]string, 0)
 	for generation, lease := range candidateLeases {
@@ -345,5 +397,95 @@ func PruneArchiveIndexV2IGenerations(baseDir string, keepGenerations int) ([]str
 			return removed, err
 		}
 	}
+	return removed, nil
+}
+
+
+// pruneArchiveV2V3IndexObjectsLocked is the V3-only GC path when no legacy
+// standalone V2I HEAD exists. It preserves every extant V2 v3 manifest root;
+// V2 generation pruning removes old manifests, after which this pass reclaims
+// pages and dictionaries no longer reachable from any extant V3 generation.
+func pruneArchiveV2V3IndexObjectsLocked(baseDir string) ([]string, error) {
+	gensDir := filepath.Join(baseDir, "generations")
+	entries, err := os.ReadDir(gensDir)
+	if err != nil && !os.IsNotExist(err) { return nil, err }
+	livePages := make(map[ArchiveIndexV2IPageID]bool)
+	liveDictionaries := make(map[[32]byte]bool)
+	for _, entry := range entries {
+		if !entry.IsDir() || len(entry.Name()) != 64 { continue }
+		raw, decodeErr := hex.DecodeString(entry.Name())
+		if decodeErr != nil || len(raw) != 32 { continue }
+		var expected [32]byte
+		copy(expected[:], raw)
+		manifestBytes, readErr := readArchiveV2RegularFile(filepath.Join(gensDir, entry.Name(), "manifest.bin"))
+		if readErr != nil { return nil, readErr }
+		if len(manifestBytes) <= 4 || manifestBytes[4] != 3 { continue }
+		manifest, id, decodeErr := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+		if decodeErr != nil || id != expected { return nil, ErrArchiveGenerationV2ManifestV3 }
+		snapshot, _, loadErr := loadArchiveGenerationV2V3Snapshot(baseDir, expected, manifestBytes)
+		if loadErr != nil { return nil, loadErr }
+		if err := validateArchivePackV2References(baseDir, snapshot.Locations); err != nil { return nil, err }
+		v3Manifest := ArchiveIndexV2IGenerationManifest{
+			Root: manifest.Root, DictionaryHash: manifest.DictionaryHash,
+			DictionarySize: manifest.DictionarySize, EntryCount: manifest.EntryCount,
+			PageCount: manifest.PageCount, Depth: manifest.Depth,
+		}
+		tree, _, loadErr := loadArchiveIndexV2ITreeFromDisk(baseDir, v3Manifest, uint32((manifest.DictionarySize-48)/32))
+		if loadErr != nil { return nil, loadErr }
+		liveDictionaries[manifest.DictionaryHash] = true
+		for id := range tree.ReachablePageIDs { livePages[id] = true }
+	}
+	removed := make([]string, 0)
+	pagesDir := filepath.Join(baseDir, archiveIndexV2IPageDirectory)
+	if pageEntries, readErr := os.ReadDir(pagesDir); readErr == nil {
+		for _, entry := range pageEntries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".stage-page-") {
+				if entry.IsDir() { return removed, ErrArchiveIndexV2IPageStore }
+				if err := os.Remove(filepath.Join(pagesDir, name)); err != nil { return removed, err }
+				removed = append(removed, "page:"+name)
+				continue
+			}
+			if !strings.HasSuffix(name, ".page") { continue }
+			raw, decodeErr := hex.DecodeString(strings.TrimSuffix(name, ".page"))
+			if decodeErr != nil || len(raw) != 32 { continue }
+			var id ArchiveIndexV2IPageID
+			copy(id[:], raw)
+			if livePages[id] { continue }
+			info, err := os.Lstat(filepath.Join(pagesDir, name))
+			if err != nil { return removed, err }
+			if !info.Mode().IsRegular() { return removed, ErrArchiveIndexV2IPageStore }
+			if err := os.Remove(filepath.Join(pagesDir, name)); err != nil { return removed, err }
+			removed = append(removed, "page:"+name)
+		}
+		if len(removed) > 0 { if err := syncDirectory(pagesDir); err != nil { return removed, err } }
+	} else if !os.IsNotExist(readErr) { return removed, readErr
+	} else if len(livePages) > 0 { return removed, ErrArchiveIndexV2IPageStore }
+	dictionariesDir := filepath.Join(baseDir, archiveIndexV2IDictionaryDirectory)
+	if dictionaryEntries, readErr := os.ReadDir(dictionariesDir); readErr == nil {
+		for _, entry := range dictionaryEntries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".stage-object-") {
+				if entry.IsDir() { return removed, ErrArchiveIndexV2IGeneration }
+				if err := os.Remove(filepath.Join(dictionariesDir, name)); err != nil { return removed, err }
+				removed = append(removed, "dictionary:"+name)
+				continue
+			}
+			if !strings.HasSuffix(name, ".dict") { continue }
+			raw, decodeErr := hex.DecodeString(strings.TrimSuffix(name, ".dict"))
+			if decodeErr != nil || len(raw) != 32 { continue }
+			var hash [32]byte
+			copy(hash[:], raw)
+			if liveDictionaries[hash] { continue }
+			info, err := os.Lstat(filepath.Join(dictionariesDir, name))
+			if err != nil { return removed, err }
+			if !info.Mode().IsRegular() { return removed, ErrArchiveIndexV2IGeneration }
+			if err := os.Remove(filepath.Join(dictionariesDir, name)); err != nil { return removed, err }
+			removed = append(removed, "dictionary:"+name)
+		}
+		if len(removed) > 0 { if err := syncDirectory(dictionariesDir); err != nil { return removed, err } }
+	} else if !os.IsNotExist(readErr) { return removed, readErr
+	} else if len(liveDictionaries) > 0 { return removed, ErrArchiveIndexV2IGeneration }
+	if len(removed) > 0 { if err := syncDirectory(baseDir); err != nil { return removed, err } }
 	return removed, nil
 }
