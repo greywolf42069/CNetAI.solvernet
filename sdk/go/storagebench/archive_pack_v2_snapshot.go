@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"bytes"
+	"container/list"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -16,10 +17,16 @@ var ErrArchivePackV2SnapshotClosed = errors.New("shared archive v2 snapshot is c
 type ArchivePackV2Snapshot struct {
 	Generation string
 	locations []ArchivePackV2LocationEntry
+	v3Manifest *ArchiveGenerationV2ManifestV3
+	v3Dictionary ArchiveIndexV2IPackDictionary
+	baseDir string
 	packs map[ArchivePackID]*os.File
 	lease *os.File
 	closed bool
 	mu sync.RWMutex
+	cacheMu sync.Mutex
+	pageCache map[ArchiveIndexV2IPageID]*list.Element
+	pageLRU *list.List
 }
 
 // OpenArchivePackV2Snapshot resolves V2 HEAD, acquires a generation lease, and
@@ -44,8 +51,13 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 	snapshot := &ArchivePackV2Snapshot{
 		Generation: generation,
 		locations: metadata.Locations,
+		v3Manifest: metadata.V3Manifest,
+		v3Dictionary: metadata.Dictionary,
+		baseDir: baseDir,
 		packs: make(map[ArchivePackID]*os.File),
 		lease: lease,
+		pageCache: make(map[ArchiveIndexV2IPageID]*list.Element),
+		pageLRU: list.New(),
 	}
 	fail := func(cause error) (*ArchivePackV2Snapshot, error) {
 		for _, file := range snapshot.packs {
@@ -56,8 +68,10 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 	}
 	packsDir := filepath.Join(baseDir, "packs")
 	packIDs := make(map[ArchivePackID]struct{})
-	for _, entry := range metadata.Locations {
-		packIDs[entry.Location.PackID] = struct{}{}
+	if metadata.V3Manifest != nil {
+		for _, packID := range metadata.PackIDs { packIDs[packID] = struct{}{} }
+	} else {
+		for _, entry := range metadata.Locations { packIDs[entry.Location.PackID] = struct{}{} }
 	}
 	if len(packIDs) > 0 {
 		if err := validateArchiveV2Directory(packsDir); err != nil {
@@ -84,28 +98,67 @@ func OpenArchivePackV2Snapshot(baseDir string) (*ArchivePackV2Snapshot, error) {
 		snapshot.packs[packID] = file
 		packSizes[packID] = uint64(info.Size())
 	}
-	lastEnds := make(map[ArchivePackID]uint64, len(packIDs))
-	for _, entry := range metadata.Locations {
-		location := entry.Location
-		packSize, ok := packSizes[location.PackID]
-		if !ok || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
-			location.Offset < lastEnds[location.PackID] || location.Offset > packSize ||
-			uint64(location.StoredLength) > packSize-location.Offset {
-			return fail(ErrArchivePackV2)
+	if metadata.V3Manifest == nil {
+		lastEnds := make(map[ArchivePackID]uint64, len(packIDs))
+		for _, entry := range metadata.Locations {
+			location := entry.Location
+			packSize, ok := packSizes[location.PackID]
+			if !ok || location.StoredLength == 0 || location.StoredLength != location.PlainLength ||
+				location.Offset < lastEnds[location.PackID] || location.Offset > packSize ||
+				uint64(location.StoredLength) > packSize-location.Offset {
+				return fail(ErrArchivePackV2)
+			}
+			lastEnds[location.PackID] = location.Offset + uint64(location.StoredLength)
 		}
-		lastEnds[location.PackID] = location.Offset + uint64(location.StoredLength)
 	}
 	return snapshot, nil
 }
 
-func (s *ArchivePackV2Snapshot) lookupLocationLocked(id ChunkID) (ArchivePackLocation, bool) {
-	i := sort.Search(len(s.locations), func(i int) bool {
-		return bytes.Compare(s.locations[i].ID[:], id[:]) >= 0
-	})
-	if i == len(s.locations) || s.locations[i].ID != id {
-		return ArchivePackLocation{}, false
+func (s *ArchivePackV2Snapshot) loadV3Page(id ArchiveIndexV2IPageID) (ArchiveIndexV2IPage, error) {
+	s.cacheMu.Lock()
+	if element, ok := s.pageCache[id]; ok {
+		s.pageLRU.MoveToFront(element)
+		page := element.Value.(archiveIndexV2IPageCacheEntry).page
+		s.cacheMu.Unlock()
+		return page, nil
 	}
-	return s.locations[i].Location, true
+	s.cacheMu.Unlock()
+	_, page, err := ReadArchiveIndexV2IPage(s.baseDir, id)
+	if err != nil { return ArchiveIndexV2IPage{}, err }
+	s.cacheMu.Lock()
+	if element, ok := s.pageCache[id]; ok {
+		s.pageLRU.MoveToFront(element)
+		page = element.Value.(archiveIndexV2IPageCacheEntry).page
+		s.cacheMu.Unlock()
+		return page, nil
+	}
+	element := s.pageLRU.PushFront(archiveIndexV2IPageCacheEntry{id: id, page: page})
+	s.pageCache[id] = element
+	if s.pageLRU.Len() > archiveIndexV2IPageCacheCapacity {
+		oldest := s.pageLRU.Back()
+		entry := oldest.Value.(archiveIndexV2IPageCacheEntry)
+		delete(s.pageCache, entry.id)
+		s.pageLRU.Remove(oldest)
+	}
+	s.cacheMu.Unlock()
+	return page, nil
+}
+
+func (s *ArchivePackV2Snapshot) lookupLocationWithErrorLocked(id ChunkID) (ArchivePackLocation, bool, error) {
+	if s.v3Manifest != nil {
+		leaf, err := LookupArchiveIndexV2IPageReader(s.v3Manifest.Root, id, s.loadV3Page)
+		if err != nil { return ArchivePackLocation{}, false, err }
+		if uint64(leaf.PackIndex) >= uint64(len(s.v3Dictionary.PackIDs)) { return ArchivePackLocation{}, false, ErrArchiveIndexV2I }
+		return ArchivePackLocation{PackID:s.v3Dictionary.PackIDs[leaf.PackIndex], Offset:leaf.Offset, StoredLength:leaf.StoredLength, PlainLength:leaf.PlainLength}, true, nil
+	}
+	i := sort.Search(len(s.locations), func(i int) bool { return bytes.Compare(s.locations[i].ID[:], id[:]) >= 0 })
+	if i == len(s.locations) || s.locations[i].ID != id { return ArchivePackLocation{}, false, nil }
+	return s.locations[i].Location, true, nil
+}
+
+func (s *ArchivePackV2Snapshot) lookupLocationLocked(id ChunkID) (ArchivePackLocation, bool) {
+	location, ok, _ := s.lookupLocationWithErrorLocked(id)
+	return location, ok
 }
 
 // LookupLocation returns a copy of one immutable V2 location record.
@@ -131,6 +184,7 @@ func (s *ArchivePackV2Snapshot) LocationCount() int {
 	if s.closed {
 		return 0
 	}
+	if s.v3Manifest != nil { return int(s.v3Manifest.EntryCount) }
 	return len(s.locations)
 }
 
@@ -150,10 +204,9 @@ func (s *ArchivePackV2Snapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte, u
 	out := make(map[ChunkID][]byte, len(unique))
 	var bytesRead uint64
 	for _, id := range unique {
-		location, ok := s.lookupLocationLocked(id)
-		if !ok {
-			return nil, bytesRead, ErrChunkMissing
-		}
+		location, ok, lookupErr := s.lookupLocationWithErrorLocked(id)
+		if lookupErr != nil { return nil, bytesRead, lookupErr }
+		if !ok { return nil, bytesRead, ErrChunkMissing }
 		file := s.packs[location.PackID]
 		if file == nil || location.Offset > uint64(^uint64(0)>>1) ||
 			uint64(location.StoredLength) > uint64(int(^uint(0)>>1)) ||
@@ -190,9 +243,9 @@ func (s *ArchivePackV2Snapshot) PredecessorCandidates(chunks []Chunk) (map[Chunk
 	}
 	ids := make([]ChunkID, 0, len(chunks))
 	for _, chunk := range chunks {
-		if _, ok := s.lookupLocationLocked(chunk.ID); ok {
-			ids = append(ids, chunk.ID)
-		}
+		_, ok, lookupErr := s.lookupLocationWithErrorLocked(chunk.ID)
+		if lookupErr != nil { s.mu.RUnlock(); return nil, lookupErr }
+		if ok { ids = append(ids, chunk.ID) }
 	}
 	s.mu.RUnlock()
 	unique := uniqueChunkIDs(ids)
@@ -207,10 +260,9 @@ func (s *ArchivePackV2Snapshot) PredecessorCandidates(chunks []Chunk) (map[Chunk
 	}
 	candidates := make(map[ChunkID]ArchivePackCandidate, len(data))
 	for id, chunkBytes := range data {
-		location, ok := s.lookupLocationLocked(id)
-		if !ok {
-			return nil, ErrArchivePackV2
-		}
+		location, ok, lookupErr := s.lookupLocationWithErrorLocked(id)
+		if lookupErr != nil { return nil, lookupErr }
+		if !ok { return nil, ErrArchivePackV2 }
 		candidates[id] = ArchivePackCandidate{
 			Location: location,
 			Data: append([]byte(nil), chunkBytes...),
@@ -229,6 +281,35 @@ func (s *ArchivePackV2Snapshot) FullAudit() error {
 	defer s.mu.RUnlock()
 	if s.closed {
 		return ErrArchivePackV2SnapshotClosed
+	}
+	if s.v3Manifest != nil {
+		sidecars := make(map[ArchivePackID]map[ChunkID]ArchivePackLocation, len(s.packs))
+		for packID, file := range s.packs {
+			info, err := file.Stat()
+			if err != nil { return err }
+			pack, err := io.ReadAll(io.NewSectionReader(file, 0, info.Size()))
+			if err != nil { return err }
+			path := filepath.Join(filepath.Dir(file.Name()), hex.EncodeToString(packID[:])+".dat.refs")
+			refs, err := readArchiveV2RegularFile(path)
+			if err != nil { return err }
+			locations, err := DecodeArchivePackV2Locations(refs, uint32(len(refs)/archivePackV2LocationSize))
+			if err != nil { return err }
+			if err := VerifyArchivePackV2(packID, pack, locations); err != nil { return err }
+			sidecars[packID] = locations
+		}
+		manifest := ArchiveIndexV2IGenerationManifest{
+			Root: s.v3Manifest.Root, DictionaryHash: s.v3Manifest.DictionaryHash,
+			DictionarySize: s.v3Manifest.DictionarySize, EntryCount: s.v3Manifest.EntryCount,
+			PageCount: s.v3Manifest.PageCount, Depth: s.v3Manifest.Depth,
+		}
+		_, _, err := validateArchiveIndexV2ITreeFromDisk(s.baseDir, manifest, uint32(len(s.v3Dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+			if uint64(leaf.PackIndex) >= uint64(len(s.v3Dictionary.PackIDs)) { return ErrArchiveIndexV2I }
+			packID := s.v3Dictionary.PackIDs[leaf.PackIndex]
+			want := ArchivePackLocation{PackID:packID, Offset:leaf.Offset, StoredLength:leaf.StoredLength, PlainLength:leaf.PlainLength}
+			if got, ok := sidecars[packID][leaf.ID]; !ok || got != want { return ErrArchivePackV2 }
+			return nil
+		})
+		return err
 	}
 	for packID, file := range s.packs {
 		info, err := file.Stat()
@@ -272,6 +353,10 @@ func (s *ArchivePackV2Snapshot) Close() error {
 		return nil
 	}
 	s.closed = true
+	s.cacheMu.Lock()
+	s.pageCache = nil
+	s.pageLRU = nil
+	s.cacheMu.Unlock()
 	var first error
 	for _, file := range s.packs {
 		if err := file.Close(); err != nil && first == nil {
