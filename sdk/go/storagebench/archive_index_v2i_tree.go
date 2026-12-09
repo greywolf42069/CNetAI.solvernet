@@ -11,6 +11,9 @@ var ErrArchiveIndexV2ITree = errors.New("invalid content-addressed archive index
 type ArchiveIndexV2ITree struct {
 	Root ArchiveIndexV2IPageID
 	Pages map[ArchiveIndexV2IPageID][]byte
+	// ReachablePageIDs is populated by disk-backed validation; in-memory
+	// builders keep the encoded page map in Pages instead.
+	ReachablePageIDs map[ArchiveIndexV2IPageID]struct{}
 	EntryCount uint64
 	LeafPageCount uint64
 	InternalPageCount uint64
