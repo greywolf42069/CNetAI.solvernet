@@ -62,7 +62,7 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 	pageBytes := uint64(len(tree.Pages) * ArchiveIndexV2IPageSize)
 	pagedBytes := pageBytes + uint64(len(dictionaryBytes)+len(manifestBytes)+len(headBytes))
 	if pagedBytes >= flatBytes {
-		t.Fatalf("paged metadata did not beat flat table: pages=%d paged=%d flat=%d", len(tree.Pages), pagedBytes, flatBytes)
+		t.Fatalf("candidate V2I replacement encoding exceeds flat table: pages=%d candidate=%d flat=%d", len(tree.Pages), pagedBytes, flatBytes)
 	}
 	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
 		t.Fatal(err)
