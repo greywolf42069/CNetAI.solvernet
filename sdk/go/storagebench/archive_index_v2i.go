@@ -146,8 +146,12 @@ func DecodeArchiveIndexV2IPage(data []byte) (ArchiveIndexV2IPage, ArchiveIndexV2
 		}
 	}
 	for _, b := range data[offset:checksumAt] { if b != 0 { return ArchiveIndexV2IPage{}, zero, ErrArchiveIndexV2I } }
-	id := ArchiveIndexV2IPageID(sha256.Sum256(append([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"), data...)))
-	return page, id, nil
+	pageHash := sha256.New()
+	_, _ = pageHash.Write([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"))
+	_, _ = pageHash.Write(data)
+	var pageID ArchiveIndexV2IPageID
+	copy(pageID[:], pageHash.Sum(nil))
+	return page, pageID, nil
 }
 
 func archiveIndexV2IPageChecksum(data []byte) [32]byte {
