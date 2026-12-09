@@ -288,7 +288,11 @@ func (s *ArchiveIndexV2ISnapshot) ReadChunks(ids []ChunkID) (map[ChunkID][]byte,
 	// snapshot. The payload snapshot's V3 lookup path is the same V2I tree,
 	// while legacy V2 snapshots use the already-cross-checked flat references.
 	// Delegate once to avoid traversing the same index twice per requested ID.
-	return s.archive.ReadChunks(uniqueChunkIDs(ids))
+	data, bytesRead, err := s.archive.ReadChunks(uniqueChunkIDs(ids))
+	if errors.Is(err, ErrChunkMissing) {
+		return nil, bytesRead, ErrArchiveIndexV2IMissing
+	}
+	return data, bytesRead, err
 }
 
 func (s *ArchiveIndexV2ISnapshot) FullAudit() error {
