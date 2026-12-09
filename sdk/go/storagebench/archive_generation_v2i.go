@@ -37,6 +37,14 @@ func publishArchivePackV2WithIndexHooks(baseDir, expectedV2Parent, expectedV2IPa
 	if headErr == nil {
 		currentV2IName := hex.EncodeToString(currentV2IHead.Generation[:])
 		if currentV2IName != expectedV2IParent {
+			manifestPath := filepath.Join(archiveIndexV2IGenerationPath(baseDir, currentV2IHead.Generation), "manifest.bin")
+			manifestBytes, readErr := readArchiveV2RegularFile(manifestPath)
+			if readErr != nil || sha256.Sum256(manifestBytes) != currentV2IHead.ManifestHash {
+				if readErr != nil {
+					return "", "", readErr
+				}
+				return "", "", ErrArchiveIndexV2IGeneration
+			}
 			manifest, _, _, archiveSnapshot, verifyErr := loadArchiveIndexV2IGeneration(baseDir, currentV2IName)
 			if verifyErr != nil {
 				return "", "", verifyErr
