@@ -67,10 +67,13 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d manifest_bytes=%d head_bytes=%d V2I_total=%d flat_SLPR=%d reduction=%.2f%%",
+	candidateSavings := 100 * (1 - float64(pagedBytes)/float64(flatBytes))
+	currentCombined := flatBytes + pagedBytes
+	currentOverhead := 100 * float64(pagedBytes) / float64(flatBytes)
+	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d manifest_bytes=%d head_bytes=%d V2I_candidate=%d flat_SLPR=%d candidate_replacement_savings=%.2f%% current_additive_total=%d current_additive_overhead=%.2f%%",
 		entries, packs, tree.LeafPageCount, tree.InternalPageCount, tree.Depth, pageBytes,
 		len(dictionaryBytes), len(manifestBytes), len(headBytes), pagedBytes, flatBytes,
-		100*(1-float64(pagedBytes)/float64(flatBytes)))
+		candidateSavings, currentCombined, currentOverhead)
 }
 
 func BenchmarkArchiveIndexV2ITreeBuild(b *testing.B) {
