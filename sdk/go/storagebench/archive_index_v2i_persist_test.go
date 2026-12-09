@@ -41,7 +41,7 @@ func TestPublishAndOpenArchiveIndexV2ISnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archiveGeneration, err := PublishArchivePackV2Generation(base, "", archive)
+	archiveGeneration, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestArchiveIndexV2ISnapshotRejectsV2HeadMismatchAndPreservesOldLease(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	oldV2, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestArchiveIndexV2ISnapshotRejectsV2HeadMismatchAndPreservesOldLease(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	newV2, err := PublishArchivePackV2GenerationLegacy(base, oldV2, newArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestArchiveIndexV2ISnapshotRejectsTamperedPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2Name, err := PublishArchivePackV2Generation(base, "", archive)
+	v2Name, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestArchiveIndexV2IPublicationCrashRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			archiveName, err := PublishArchivePackV2Generation(base, "", archive)
+			archiveName, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 			if err != nil {
 				t.Fatal(err)
 			}
