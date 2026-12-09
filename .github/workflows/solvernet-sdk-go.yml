@@ -70,7 +70,130 @@ jobs:
         run: go test -run '^TestArchiveCrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveCrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Shared-pack V2 cross-generation write-amplification benchmark smoke
         working-directory: sdk/go
-        run: go test -run '^TestArchiveV2CrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveV2CrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
+        run: go test -run '^TestArchiveV2CrossGenerationWriteAmplificationAccounting      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchiveV3CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -count=1 ./storagebench && go test -run '^      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -bench '^BenchmarkArchiveV2CrossGenerationWriteAmplification      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Authoritative V3 cross-generation write-amplification benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^TestArchiveV3CrossGenerationWriteAmplificationAccounting      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -count=1 ./storagebench && go test -run '^      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -bench '^BenchmarkArchiveV3CrossGenerationWriteAmplification      - name: Archive reader-open versus full-audit benchmark smoke
+        working-directory: sdk/go
+        run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
+      - name: Verify standard-library-only dependency graph
+        working-directory: sdk/go
+        run: |
+          test "$(go list -m all | wc -l | tr -d ' ')" = "1"
+
+  archive-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.0"
+          cache-dependency-path: sdk/go/go.mod
+      - name: Archive durability, V2I, and process-lock tests
+        working-directory: sdk/go
+        run: go test -race -count=1 -run 'Test.*V2I|TestArchiveGenerationV2ManifestV3|TestPublishArchivePackV2GenerationV3|TestPublishArchivePackV2WithV2IIndex|TestV3|TestChunkArchive|TestArchiveCrossGenerationWriteAmplificationAccounting|TestArchiveV2CrossGenerationWriteAmplificationAccounting|TestArchivePackV2|TestBuildArchivePackV2|TestArchivePackV2Snapshot|TestPruneArchivePackV2Generations|TestArchiveGenerationV2|PublishArchiveGenerationV2|LoadArchiveGenerationV2|TestDiskBackedLogicalRangeReaders|TestPruneChunkArchive|TestArchiveCrashChild|TestLeasedSnapshot|TestChunkArchiveLeaseReleasedAfterProcessDeath|TestArchiveLeaseChild' ./storagebench
+ -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Archive reader-open versus full-audit benchmark smoke
         working-directory: sdk/go
         run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
