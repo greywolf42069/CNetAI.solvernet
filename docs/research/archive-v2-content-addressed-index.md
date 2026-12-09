@@ -251,16 +251,14 @@ Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD p
 
 New v3 generations carry their own predecessor link, V2I root, and dictionary commitment in the same immutable generation manifest. A legacy v2 generation can be the immediate parent of the first v3 generation; that transition rebuilds the pack dictionary from the full current location set.
 
-For legacy two-HEAD stores, run `PruneArchiveIndexV2IGenerations` before `PruneArchivePackV2Generations`. For v3-only stores, the V2I GC scans extant V2 v3 manifests and preserves their page/dictionary roots; V2 generation GC owns generation leases and removes obsolete v3 manifests before a later V2I object-GC pass reclaims their objects. Active v3 snapshots hold the V2 generation lease, which therefore pins both payload and index objects. The pack-local `.dat.refs` sidecar remains GC/full-audit metadata; it is not the authoritative generation location index.
+For legacy two-HEAD stores, run `PruneArchiveIndexV2IGenerations` before `PruneArchivePackV2Generations`. For v3-only stores, run V2 pack GC first, then V2I object GC: the latter scans extant V2 v3 manifests and preserves their page/dictionary roots, while V2 generation GC removes obsolete v3 manifests. For mixed stores during transition, run V2I GC → V2 pack GC → V2I GC: when V3 is current, V2I GC retires the stale `ARCHIVE_INDEX_HEAD_V2I` and unleased legacy V2I generations, but preserves generations held by active legacy snapshots. The second V2I pass reclaims roots made unreachable by V2 GC. Active v3 snapshots hold the V2 generation lease, which pins both payload and index objects. The pack-local `.dat.refs` sidecar remains GC/full-audit metadata; it is not the authoritative generation location index.
 
-### Explicitly not complete
+### Remaining work after V3 integration
 
-- Stable repeated latency distributions, cold-cache range throughput, larger 1M+ entry memory curves, and long-running fuzz campaigns.
-- Path-copying; current construction rebuilds the full logical tree and measures exact byte-identical page reuse.
-- A single atomic publication commitment spanning V2 payload and V2I metadata HEADs; current combined publication is retryable and fail-closed but still two commits.
-- Replace the V2 flat `pack-refs.bin` table with V2I as the authoritative location index. Until this is integrated, the 31.32% alternative-encoding comparison is not a realized disk saving; the prototype is additive.
-- Full apples-to-apples V1/V2/V2I workload replay across shifted regions, sparse record updates, and repeated state subtrees.
-- A production cutover plan, migration, or default selection.
+- Stable repeated latency distributions, cold-cache range throughput, 1M+ entry memory curves, and long-running fuzz campaigns.
+- Path-copying; current construction rebuilds the logical tree in memory, while prefix-bucketed page grouping provides high persisted-page reuse for sparse large-index updates.
+- Larger production-shaped V1/V2/V3 workload replay beyond the 24 mutation-corpus/strategy pairs already measured, including datasets with hundreds of thousands to millions of chunks.
+- Explicit migration tooling and a production cutover plan. No existing store has been migrated, and no default change beyond the V3 writer API has been authorized.
 
 The append-only dictionary intentionally preserves historical entries. Pack liveness is determined by actual leaf references reachable from retained roots, not dictionary membership. Snapshot open must continue to validate the full tree before exposing the snapshot; page reads must verify content addresses; GC must validate all retained roots before deleting any generation, page, dictionary, or pack.
 
