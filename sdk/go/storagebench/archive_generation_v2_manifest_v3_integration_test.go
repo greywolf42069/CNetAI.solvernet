@@ -15,7 +15,7 @@ func TestPublishArchivePackV2GenerationV3UsesSingleHeadAndAuthoritativeIndex(t *
 	b := []byte("v3 second chunk")
 	archive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(a), Data: a}, {ID: chunkID(b), Data: b}}, nil)
 	if err != nil { t.Fatal(err) }
-	name, err := PublishArchivePackV2GenerationV3(base, "", archive)
+	name, err := PublishArchivePackV2Generation(base, "", archive)
 	if err != nil { t.Fatal(err) }
 	if _, err := os.Stat(filepath.Join(base, "ARCHIVE_INDEX_HEAD_V2I")); !os.IsNotExist(err) {
 		t.Fatalf("separate V2I HEAD exists: %v", err)
