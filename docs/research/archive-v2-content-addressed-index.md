@@ -210,7 +210,7 @@ V2I remains experimental. V1 and current V2 defaults are unchanged. No migration
 
 Two workflow-edit regressions occurred during targeted text replacement of the long YAML file. The workflow was restored from a canonical complete definition and checked to contain one Linux job and one macOS job. The current workflow includes V2I metadata accounting output and the V2I snapshot/range benchmarks. Do not treat the malformed-workflow runs as Go test failures.
 
-### Measured metadata and one-iteration benchmark smoke
+### Candidate replacement accounting and one-iteration benchmark smoke
 
 The CI accounting test uses 10,000 entries and eight pack IDs:
 
@@ -220,8 +220,9 @@ The CI accounting test uses 10,000 entries and eight pack IDs:
 | Pack dictionary | 304 |
 | Generation manifest | 192 |
 | HEAD | 104 |
-| **V2I total** | **549,464** |
-| Flat 80-byte-per-entry SLPR reference table + framing | 800,048 |
+| **V2I candidate replacement encoding** | **549,464** |
+| Existing flat 80-byte-per-entry SLPR reference table + framing | 800,048 |
+| **Current additive V2 + V2I prototype** | **1,349,512** |
 
 The V2I representation is **31.32% smaller than the flat table** for this synthetic 10k/eight-pack fixture when compared as alternative encodings. This is not a realized saving in the current prototype: V2 still persists the 800,048-byte flat reference table and V2I adds its 549,464-byte index, for 1,349,512 bytes combined—**68.68% more than flat-only**. V2I is currently a secondary validated index, not yet the replacement source of location metadata. This is not a workload-wide or device-write-amplification result.
 
