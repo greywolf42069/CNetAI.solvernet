@@ -40,7 +40,7 @@ func TestPublishAndLoadArchiveGenerationV2(t *testing.T) {
 	b := []byte("generation v2 payload B")
 	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(b), Data:b}}, nil)
 	if err != nil { t.Fatal(err) }
-	name, err := PublishArchivePackV2Generation(base, "", archive)
+	name, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil { t.Fatal(err) }
 	if len(name) != 64 { t.Fatalf("generation name length = %d", len(name)) }
 	snapshot, err := LoadArchiveGenerationV2Snapshot(base)
@@ -61,7 +61,7 @@ func TestPublishAndLoadArchiveGenerationV2(t *testing.T) {
 	newData := []byte("third generation payload")
 	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}, {ID:chunkID(newData), Data:newData}}, predecessor)
 	if err != nil { t.Fatal(err) }
-	secondName, err := PublishArchivePackV2Generation(base, name, second)
+	secondName, err := PublishArchivePackV2GenerationLegacy(base, name, second)
 	if err != nil { t.Fatalf("publish subset descendant: %v", err) }
 	secondSnapshot, err := LoadArchiveGenerationV2Snapshot(base)
 	if err != nil { t.Fatal(err) }
@@ -71,7 +71,7 @@ func TestPublishAndLoadArchiveGenerationV2(t *testing.T) {
 	if _, err := ReadArchivePackV2File(base, archive.ID, secondSnapshot.Locations); err != nil {
 		t.Fatalf("read inherited pack through subset descendant: %v", err)
 	}
-	if _, err := PublishArchivePackV2Generation(base, "", archive); !errors.Is(err, ErrArchiveGenerationV2Conflict) {
+	if _, err := PublishArchivePackV2GenerationLegacy(base, "", archive); !errors.Is(err, ErrArchiveGenerationV2Conflict) {
 		t.Fatalf("stale parent publication accepted: %v", err)
 	}
 }
@@ -81,7 +81,7 @@ func TestPublishArchiveGenerationV2RequiresImmediateParentLocation(t *testing.T)
 	a := []byte("parent chunk")
 	first, err := BuildArchivePackV2([]Chunk{{ID:chunkID(a), Data:a}}, nil)
 	if err != nil { t.Fatal(err) }
-	parent, err := PublishArchivePackV2Generation(base, "", first)
+	parent, err := PublishArchivePackV2GenerationLegacy(base, "", first)
 	if err != nil { t.Fatal(err) }
 	b := []byte("new chunk")
 	second, err := BuildArchivePackV2([]Chunk{{ID:chunkID(b), Data:b}}, nil)
@@ -92,7 +92,7 @@ func TestPublishArchiveGenerationV2RequiresImmediateParentLocation(t *testing.T)
 	if err != nil { t.Fatal(err) }
 	if _, err := WriteArchivePackV2File(base, other.ID, other.NewPack, other.Locations); err != nil { t.Fatal(err) }
 	second.Locations[chunkID(outside)] = other.Locations[chunkID(outside)]
-	if _, err := PublishArchivePackV2Generation(base, parent, second); !errors.Is(err, ErrArchiveGenerationV2) {
+	if _, err := PublishArchivePackV2GenerationLegacy(base, parent, second); !errors.Is(err, ErrArchiveGenerationV2) {
 		t.Fatalf("untracked predecessor pack reference accepted: %v", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestArchiveGenerationV2PublicationCrashRecovery(t *testing.T) {
 	oldData := []byte("old committed generation")
 	oldArchive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(oldData), Data:oldData}}, nil)
 	if err != nil { t.Fatal(err) }
-	parent, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	parent, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil { t.Fatal(err) }
 	newData := []byte("new candidate generation")
 	newArchive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(newData), Data:newData}}, nil)
@@ -118,7 +118,7 @@ func TestArchiveGenerationV2PublicationCrashRecovery(t *testing.T) {
 	if hex.EncodeToString(afterCrash.Generation[:]) != parent { t.Fatal("pre-HEAD crash changed visible HEAD") }
 	// Retrying the exact generation must reuse the already-published immutable
 	// directory and finish HEAD publication rather than failing on EEXIST.
-	recovered, err := PublishArchivePackV2Generation(base, parent, newArchive)
+	recovered, err := PublishArchivePackV2GenerationLegacy(base, parent, newArchive)
 	if err != nil { t.Fatalf("resume publication: %v", err) }
 	if recovered == parent { t.Fatal("recovery did not advance generation") }
 	afterRecovery, err := LoadArchiveGenerationV2Snapshot(base)
@@ -141,7 +141,7 @@ func TestArchiveGenerationV2PostHeadHookReportsCommittedState(t *testing.T) {
 	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil {
 		t.Fatalf("HEAD hook fired after commit but generation is unreadable: %v", err)
 	}
-	recoveredName, err := PublishArchivePackV2Generation(base, "", archive)
+	recoveredName, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil { t.Fatalf("post-HEAD retry was not idempotent: %v", err) }
 	if recoveredName != committedName { t.Fatalf("retry changed committed generation: %s != %s", recoveredName, committedName) }
 }
@@ -151,7 +151,7 @@ func TestLoadArchiveGenerationV2RejectsManifestAndReferenceTampering(t *testing.
 	data := []byte("tamper-evident generation")
 	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
 	if err != nil { t.Fatal(err) }
-	name, err := PublishArchivePackV2Generation(base, "", archive)
+	name, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
 	if err != nil { t.Fatal(err) }
 	dir := filepath.Join(base, "generations", name)
 	manifestPath := filepath.Join(dir, "manifest.bin")
@@ -173,7 +173,7 @@ func TestArchiveGenerationV2PackStageInterruptionIsGCRecoverable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	parent, err := PublishArchivePackV2GenerationLegacy(base, "", oldArchive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestArchiveGenerationV2PackStageInterruptionIsGCRecoverable(t *testing.T) {
 	if _, err := os.Stat(newPackPath); !os.IsNotExist(err) {
 		t.Fatalf("V2 GC did not reclaim uncommitted orphan pack: %v", err)
 	}
-	recovered, err := PublishArchivePackV2Generation(base, parent, newArchive)
+	recovered, err := PublishArchivePackV2GenerationLegacy(base, parent, newArchive)
 	if err != nil {
 		t.Fatalf("retry after orphan-pack collection failed: %v", err)
 	}
