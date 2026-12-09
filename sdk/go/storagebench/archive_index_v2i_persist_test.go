@@ -186,3 +186,88 @@ func TestArchiveIndexV2ISnapshotRejectsTamperedPage(t *testing.T) {
 		t.Fatal("tampered V2I page accepted")
 	}
 }
+
+func TestArchiveIndexV2IPublicationCrashRecovery(t *testing.T) {
+	stages := []string{
+		"v2i_pages_persisted",
+		"v2i_dictionary_persisted",
+		"v2i_generation_published",
+		"v2i_head_temp_synced",
+		"v2i_head_published",
+	}
+	for _, crashStage := range stages {
+		t.Run(crashStage, func(t *testing.T) {
+			base := t.TempDir()
+			data := []byte("V2I publication crash recovery " + crashStage)
+			archive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(data), Data: data}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			archiveName, err := PublishArchivePackV2Generation(base, "", archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata, err := LoadArchiveGenerationV2Snapshot(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records, dictionary, err := BuildArchiveIndexV2IRecords(metadata.Locations, ArchiveIndexV2IPackDictionary{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := hex.DecodeString(archiveName)
+			if err != nil || len(raw) != 32 {
+				t.Fatalf("invalid V2 generation name: %v", err)
+			}
+			var archiveID [32]byte
+			copy(archiveID[:], raw)
+			injected := errors.New("injected V2I publication interruption")
+			name, err := publishArchiveIndexV2IGenerationWithHook(base, "", archiveID, tree, dictionary, func(stage string) error {
+				if stage == crashStage {
+					return injected
+				}
+				return nil
+			})
+			if !errors.Is(err, injected) {
+				t.Fatalf("expected injected interruption at %s, got name=%s err=%v", crashStage, name, err)
+			}
+			if crashStage == "v2i_head_published" {
+				if name == "" {
+					t.Fatal("post-HEAD interruption did not report committed generation")
+				}
+				snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+				if err != nil {
+					t.Fatalf("post-HEAD state is not readable: %v", err)
+				}
+				_ = snapshot.Close()
+			} else {
+				if _, err := readArchiveIndexV2IHead(base); !os.IsNotExist(err) {
+					t.Fatalf("pre-HEAD interruption changed visible V2I HEAD: %v", err)
+				}
+			}
+			recovered, err := PublishArchiveIndexV2IGeneration(base, "", archiveID, tree, dictionary)
+			if err != nil {
+				t.Fatalf("retry did not recover exact generation: %v", err)
+			}
+			if crashStage == "v2i_head_published" && recovered != name {
+				t.Fatalf("post-HEAD retry changed generation: %s != %s", recovered, name)
+			}
+			snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, err := snapshot.ReadChunks([]ChunkID{chunkID(data)})
+			if err != nil || !bytes.Equal(got[chunkID(data)], data) {
+				_ = snapshot.Close()
+				t.Fatalf("recovered snapshot read failed: %v", err)
+			}
+			if err := snapshot.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
