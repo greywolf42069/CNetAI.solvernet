@@ -212,37 +212,33 @@ V2I remains experimental. V1 and current V2 defaults are unchanged. No migration
 
 Two workflow-edit regressions occurred during targeted text replacement of the long YAML file. The workflow was restored from a canonical complete definition and checked to contain one Linux job and one macOS job. The current workflow includes V2I metadata accounting output and the V2I snapshot/range benchmarks. Do not treat the malformed-workflow runs as Go test failures.
 
-### Candidate replacement accounting and one-iteration benchmark smoke
+### V3 authoritative metadata accounting and one-iteration benchmark smoke
 
-The CI accounting test uses 10,000 entries and eight pack IDs:
+The CI accounting test uses 10,000 entries and eight pack IDs. This now compares complete generation metadata under the two actual formats, including each format's manifest and the shared V2 HEAD:
 
-| Component | Serialized bytes |
-|---|---:|
-| 130 leaf + 4 internal 4 KiB pages | 548,864 |
-| Pack dictionary | 304 |
-| Generation manifest | 192 |
-| HEAD | 104 |
-| **V2I candidate replacement encoding** | **549,464** |
-| Existing flat 80-byte-per-entry SLPR reference table + framing | 800,048 |
-| **Current additive V2 + V2I prototype** | **1,349,512** |
+| Component | Legacy flat V2 | V2 manifest v3 |
+|---|---:|---:|
+| Location index | 800,048 B flat refs | 548,864 B pages |
+| Pack dictionary | — | 304 B |
+| Generation manifest | 112 B | 160 B |
+| Shared `ARCHIVE_HEAD_V2` | 104 B | 104 B |
+| **Total** | **800,264 B** | **549,432 B** |
 
-The V2I representation is **31.32% smaller than the flat table** for this synthetic 10k/eight-pack fixture when compared as alternative encodings. This is not a realized saving in the current prototype: V2 still persists the 800,048-byte flat reference table and V2I adds its 549,464-byte index, for 1,349,512 bytes combined—**68.68% more than flat-only**. V2I is currently a secondary validated index, not yet the replacement source of location metadata. These figures compare only the location-index representation and V2I-specific root metadata; they exclude payload packs, pack-local sidecars, the common V2 generation manifest, and filesystem block rounding. This is not a workload-wide or device-write-amplification result.
+For this synthetic 10k/eight-pack fixture, v3 is **31.34% smaller** than the legacy flat generation metadata, saving 250,832 serialized bytes. New generations actually omit generation-level `pack-refs.bin`; this is no longer an additive candidate comparison. Payload packs and their pack-local `.dat.refs` sidecars are common to both compared layouts and are excluded, as are filesystem block rounding and device-level write amplification. The 10k/eight-pack accounting is a format fixture, not a workload-wide result.
 
-At the pre-sidecar-deferral revision, one-iteration Linux smoke measured V2I snapshot open at 13.37 ms / 15.32 MB allocated and V2 pack snapshot open at 9.40 ms / 11.47 MB. After sidecar deferral, compact references, streaming validation, and fixed-buffer raw-page validation, two one-iteration runs measured:
+The first green Linux smoke on the V3 streaming snapshot path (run #860, one iteration per benchmark) measured:
 
-- V2I snapshot open, 10k entries: 4.67–4.91 ms / 5.71 MB allocated
-- V2 pack snapshot open baseline, 10k entries: 2.32–3.35 ms / 4.94 MB allocated
-- V2I point lookup: 47.9–51.6 µs / 27.8 KB allocated
-- V2I read of 32 chunks: 0.534–0.795 ms / 372 KB allocated
-- V2I range of 32 keys: 70.7–89.0 µs / 42.4 KB allocated
-- V2I tree build: 2.54–2.84 ms for 10k entries; 22.92–29.49 ms for 100k entries
-- V2I snapshot open, 100k entries: 43.86–52.05 ms / 57.23–57.25 MB allocated
-- V2 pack snapshot open baseline, 100k entries: 18.55–32.59 ms / 49.72 MB allocated
+- V2I snapshot open, 10k entries: 3.24 ms / 773 KB allocated
+- V2 pack snapshot open, 10k entries: 2.94 ms / 781 KB allocated
+- V2I point lookup: 74.8 µs / 27.8 KB allocated
+- V2I read of 32 chunks: 1.09 ms / 735 KB allocated
+- V2I range of 32 keys: 74.0 µs / 42.3 KB allocated
+- V2I tree build: 2.92 ms for 10k entries; 24.85 ms for 100k entries
+- V2I snapshot open, 100k entries: 25.47 ms / 7.54 MB allocated
+- V2 pack snapshot open baseline, 100k entries: 23.92 ms / 7.58 MB allocated
+- Post-GC retained heap at 100k: 1,872 B for V2I snapshot versus 1,408 B for V2-only snapshot
 
-The 100k one-iteration allocation figures include temporary allocation churn, not just retained memory. A separate post-GC heap-delta smoke measured 8,005,592 bytes retained for the V2I snapshot and 8,004,768 bytes for the V2-only snapshot: about **824 bytes of additional retained heap** in this fixture. This is a diagnostic heap delta, not RSS.
-
-The raw-page validator reduced 100k V2I open allocation from 87.46 MB to 57.25 MB and open time from 90.30 ms to 43.86 ms at the compared revisions. Timing varies substantially between one-iteration runs; allocations are much more stable. These are smoke measurements, not stable latency distributions. Repeated multi-run and cold-cache distributions remain outstanding.
-
+The streaming V3 reader no longer materializes a per-chunk location array when opening a snapshot. It validates the complete tree from fixed-size pages, retains only the dictionary and distinct referenced pack IDs, and performs point reads through a bounded 128-page cache. Compared with the earlier additive prototype's 100k open at 57.25 MB allocated and roughly 8.0 MB retained, the V3 path reduced one-iteration allocation by about **86.8%** and retained heap by more than 99.9% in this fixture. These are one-iteration smoke measurements, not stable latency distributions or RSS; repeated/cold-cache distributions and larger entry-count curves remain outstanding.
 ### Publication and GC semantics
 
 Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD protocol is superseded for new writes by V2 manifest v3; the public `PublishArchivePackV2WithIndex` entry point now writes v3 and commits once through `ARCHIVE_HEAD_V2`.
