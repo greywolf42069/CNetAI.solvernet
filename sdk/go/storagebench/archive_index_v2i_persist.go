@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -86,7 +87,7 @@ func writeArchiveIndexV2IImmutableObject(baseDir, directory, name string, data [
 	}
 	if n != len(data) {
 		_ = stage.Close()
-		return "", os.ErrInvalid
+		return "", io.ErrShortWrite
 	}
 	if err := stage.Sync(); err != nil {
 		_ = stage.Close()
@@ -161,7 +162,11 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	currentHead, err := readArchiveIndexV2IHead(baseDir)
 	if err == nil {
 		currentName = hex.EncodeToString(currentHead.Generation[:])
-		currentManifestPath := filepath.Join(archiveIndexV2IGenerationPath(baseDir, currentHead.Generation), "manifest.bin")
+		currentGenerationPath := archiveIndexV2IGenerationPath(baseDir, currentHead.Generation)
+		if dirErr := validateArchiveV2Directory(currentGenerationPath); dirErr != nil {
+			return "", dirErr
+		}
+		currentManifestPath := filepath.Join(currentGenerationPath, "manifest.bin")
 		currentManifestBytes, readErr := readArchiveV2RegularFile(currentManifestPath)
 		if readErr != nil {
 			return "", readErr
@@ -171,7 +176,21 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 			return "", ErrArchiveIndexV2IGeneration
 		}
 		previous = currentID
-		_ = currentManifest
+		if currentName != expectedParent {
+			if currentManifest.ArchiveGeneration == archiveGeneration &&
+				currentManifest.Root == tree.Root &&
+				currentManifest.DictionaryHash == dictionaryHash &&
+				currentManifest.DictionarySize == uint64(len(dictionaryBytes)) &&
+				currentManifest.EntryCount == tree.EntryCount &&
+				currentManifest.PageCount == uint64(len(tree.Pages)) &&
+				currentManifest.Depth == tree.Depth {
+				return currentName, nil
+			}
+			return "", ErrArchiveIndexV2IConflict
+		}
+		if currentManifest.ArchiveGeneration != archiveSnapshot.Previous {
+			return "", ErrArchiveIndexV2IConflict
+		}
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
@@ -199,6 +218,9 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	if err := validateArchiveV2Directory(gensDir); err != nil {
 		return "", err
 	}
+	if err := syncDirectory(baseDir); err != nil {
+		return "", err
+	}
 	stage, err := os.MkdirTemp(gensDir, ".stage-generation-")
 	if err != nil {
 		return "", err
@@ -218,6 +240,9 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	}
 	final := archiveIndexV2IGenerationPath(baseDir, generation)
 	if _, statErr := os.Lstat(final); statErr == nil {
+		if dirErr := validateArchiveV2Directory(final); dirErr != nil {
+			return "", dirErr
+		}
 		existing, readErr := readArchiveV2RegularFile(filepath.Join(final, "manifest.bin"))
 		if readErr != nil || !bytes.Equal(existing, manifest) {
 			if readErr != nil {
