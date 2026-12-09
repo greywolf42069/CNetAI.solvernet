@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"encoding/hex"
 	"os"
@@ -149,5 +150,23 @@ func TestArchiveIndexV2IPageStoreRejectsCorruptCompressedPage(t *testing.T) {
 	if err := os.WriteFile(path, stored, 0o600); err != nil { t.Fatal(err) }
 	if _, _, err := ReadArchiveIndexV2IPage(dir, id); err == nil {
 		t.Fatal("corrupt compressed page accepted")
+	}
+}
+
+func TestArchiveIndexV2IPageStorageSkipsMarginalCompression(t *testing.T) {
+	leaves := make([]ArchiveIndexV2ILeaf, ArchiveIndexV2ILeafCapacity)
+	for i := range leaves {
+		id := sha256.Sum256([]byte(fmtPageID(ArchiveIndexV2IPageID{byte(i), byte(i >> 8)})))
+		leaves[i] = ArchiveIndexV2ILeaf{
+			ID: ChunkID(id), PackIndex: 0, Offset: uint64(i)*96,
+			StoredLength: 64, PlainLength: 64,
+		}
+	}
+	raw, _, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level:0, Leaves:leaves})
+	if err != nil { t.Fatal(err) }
+	stored, err := encodeArchiveIndexV2IPageStorage(raw)
+	if err != nil { t.Fatal(err) }
+	if len(stored) != len(raw) {
+		t.Fatalf("nearly-full random page compressed for marginal savings: raw=%d stored=%d", len(raw), len(stored))
 	}
 }
