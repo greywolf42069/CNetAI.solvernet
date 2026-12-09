@@ -113,7 +113,16 @@ func archiveV2GenerationID(previous, refsHash [32]byte, refsSize uint64) [32]byt
 // pack is durable. expectedParent is the V2 HEAD observed when the caller built
 // the predecessor map (empty for the first generation); a mismatch rejects a
 // stale writer rather than publishing references against the wrong parent.
+// PublishArchivePackV2Generation publishes a new V2 generation using the
+// authoritative V2I index in an SLGM v3 manifest and one ARCHIVE_HEAD_V2 commit.
 func PublishArchivePackV2Generation(baseDir, expectedParent string, archive ArchivePackV2) (string, error) {
+	return PublishArchivePackV2GenerationV3(baseDir, expectedParent, archive)
+}
+
+// PublishArchivePackV2GenerationLegacy writes the historical flat-reference
+// SLGM v2 format. It exists for legacy fixture construction and compatibility
+// tooling only; new archive generations must use PublishArchivePackV2Generation.
+func PublishArchivePackV2GenerationLegacy(baseDir, expectedParent string, archive ArchivePackV2) (string, error) {
 	return publishArchivePackV2GenerationWithHook(baseDir, expectedParent, archive, nil)
 }
 
