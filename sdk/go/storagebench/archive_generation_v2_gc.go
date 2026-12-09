@@ -299,6 +299,10 @@ func loadArchiveGenerationV2ByName(baseDir, name string) (ArchiveGenerationV2Sna
 	if err := validateArchiveV2Directory(dir); err != nil { return snapshot, err }
 	manifestBytes, err := readArchiveV2RegularFile(filepath.Join(dir, "manifest.bin"))
 	if err != nil { return snapshot, err }
+	if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
+		snapshot, _, err = loadArchiveGenerationV2V3Snapshot(baseDir, expected, manifestBytes)
+		return snapshot, err
+	}
 	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
 	if err != nil || generation != expected { return snapshot, ErrArchiveGenerationV2 }
 	refs, err := readArchiveV2RegularFile(filepath.Join(dir, "pack-refs.bin"))
