@@ -278,6 +278,9 @@ type archiveGenerationV2CompactSnapshot struct {
 	Generation [32]byte
 	Previous [32]byte
 	Locations []ArchivePackV2LocationEntry
+	V3Manifest *ArchiveGenerationV2ManifestV3
+	Dictionary ArchiveIndexV2IPackDictionary
+	PackIDs []ArchivePackID
 }
 
 func loadArchiveGenerationV2SnapshotEntries(baseDir string) (archiveGenerationV2CompactSnapshot, error) {
@@ -303,9 +306,7 @@ func loadArchiveGenerationV2SnapshotEntries(baseDir string) (archiveGenerationV2
 		return snapshot, ErrArchiveGenerationV2
 	}
 	if len(manifestBytes) > 4 && manifestBytes[4] == 3 {
-		v3, entries, err := loadArchiveGenerationV2V3Snapshot(baseDir, head.Generation, manifestBytes)
-		if err != nil { return snapshot, err }
-		return archiveGenerationV2CompactSnapshot{Generation: v3.Generation, Previous: v3.Previous, Locations: entries}, nil
+		return loadArchiveGenerationV2V3CompactSnapshot(baseDir, head.Generation, manifestBytes)
 	}
 	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
 	if err != nil || generation != head.Generation {
