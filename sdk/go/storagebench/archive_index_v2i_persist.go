@@ -149,13 +149,6 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 		return "", err
 	}
 	defer unlock()
-	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil {
-		return "", err
-	}
-	if _, err := writeArchiveIndexV2IImmutableObjectLocked(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes); err != nil {
-		return "", err
-	}
-
 	archiveSnapshot, err := LoadArchiveGenerationV2Snapshot(baseDir)
 	if err != nil {
 		return "", err
@@ -202,6 +195,14 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	}
 	if currentName != expectedParent {
 		return "", ErrArchiveIndexV2IConflict
+	}
+	// Only stage immutable pages and dictionary after both V2 and V2I parent
+	// checks pass. The publication lock prevents GC from racing this staging.
+	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil {
+		return "", err
+	}
+	if _, err := writeArchiveIndexV2IImmutableObjectLocked(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes); err != nil {
+		return "", err
 	}
 
 	manifest, generation, err := EncodeArchiveIndexV2IGenerationManifest(ArchiveIndexV2IGenerationManifest{
