@@ -265,6 +265,56 @@ func readArchiveGenerationV2Head(baseDir string) (ArchiveGenerationV2Head, error
 // LoadArchiveGenerationV2Snapshot validates HEAD, generation manifest, and
 // the canonical reference table. It deliberately does not open or hash packs;
 // readers must acquire the generation lease before opening referenced packs.
+type archiveGenerationV2CompactSnapshot struct {
+	Generation [32]byte
+	Previous [32]byte
+	Locations []ArchivePackV2LocationEntry
+}
+
+func loadArchiveGenerationV2SnapshotEntries(baseDir string) (archiveGenerationV2CompactSnapshot, error) {
+	var snapshot archiveGenerationV2CompactSnapshot
+	head, err := readArchiveGenerationV2Head(baseDir)
+	if err != nil {
+		return snapshot, err
+	}
+	name := hex.EncodeToString(head.Generation[:])
+	gensDir := filepath.Join(baseDir, "generations")
+	if err := validateArchiveV2Directory(gensDir); err != nil {
+		return snapshot, err
+	}
+	dir := filepath.Join(gensDir, name)
+	if err := validateArchiveV2Directory(dir); err != nil {
+		return snapshot, err
+	}
+	manifestBytes, err := readArchiveV2RegularFile(filepath.Join(dir, "manifest.bin"))
+	if err != nil {
+		return snapshot, err
+	}
+	if sha256.Sum256(manifestBytes) != head.ManifestHash {
+		return snapshot, ErrArchiveGenerationV2
+	}
+	manifest, generation, err := DecodeArchiveGenerationV2Manifest(manifestBytes)
+	if err != nil || generation != head.Generation {
+		return snapshot, ErrArchiveGenerationV2
+	}
+	refs, err := readArchiveV2RegularFile(filepath.Join(dir, "pack-refs.bin"))
+	if err != nil {
+		return snapshot, err
+	}
+	if uint64(len(refs)) != manifest.ReferencesSize || sha256.Sum256(refs) != manifest.ReferencesHash {
+		return snapshot, ErrArchiveGenerationV2
+	}
+	locations, err := DecodeArchivePackV2LocationEntries(refs, uint32(len(refs)/archivePackV2LocationSize))
+	if err != nil {
+		return snapshot, err
+	}
+	return archiveGenerationV2CompactSnapshot{
+		Generation: head.Generation,
+		Previous: manifest.Previous,
+		Locations: locations,
+	}, nil
+}
+
 func LoadArchiveGenerationV2Snapshot(baseDir string) (ArchiveGenerationV2Snapshot, error) {
 	var snapshot ArchiveGenerationV2Snapshot
 	head, err := readArchiveGenerationV2Head(baseDir)
