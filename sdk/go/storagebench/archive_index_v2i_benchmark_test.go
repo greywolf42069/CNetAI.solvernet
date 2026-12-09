@@ -248,3 +248,35 @@ func BenchmarkArchiveIndexV2IPackSnapshotRetainedHeap100k(b *testing.B) {
 	}
 	b.ReportMetric(float64(retained), "retained-B")
 }
+
+func BenchmarkArchiveIndexV2ITreeSparseUpdate100k(b *testing.B) {
+	const entries, packs = 100000, 8
+	records := make([]ArchiveIndexV2ILeaf, entries)
+	for i := range records {
+		bucket, sequence := i%16, i/16
+		records[i] = ArchiveIndexV2ILeaf{
+			ID: ChunkID{byte(bucket << 4), byte(sequence >> 16), byte(sequence >> 8), byte(sequence)},
+			PackIndex: uint32(i % packs), Offset: uint64(i) * 128,
+			StoredLength: 96, PlainLength: 96,
+		}
+	}
+	previous, err := BuildArchiveIndexV2ITree(records, packs)
+	if err != nil { b.Fatal(err) }
+	updated := append([]ArchiveIndexV2ILeaf(nil), records...)
+	updated = append(updated, ArchiveIndexV2ILeaf{
+		ID: ChunkID{0x30, 0, 0x18, 0x6a}, PackIndex: 3,
+		Offset: uint64(entries) * 128, StoredLength: 96, PlainLength: 96,
+	})
+	b.ReportAllocs()
+	b.ResetTimer()
+	var reused, newPages uint64
+	for i := 0; i < b.N; i++ {
+		next, err := BuildArchiveIndexV2ITree(updated, packs, previous.Pages)
+		if err != nil { b.Fatal(err) }
+		reused = next.ReusedPageCount
+		newPages = uint64(len(next.Pages)) - reused
+	}
+	b.ReportMetric(float64(reused), "reused-pages/op")
+	b.ReportMetric(float64(newPages), "new-pages/op")
+	b.ReportMetric(float64(len(previous.Pages)), "base-pages")
+}
