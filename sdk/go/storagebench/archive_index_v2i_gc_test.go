@@ -245,3 +245,123 @@ func mustDecodeV2IGeneration(t *testing.T, name string) [32]byte {
 	return id
 }
 
+
+func TestPruneArchivePackV2GenerationsRespectsV2IRootsUntilV2IGC(t *testing.T) {
+	base := t.TempDir()
+	oldData := []byte("V2I coordinated GC old payload")
+	oldArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(oldData), Data: oldData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2I, oldDictionary, _ := publishTestV2I(t, base, oldV2, oldMetadata.Locations, ArchiveIndexV2IPackDictionary{}, "")
+
+	newData := []byte("V2I coordinated GC new payload")
+	newArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(newData), Data: newData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = publishTestV2I(t, base, newV2, newMetadata.Locations, oldDictionary, oldV2I)
+	oldV2Dir := filepath.Join(base, "generations", oldV2)
+	oldPackPath := filepath.Join(base, "packs", hex.EncodeToString(oldArchive.ID[:])+".dat")
+
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(oldV2Dir); err != nil {
+		t.Fatalf("V2 GC removed an archive generation still named by V2I: %v", err)
+	}
+	if _, err := os.Stat(oldPackPath); err != nil {
+		t.Fatalf("V2 GC removed a pack still reachable from V2I: %v", err)
+	}
+
+	if _, err := PruneArchiveIndexV2IGenerations(base, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(oldV2Dir); !os.IsNotExist(err) {
+		t.Fatalf("V2 GC did not reclaim generation after V2I root removal: %v", err)
+	}
+	if _, err := os.Stat(oldPackPath); !os.IsNotExist(err) {
+		t.Fatalf("V2 GC did not reclaim pack after V2I root removal: %v", err)
+	}
+	current, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer current.Close()
+	got, _, err := current.ReadChunks([]ChunkID{chunkID(newData)})
+	if err != nil || !bytes.Equal(got[chunkID(newData)], newData) {
+		t.Fatalf("current V2I data unavailable after coordinated GC: %v", err)
+	}
+}
+
+func TestPruneArchivePackV2GenerationsFailsClosedOnCorruptV2IRoot(t *testing.T) {
+	base := t.TempDir()
+	oldData := []byte("V2I referenced predecessor")
+	oldArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(oldData), Data: oldData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2, err := PublishArchivePackV2Generation(base, "", oldArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldV2I, oldDictionary, _ := publishTestV2I(t, base, oldV2, oldMetadata.Locations, ArchiveIndexV2IPackDictionary{}, "")
+
+	newData := []byte("V2I current generation")
+	newArchive, err := BuildArchivePackV2([]Chunk{{ID: chunkID(newData), Data: newData}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newV2, err := PublishArchivePackV2Generation(base, oldV2, newArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newMetadata, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, tree := publishTestV2I(t, base, newV2, newMetadata.Locations, oldDictionary, oldV2I)
+	var root ArchiveIndexV2IPageID
+	for id := range tree.Pages {
+		root = id
+		break
+	}
+	rootPath := filepath.Join(base, archiveIndexV2IPageDirectory, hex.EncodeToString(root[:])+".page")
+	page, err := os.ReadFile(rootPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page[100] ^= 1
+	if err := os.WriteFile(rootPath, page, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PruneArchivePackV2Generations(base, 1); err == nil {
+		t.Fatal("V2 GC accepted corrupted V2I retained root")
+	}
+	if _, err := os.Stat(filepath.Join(base, "generations", oldV2)); err != nil {
+		t.Fatalf("V2 GC deleted predecessor before validating V2I roots: %v", err)
+	}
+}
