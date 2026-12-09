@@ -177,34 +177,48 @@ Implemented in `sdk/go/storagebench`:
 - `archive_index_v2i_lookup.go`: point lookup with page-hash verification, descending-level checks, and selected-path fence checks. Full-tree validation remains the required snapshot-open trust boundary; point lookup alone is not a substitute for it.
 - `archive_index_v2i_records.go`: conversion from V2 pack locations into compact leaves while preserving the predecessor dictionary prefix and appending new pack IDs deterministically.
 - `archive_index_v2i_generation.go`: canonical fixed-width `SLIM` generation manifest and `SLIH` HEAD codecs. The manifest binds the V2 archive generation, predecessor V2I generation, root page ID, dictionary hash/size, entry/page counts, and tree depth; generation IDs are content-derived.
-- `archive_index_v2i_store.go`: first durable page-store layer. It validates pages before writes, stages and syncs page bytes, publishes by no-overwrite hard link, syncs the containing directory, verifies existing bytes before reuse, and reads pages through no-follow regular-file opens. Tree persistence is deterministic and deliberately does not publish a generation root.
-- Tests cover codec round trips, checksum corruption, fuzz decoder seeds, leaf/internal capacities, multi-level trees, deterministic roots, cross-generation page reuse, invalid references, unreachable pages, point lookups, corruption, durable round trips, idempotence, tampered destinations, and symlink destinations.
+- `archive_index_v2i_store.go` and `archive_index_v2i_persist.go`: durable content-addressed page and dictionary objects, immutable generation manifests, and atomic V2I HEAD publication. Publication holds the archive lock across staging and HEAD replacement so GC cannot delete not-yet-reachable objects. Crash-before-HEAD artifacts are reusable on retry.
+- `archive_index_v2i_snapshot.go`: leased snapshots pin both the V2 payload generation and V2I metadata generation. Open validates the manifest/head hashes, dictionary, complete reachable tree, tree dimensions, V2 generation match, and every V2I leaf against the exact V2 location table. Reads use V2I point lookup before content-ID-checked V2 pack reads.
+- `archive_index_v2i_gc.go`: page/dictionary/generation reachability GC. It retains the current ancestry depth and active leases, validates every retained tree/dictionary/payload reference before deletion, and preserves pages shared by retained roots.
+- `archive_generation_v2_gc.go`: V2 pack GC now treats every extant V2I generation as a reference to its associated V2 archive generation. Run V2I GC before V2 pack GC to remove old V2I roots and then reclaim their now-unreferenced payload packs.
+- Tests cover codec round trips/corruption, decoder fuzz seeds, multi-level trees, deterministic roots, cross-generation page reuse, page-store idempotence and symlink defense, generation/head checksums, V2I publication and snapshot reads, V2/V2I head mismatch, active leases, shared-page retention, corruption fail-closed behavior, and coordinated V2I/V2 pack reclamation.
 
-The V2I format remains experimental. V1 and current V2 publication, readers, and GC are unchanged. No default switch, migration, or cutover is authorized.
+V2I remains experimental. V1 and current V2 defaults are unchanged. No migration, default switch, or cutover is authorized.
 
 ## 11. Verification and remaining implementation boundary
 
-### Verified baseline
+### Verified CI
 
-Corrected-head CI on `9df4a062d372084e98e3282e80591d9573bce270` completed successfully:
+- Runs #605 (push) and #606 (pull request) passed on corrected V2I codec/tree baseline `9df4a06`; both Linux test and macOS archive jobs succeeded.
+- Runs #613/#614 passed on page-store code `51d0ea6`; Linux test/race/vet/benchmark gates and macOS archive job succeeded.
+- Runs #625/#626 passed the V2I generation-manifest/HEAD codec tests.
+- Runs #628/#629 passed the V2I publication code build and existing test suite.
+- Runs #649/#650 passed V2I page/generation GC tests on Linux.
+- Run #652 passed the complete Linux gate, including test, race, vet, all benchmark smoke steps, and standard-library-only dependency check.
+- Runs #654/#655 passed after restoring the workflow to exactly one Linux job and one macOS job. The macOS test selection now includes V2I tests.
+- The V2-to-V2I GC coordination change and its additional integration tests are newer than #655; runs #656–#659 are the relevant in-flight verification set. Do not treat #655 as validation of those later commits.
 
-- Run #605 (push): Linux `test` and macOS `archive-macos` both succeeded.
-- Run #606 (pull request): Linux `test` and macOS `archive-macos` both succeeded.
-- Linux gate included uncached Go tests, race tests, vet, benchmark smoke steps, the V2I codec/tree tests, the 10,000-entry metadata accounting test, and the standard-library-only dependency check.
-- macOS gate passed the configured archive durability/process-lock test selection.
+An intermediate workflow-edit commit produced run #653 failure because the YAML command was unterminated and the macOS job duplicated. That workflow was replaced with a canonical single-Linux/single-macOS definition; #654/#655 verified the repair. This was a CI configuration regression, not a Go test failure.
 
-The first page-store CI attempt exposed a compile typo (`ErrArchiveIndexV2PageStore` instead of the declared `ErrArchiveIndexV2IPageStore`) before behavioral tests ran. The symbol was corrected. The subsequent page-store test and hardening commits are newer than the #605/#606 baseline; their own CI runs must pass before the page-store milestone is treated as verified. Do not roll the baseline success forward to later commits.
+### Important publication and GC semantics
 
-### Explicitly not implemented
+V2 and V2I still have separate HEAD files. The V2 generation is committed first; V2I publication then commits its manifest and V2I HEAD. A crash or failure between those commits leaves a detectable V2/V2I generation mismatch, and V2I snapshot open fails closed. There is not yet a single atomic HEAD that commits both layers together.
 
-- Durable publication/loading of the V2I generation manifest, dictionary object, and separate V2I HEAD; the codecs exist, but no filesystem generation publisher/loader currently uses them.
-- Leased V2I snapshots that validate the complete tree and pin page descriptors.
-- Page reachability GC integrated with V2 generation retention and leases.
-- Atomic generation publication that binds V2 payload references, dictionary, root, page inventory, and predecessor lineage in one durable commitment.
+After the first V2I generation is established, each subsequent V2 generation must be followed immediately by its V2I generation: the publisher checks that the predecessor V2 generation equals the archive generation named by the current V2I manifest. Skipping V2I publication for an intermediate V2 generation is rejected rather than silently creating a discontinuous index lineage.
+
+GC order is:
+1. `PruneArchiveIndexV2IGenerations(baseDir, keep)`
+2. `PruneArchivePackV2Generations(baseDir, keep)`
+
+V2 pack GC preserves every V2 archive generation still named by an extant V2I generation, including old roots not in the V2 HEAD ancestry retention window. After V2I GC removes those old V2I manifests, a subsequent V2 pack GC can reclaim their V2 generations and packs. Active V2I snapshots hold both leases.
+
+### Explicitly not complete
+
+- Fault-injection/crash-recovery tests for every V2I publication boundary (page staging, dictionary staging, manifest directory publication, and V2I HEAD rename).
+- A single atomic publication commitment spanning V2 payload references and V2I metadata; current two-HEAD behavior is fail-closed but may temporarily make the V2I view unavailable after a crash.
 - Path-copying; current construction rebuilds the full logical tree and measures exact page-byte reuse.
-- Direct-pack-ID 80-byte leaf control measurements and a full apples-to-apples V1/V2/V2I workload replay.
+- A direct-pack-ID 80-byte leaf control and full apples-to-apples V1/V2/V2I workload replay.
 - Stable repeated latency distributions, cold-cache page I/O, range traversal cost, and long-running fuzz campaigns.
+- A production cutover plan, migration, or default selection.
 
-The append-only dictionary intentionally preserves historical entries. GC must derive pack liveness from pack indices actually referenced by leaves reachable from every retained or leased root—not from dictionary membership. A future V2I snapshot must acquire its lease under the existing shared publication lock before opening pages or packs. GC must validate all retained roots, dictionaries, reachable pages, and pack metadata before deleting anything, and must fail closed on corruption.
-
-The immediate next milestone is durable publication/loading of the new V2I manifest, dictionary, and HEAD, then a leased V2I snapshot, followed by page-and-pack reachability GC. Keep this separate from current V2 until crash, adversarial, Linux/macOS, and economics evidence is complete.
+The append-only dictionary intentionally preserves historical entries. Pack liveness is determined by actual leaf references reachable from retained roots, not dictionary membership. V2I snapshots must continue to acquire leases under the shared publication lock before exposing pages or packs. Any future format change must preserve full-tree validation on snapshot open and fail closed on a missing page, dictionary mismatch, archive-generation mismatch, or lease acquisition failure.
