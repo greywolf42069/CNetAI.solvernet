@@ -24,55 +24,34 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 	const entries, packs = 10000, 8
 	records, packCount := archiveIndexV2IMetadataFixture(entries, packs)
 	tree, err := BuildArchiveIndexV2ITree(records, packCount)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	dictionary := ArchiveIndexV2IPackDictionary{PackIDs: make([]ArchivePackID, packs)}
-	for i := range dictionary.PackIDs {
-		dictionary.PackIDs[i][0] = byte(i + 1)
-	}
+	for i := range dictionary.PackIDs { dictionary.PackIDs[i][0] = byte(i + 1) }
 	dictionaryBytes, err := EncodeArchiveIndexV2IPackDictionary(dictionary)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	dictionaryHash := sha256.Sum256(dictionaryBytes)
-	var archiveGeneration [32]byte
-	archiveGeneration[0] = 1
-	manifestBytes, generation, err := EncodeArchiveIndexV2IGenerationManifest(ArchiveIndexV2IGenerationManifest{
-		ArchiveGeneration: archiveGeneration,
-		Root: tree.Root,
-		DictionaryHash: dictionaryHash,
-		DictionarySize: uint64(len(dictionaryBytes)),
-		EntryCount: tree.EntryCount,
-		PageCount: uint64(len(tree.Pages)),
-		Depth: tree.Depth,
+	manifestBytes, generation, err := EncodeArchiveGenerationV2ManifestV3(ArchiveGenerationV2ManifestV3{
+		Root: tree.Root, DictionaryHash: dictionaryHash, DictionarySize: uint64(len(dictionaryBytes)),
+		EntryCount: tree.EntryCount, PageCount: uint64(len(tree.Pages)), Depth: tree.Depth,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	headBytes, err := EncodeArchiveIndexV2IGenerationHead(ArchiveIndexV2IGenerationHead{
-		Generation: generation,
-		ManifestHash: sha256.Sum256(manifestBytes),
+	if err != nil { t.Fatal(err) }
+	headBytes, err := EncodeArchiveGenerationV2Head(ArchiveGenerationV2Head{
+		Generation: generation, ManifestHash: sha256.Sum256(manifestBytes),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	flatBytes := uint64(16 + entries*80 + 32)
+	if err != nil { t.Fatal(err) }
+	flatRefsBytes := uint64(16 + entries*80 + 32)
+	flatTotal := flatRefsBytes + archiveV2ManifestSize + archiveV2HeadSize
 	pageBytes := uint64(len(tree.Pages) * ArchiveIndexV2IPageSize)
-	pagedBytes := pageBytes + uint64(len(dictionaryBytes)+len(manifestBytes)+len(headBytes))
-	if pagedBytes >= flatBytes {
-		t.Fatalf("candidate V2I replacement encoding exceeds flat table: pages=%d candidate=%d flat=%d", len(tree.Pages), pagedBytes, flatBytes)
+	v3Total := pageBytes + uint64(len(dictionaryBytes)+len(manifestBytes)+len(headBytes))
+	if v3Total >= flatTotal {
+		t.Fatalf("V3 authoritative index did not beat legacy flat metadata: pages=%d v3=%d legacy=%d", len(tree.Pages), v3Total, flatTotal)
 	}
-	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
-		t.Fatal(err)
-	}
-	candidateSavings := 100 * (1 - float64(pagedBytes)/float64(flatBytes))
-	currentCombined := flatBytes + pagedBytes
-	currentOverhead := 100 * float64(pagedBytes) / float64(flatBytes)
-	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d manifest_bytes=%d head_bytes=%d V2I_candidate=%d flat_SLPR=%d candidate_replacement_savings=%.2f%% current_additive_total=%d current_additive_overhead=%.2f%%",
+	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil { t.Fatal(err) }
+	savings := 100 * (1 - float64(v3Total)/float64(flatTotal))
+	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d v3_manifest_bytes=%d shared_head_bytes=%d V3_total=%d legacy_flat_refs=%d legacy_manifest_bytes=%d legacy_head_bytes=%d legacy_total=%d realized_metadata_reduction=%.2f%%",
 		entries, packs, tree.LeafPageCount, tree.InternalPageCount, tree.Depth, pageBytes,
-		len(dictionaryBytes), len(manifestBytes), len(headBytes), pagedBytes, flatBytes,
-		candidateSavings, currentCombined, currentOverhead)
+		len(dictionaryBytes), len(manifestBytes), len(headBytes), v3Total, flatRefsBytes,
+		archiveV2ManifestSize, archiveV2HeadSize, flatTotal, savings)
 }
 
 func BenchmarkArchiveIndexV2ITreeBuild(b *testing.B) {
