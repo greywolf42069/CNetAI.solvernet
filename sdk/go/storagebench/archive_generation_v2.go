@@ -120,13 +120,22 @@ func PublishArchivePackV2Generation(baseDir, expectedParent string, archive Arch
 func publishArchivePackV2GenerationWithHook(baseDir, expectedParent string, archive ArchivePackV2, hook func(string) error) (string, error) {
 	refs, err := EncodeArchivePackV2Locations(archive.Locations)
 	if err != nil { return "", err }
-	if archive.ID != (ArchivePackID{}) {
-		if _, err := WriteArchivePackV2File(baseDir, archive.ID, archive.NewPack, archive.Locations); err != nil { return "", err }
-	} else if len(archive.NewPack) != 0 { return "", ErrArchiveGenerationV2 }
+	if archive.ID == (ArchivePackID{}) && len(archive.NewPack) != 0 {
+		return "", ErrArchiveGenerationV2
+	}
 	if err := os.MkdirAll(baseDir, 0o700); err != nil { return "", err }
 	unlock, err := acquireChunkArchiveLock(baseDir)
 	if err != nil { return "", err }
 	defer unlock()
+	if archive.ID != (ArchivePackID{}) {
+		packLocations := archivePackV2LocationsForPack(archive.ID, archive.Locations)
+		if _, err := writeArchivePackV2FileLocked(baseDir, archive.ID, archive.NewPack, packLocations); err != nil {
+			return "", err
+		}
+	}
+	if err := runChunkArchiveHook(hook, "v2_pack_published"); err != nil {
+		return "", err
+	}
 	current, err := readArchiveGenerationV2Head(baseDir)
 	if err != nil && !os.IsNotExist(err) { return "", err }
 	currentName := ""
