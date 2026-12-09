@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"io"
+	"sort"
 	"path/filepath"
 )
 
@@ -53,7 +55,7 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 			return "", ErrArchiveIndexV2IPageCollision
 		}
 		if _, got, decodeErr := DecodeArchiveIndexV2IPage(existing); decodeErr != nil || got != id {
-			return "", ErrArchiveIndexV2PageStore
+			return "", ErrArchiveIndexV2IPageStore
 		}
 		return path, nil
 	} else if !os.IsNotExist(err) {
@@ -78,7 +80,7 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 	}
 	if n != len(encoded) {
 		_ = stage.Close()
-		return "", os.ErrInvalid
+		return "", io.ErrShortWrite
 	}
 	if err := stage.Sync(); err != nil {
 		_ = stage.Close()
@@ -126,12 +128,7 @@ func PersistArchiveIndexV2ITree(baseDir string, tree ArchiveIndexV2ITree, packCo
 	for id := range tree.Pages {
 		ids = append(ids, id)
 	}
-	// Sort by raw content ID so interrupted writes are reproducible.
-	for i := 1; i < len(ids); i++ {
-		for j := i; j > 0 && bytes.Compare(ids[j][:], ids[j-1][:]) < 0; j-- {
-			ids[j], ids[j-1] = ids[j-1], ids[j]
-		}
-	}
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
 	for _, id := range ids {
 		if _, err := WriteArchiveIndexV2IPage(baseDir, id, tree.Pages[id]); err != nil {
 			return err
