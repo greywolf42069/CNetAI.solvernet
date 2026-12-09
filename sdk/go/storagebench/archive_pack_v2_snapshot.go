@@ -147,6 +147,7 @@ func (s *ArchivePackV2Snapshot) loadV3Page(id ArchiveIndexV2IPageID) (ArchiveInd
 func (s *ArchivePackV2Snapshot) lookupLocationWithErrorLocked(id ChunkID) (ArchivePackLocation, bool, error) {
 	if s.v3Manifest != nil {
 		leaf, err := LookupArchiveIndexV2IPageReader(s.v3Manifest.Root, id, s.loadV3Page)
+		if errors.Is(err, ErrArchiveIndexV2IMissing) { return ArchivePackLocation{}, false, nil }
 		if err != nil { return ArchivePackLocation{}, false, err }
 		if uint64(leaf.PackIndex) >= uint64(len(s.v3Dictionary.PackIDs)) { return ArchivePackLocation{}, false, ErrArchiveIndexV2I }
 		return ArchivePackLocation{PackID:s.v3Dictionary.PackIDs[leaf.PackIndex], Offset:leaf.Offset, StoredLength:leaf.StoredLength, PlainLength:leaf.PlainLength}, true, nil
