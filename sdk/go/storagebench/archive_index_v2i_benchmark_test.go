@@ -208,3 +208,33 @@ func BenchmarkArchiveIndexV2ISnapshotRange32(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkArchiveIndexV2ISnapshotOpen100k(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 100000)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkArchiveIndexV2IPackSnapshotOpenBaseline100k(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 100000)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		snapshot, err := OpenArchivePackV2Snapshot(base)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
