@@ -51,13 +51,6 @@ func loadArchiveIndexV2IGeneration(baseDir, name string) (ArchiveIndexV2IGenerat
 	if err != nil {
 		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
 	}
-	tree, err := loadArchiveIndexV2ITreeFromDisk(baseDir, manifest)
-	if err != nil {
-		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
-	}
-	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil {
-		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
-	}
 	archiveName := hex.EncodeToString(manifest.ArchiveGeneration[:])
 	archive, err := loadArchiveGenerationV2ByName(baseDir, archiveName)
 	if err != nil {
@@ -66,30 +59,26 @@ func loadArchiveIndexV2IGeneration(baseDir, name string) (ArchiveIndexV2IGenerat
 	if uint64(len(archive.Locations)) != manifest.EntryCount {
 		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, ErrArchiveIndexV2IGeneration
 	}
-	for _, encoded := range tree.Pages {
-		page, _, err := DecodeArchiveIndexV2IPage(encoded)
-		if err != nil {
-			return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
+	tree, pageIDs, err := validateArchiveIndexV2ITreeFromDisk(baseDir, manifest, uint32(len(dictionary.PackIDs)), func(leaf ArchiveIndexV2ILeaf) error {
+		if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
+			return ErrArchiveIndexV2I
 		}
-		if page.Level != 0 {
-			continue
+		location, ok := archive.Locations[leaf.ID]
+		want := ArchivePackLocation{
+			PackID: dictionary.PackIDs[leaf.PackIndex],
+			Offset: leaf.Offset,
+			StoredLength: leaf.StoredLength,
+			PlainLength: leaf.PlainLength,
 		}
-		for _, leaf := range page.Leaves {
-			if uint64(leaf.PackIndex) >= uint64(len(dictionary.PackIDs)) {
-				return zeroManifest, zeroDictionary, zeroTree, zeroArchive, ErrArchiveIndexV2I
-			}
-			location, ok := archive.Locations[leaf.ID]
-			want := ArchivePackLocation{
-				PackID: dictionary.PackIDs[leaf.PackIndex],
-				Offset: leaf.Offset,
-				StoredLength: leaf.StoredLength,
-				PlainLength: leaf.PlainLength,
-			}
-			if !ok || location != want {
-				return zeroManifest, zeroDictionary, zeroTree, zeroArchive, ErrArchiveIndexV2IGeneration
-			}
+		if !ok || location != want {
+			return ErrArchiveIndexV2IGeneration
 		}
+		return nil
+	})
+	if err != nil {
+		return zeroManifest, zeroDictionary, zeroTree, zeroArchive, err
 	}
+	tree.ReachablePageIDs = pageIDs
 	packIDs := make(map[ArchivePackID]struct{})
 	for _, location := range archive.Locations {
 		packIDs[location.PackID] = struct{}{}
