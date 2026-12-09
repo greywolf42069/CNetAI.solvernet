@@ -1,11 +1,15 @@
 package storagebench
 
-import "bytes"
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"math"
+)
 
-// validateArchiveIndexV2ITreeFromDisk performs the same whole-tree trust
-// checks as ValidateArchiveIndexV2ITree, but streams one page at a time. Only
-// page IDs are retained for reachability accounting; encoded pages and leaf
-// slices are discarded after the callback returns.
+// validateArchiveIndexV2ITreeFromDisk performs whole-tree validation directly
+// from fixed-size page buffers. It does not allocate decoded leaf/child slices
+// or retain encoded pages; only the visited page-ID set survives the walk.
 func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2IGenerationManifest, packCount uint32, visitLeaf func(ArchiveIndexV2ILeaf) error) (ArchiveIndexV2ITree, map[ArchiveIndexV2IPageID]struct{}, error) {
 	tree := ArchiveIndexV2ITree{
 		Root: manifest.Root,
@@ -22,27 +26,13 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 	if manifest.PageCount == 0 || manifest.EntryCount == 0 || manifest.Depth == 0 {
 		return ArchiveIndexV2ITree{}, nil, ErrArchiveIndexV2ITree
 	}
-	_, rootPage, err := ReadArchiveIndexV2IPage(baseDir, manifest.Root)
-	if err != nil {
-		return ArchiveIndexV2ITree{}, nil, err
-	}
-	var first *ChunkID
-	if rootPage.Level == 0 {
-		if len(rootPage.Leaves) == 0 {
-			return ArchiveIndexV2ITree{}, nil, ErrArchiveIndexV2ITree
-		}
-		first = &rootPage.Leaves[0].ID
-	} else {
-		if len(rootPage.Children) == 0 {
-			return ArchiveIndexV2ITree{}, nil, ErrArchiveIndexV2ITree
-		}
-		first = &rootPage.Children[0].FirstID
-	}
+
 	var entries, leafPages, internalPages uint64
 	var previous ChunkID
 	hasPrevious := false
-	var walk func(ArchiveIndexV2IPageID, uint8, *ChunkID) error
-	walk = func(id ArchiveIndexV2IPageID, expectedLevel uint8, expectedFirst *ChunkID) error {
+	var rootLevel uint8
+	var walk func(ArchiveIndexV2IPageID, int, *ChunkID) error
+	walk = func(id ArchiveIndexV2IPageID, expectedLevel int, expectedFirst *ChunkID) error {
 		if id == (ArchiveIndexV2IPageID{}) {
 			return ErrArchiveIndexV2ITree
 		}
@@ -52,50 +42,116 @@ func validateArchiveIndexV2ITreeFromDisk(baseDir string, manifest ArchiveIndexV2
 		if uint64(len(visited)) >= manifest.PageCount {
 			return ErrArchiveIndexV2ITree
 		}
-		_, page, err := ReadArchiveIndexV2IPage(baseDir, id)
-		if err != nil {
+		var data [ArchiveIndexV2IPageSize]byte
+		if err := readArchiveIndexV2IPageInto(baseDir, id, data[:]); err != nil {
 			return err
 		}
-		if page.Level != expectedLevel {
+		checksumAt := ArchiveIndexV2IPageSize - archiveIndexV2IChecksumSize
+		if !bytes.Equal(data[:4], []byte("SLIP")) || data[4] != 1 ||
+			data[6] != 0 || data[7] != 0 || binary.BigEndian.Uint32(data[12:16]) != 0 {
 			return ErrArchiveIndexV2ITree
 		}
+		checksum := archiveIndexV2IPageChecksum(data[:checksumAt])
+		if !bytes.Equal(data[checksumAt:], checksum[:]) {
+			return ErrArchiveIndexV2IChecksum
+		}
+		pageHash := sha256.New()
+		_, _ = pageHash.Write([]byte("SOLVERNET/ARCHIVE-INDEX-PAGE/V2I\x00"))
+		_, _ = pageHash.Write(data[:])
+		var actualID ArchiveIndexV2IPageID
+		copy(actualID[:], pageHash.Sum(nil))
+		if actualID != id {
+			return ErrArchiveIndexV2IPageStore
+		}
+		level := data[5]
+		if expectedLevel >= 0 && int(level) != expectedLevel {
+			return ErrArchiveIndexV2ITree
+		}
+		if expectedLevel < 0 {
+			rootLevel = level
+		}
+		count := binary.BigEndian.Uint32(data[8:12])
 		visited[id] = struct{}{}
-		if page.Level == 0 {
-			if len(page.Leaves) == 0 || (expectedFirst != nil && page.Leaves[0].ID != *expectedFirst) {
+		offset := archiveIndexV2IHeaderSize
+
+		if level == 0 {
+			if count == 0 || count > uint32(ArchiveIndexV2ILeafCapacity) {
 				return ErrArchiveIndexV2ITree
 			}
-			for _, record := range page.Leaves {
-				if record.PackIndex >= packCount || (hasPrevious && bytes.Compare(previous[:], record.ID[:]) >= 0) {
+			var pagePrevious ChunkID
+			for i := uint32(0); i < count; i++ {
+				var leaf ArchiveIndexV2ILeaf
+				copy(leaf.ID[:], data[offset:offset+32])
+				leaf.PackIndex = binary.BigEndian.Uint32(data[offset+32:offset+36])
+				leaf.Offset = binary.BigEndian.Uint64(data[offset+36:offset+44])
+				leaf.StoredLength = binary.BigEndian.Uint32(data[offset+44:offset+48])
+				leaf.PlainLength = binary.BigEndian.Uint32(data[offset+48:offset+52])
+				if leaf.PackIndex >= packCount || leaf.StoredLength == 0 || leaf.PlainLength == 0 ||
+					uint64(leaf.StoredLength) > math.MaxUint64-leaf.Offset ||
+					(i > 0 && bytes.Compare(pagePrevious[:], leaf.ID[:]) >= 0) ||
+					(hasPrevious && bytes.Compare(previous[:], leaf.ID[:]) >= 0) {
+					return ErrArchiveIndexV2ITree
+				}
+				if i == 0 && expectedFirst != nil && leaf.ID != *expectedFirst {
 					return ErrArchiveIndexV2ITree
 				}
 				if visitLeaf != nil {
-					if err := visitLeaf(record); err != nil {
+					if err := visitLeaf(leaf); err != nil {
 						return err
 					}
 				}
-				previous = record.ID
+				pagePrevious = leaf.ID
+				previous = leaf.ID
 				hasPrevious = true
 				entries++
+				offset += archiveIndexV2ILeafRecordSize
+			}
+			for _, b := range data[offset:checksumAt] {
+				if b != 0 {
+					return ErrArchiveIndexV2ITree
+				}
 			}
 			leafPages++
 			return nil
 		}
-		if len(page.Children) == 0 || (expectedFirst != nil && page.Children[0].FirstID != *expectedFirst) {
+
+		if count == 0 || count > uint32(ArchiveIndexV2IInternalCapacity) {
 			return ErrArchiveIndexV2ITree
 		}
-		for _, child := range page.Children {
-			if err := walk(child.PageID, page.Level-1, &child.FirstID); err != nil {
+		var children [ArchiveIndexV2IInternalCapacity]ArchiveIndexV2IChild
+		for i := uint32(0); i < count; i++ {
+			child := ArchiveIndexV2IChild{}
+			copy(child.FirstID[:], data[offset:offset+32])
+			copy(child.PageID[:], data[offset+32:offset+64])
+			if child.PageID == (ArchiveIndexV2IPageID{}) ||
+				(i > 0 && bytes.Compare(children[i-1].FirstID[:], child.FirstID[:]) >= 0) {
+				return ErrArchiveIndexV2ITree
+			}
+			if i == 0 && expectedFirst != nil && child.FirstID != *expectedFirst {
+				return ErrArchiveIndexV2ITree
+			}
+			children[i] = child
+			offset += archiveIndexV2IInternalRecordSize
+		}
+		for _, b := range data[offset:checksumAt] {
+			if b != 0 {
+				return ErrArchiveIndexV2ITree
+			}
+		}
+		for i := uint32(0); i < count; i++ {
+			child := children[i]
+			if err := walk(child.PageID, int(level)-1, &child.FirstID); err != nil {
 				return err
 			}
 		}
 		internalPages++
 		return nil
 	}
-	if err := walk(manifest.Root, rootPage.Level, first); err != nil {
+	if err := walk(manifest.Root, -1, nil); err != nil {
 		return ArchiveIndexV2ITree{}, nil, err
 	}
 	if uint64(len(visited)) != manifest.PageCount || entries != manifest.EntryCount ||
-		uint64(rootPage.Level)+1 != uint64(manifest.Depth) {
+		uint64(rootLevel)+1 != uint64(manifest.Depth) {
 		return ArchiveIndexV2ITree{}, nil, ErrArchiveIndexV2ITree
 	}
 	tree.LeafPageCount = leafPages
