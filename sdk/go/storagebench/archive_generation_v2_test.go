@@ -132,14 +132,18 @@ func TestArchiveGenerationV2PostHeadHookReportsCommittedState(t *testing.T) {
 	archive, err := BuildArchivePackV2([]Chunk{{ID:chunkID(data), Data:data}}, nil)
 	if err != nil { t.Fatal(err) }
 	injected := errors.New("stop after head rename")
-	_, err = publishArchivePackV2GenerationWithHook(base, "", archive, func(stage string) error {
+	committedName, err := publishArchivePackV2GenerationWithHook(base, "", archive, func(stage string) error {
 		if stage == "v2_head_published" { return injected }
 		return nil
 	})
 	if !errors.Is(err, injected) { t.Fatalf("expected injected post-commit error, got %v", err) }
+	if committedName == "" { t.Fatal("post-commit hook did not return committed generation name") }
 	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil {
 		t.Fatalf("HEAD hook fired after commit but generation is unreadable: %v", err)
 	}
+	recoveredName, err := PublishArchivePackV2Generation(base, "", archive)
+	if err != nil { t.Fatalf("post-HEAD retry was not idempotent: %v", err) }
+	if recoveredName != committedName { t.Fatalf("retry changed committed generation: %s != %s", recoveredName, committedName) }
 }
 
 func TestLoadArchiveGenerationV2RejectsManifestAndReferenceTampering(t *testing.T) {
