@@ -20,7 +20,7 @@ var (
 
 const (
 	archiveIndexV2IPageDirectory = "index-v2i-pages"
-	archiveIndexV2IPageCompressionMinSavings = 128
+	archiveIndexV2IPageCompressionMinSavings = 512
 )
 
 // WriteArchiveIndexV2IPage publishes one canonical page under its content ID.
