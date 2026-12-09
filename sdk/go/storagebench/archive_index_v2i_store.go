@@ -128,7 +128,6 @@ func writeArchiveIndexV2IPageLocked(baseDir string, id ArchiveIndexV2IPageID, en
 	}
 	return path, nil
 }
-}
 
 // ReadArchiveIndexV2IPage opens a regular immutable page file and verifies both
 // its canonical encoding and its filename-derived content address.
