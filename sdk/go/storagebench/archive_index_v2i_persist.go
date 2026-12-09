@@ -43,6 +43,10 @@ func writeArchiveIndexV2IImmutableObject(baseDir, directory, name string, data [
 		return "", err
 	}
 	defer unlock()
+	return writeArchiveIndexV2IImmutableObjectLocked(baseDir, directory, name, data)
+}
+
+func writeArchiveIndexV2IImmutableObjectLocked(baseDir, directory, name string, data []byte) (string, error) {
 	dir := filepath.Join(baseDir, directory)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -135,20 +139,22 @@ func PublishArchiveIndexV2IGeneration(baseDir, expectedParent string, archiveGen
 	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil {
 		return "", err
 	}
-	if err := PersistArchiveIndexV2ITree(baseDir, tree, uint32(len(dictionary.PackIDs))); err != nil {
+	if err := os.MkdirAll(baseDir, 0o700); err != nil {
 		return "", err
 	}
-	dictionaryPath, err := writeArchiveIndexV2IImmutableObject(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes)
-	if err != nil {
-		return "", err
-	}
-	_ = dictionaryPath
-
+	// Hold the publication lock across page/dictionary staging and V2I HEAD
+	// publication so concurrent GC cannot collect not-yet-reachable objects.
 	unlock, err := acquireChunkArchiveLock(baseDir)
 	if err != nil {
 		return "", err
 	}
 	defer unlock()
+	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil {
+		return "", err
+	}
+	if _, err := writeArchiveIndexV2IImmutableObjectLocked(baseDir, archiveIndexV2IDictionaryDirectory, hex.EncodeToString(dictionaryHash[:])+".dict", dictionaryBytes); err != nil {
+		return "", err
+	}
 
 	archiveSnapshot, err := LoadArchiveGenerationV2Snapshot(baseDir)
 	if err != nil {
