@@ -55,7 +55,7 @@ func TestV3GenerationCanFollowLegacyV2AndReuseItsPack(t *testing.T) {
 	oldData := []byte("legacy v2 chunk to carry forward")
 	legacy, err := BuildArchivePackV2([]Chunk{{ID: chunkID(oldData), Data: oldData}}, nil)
 	if err != nil { t.Fatal(err) }
-	legacyName, err := PublishArchivePackV2Generation(base, "", legacy)
+	legacyName, err := PublishArchivePackV2GenerationLegacy(base, "", legacy)
 	if err != nil { t.Fatal(err) }
 
 	parent, err := LoadArchiveGenerationV2Snapshot(base)
