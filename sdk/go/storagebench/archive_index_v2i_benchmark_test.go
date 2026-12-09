@@ -1,9 +1,11 @@
 package storagebench
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"testing"
 )
 
@@ -184,6 +186,24 @@ func BenchmarkArchiveIndexV2IPackSnapshotOpenBaseline(b *testing.B) {
 			b.Fatal(err)
 		}
 		if err := snapshot.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkArchiveIndexV2ISnapshotRange32(b *testing.B) {
+	base, ids := buildArchiveIndexV2IBenchmarkFixture(b, 10000)
+	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
+	start, end := ids[1000], ids[1031]
+	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer snapshot.Close()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := snapshot.Range(start, end, 0); err != nil {
 			b.Fatal(err)
 		}
 	}
