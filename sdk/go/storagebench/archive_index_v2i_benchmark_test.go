@@ -285,3 +285,63 @@ func BenchmarkArchiveIndexV2ITreeSparseUpdate100k(b *testing.B) {
 	b.ReportMetric(float64(newPages), "new-pages/op")
 	b.ReportMetric(float64(len(previous.Pages)), "base-pages")
 }
+
+func BenchmarkArchiveIndexV2ISnapshotScale1M(b *testing.B) {
+	base, _ := buildArchiveIndexV2IBenchmarkFixture(b, 1000000)
+	b.Run("v3-open", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+			if err != nil { b.Fatal(err) }
+			if err := snapshot.Close(); err != nil { b.Fatal(err) }
+		}
+	})
+	b.Run("v2-open-baseline", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			snapshot, err := OpenArchivePackV2Snapshot(base)
+			if err != nil { b.Fatal(err) }
+			if err := snapshot.Close(); err != nil { b.Fatal(err) }
+		}
+	})
+	b.Run("v3-retained-heap", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		var retained int64
+		for i := 0; i < b.N; i++ {
+			runtime.GC()
+			var before runtime.MemStats
+			runtime.ReadMemStats(&before)
+			snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+			if err != nil { b.Fatal(err) }
+			runtime.GC()
+			var after runtime.MemStats
+			runtime.ReadMemStats(&after)
+			runtime.KeepAlive(snapshot)
+			retained = int64(after.HeapAlloc) - int64(before.HeapAlloc)
+			if err := snapshot.Close(); err != nil { b.Fatal(err) }
+		}
+		b.ReportMetric(float64(retained), "retained-B")
+	})
+	b.Run("v2-retained-heap", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		var retained int64
+		for i := 0; i < b.N; i++ {
+			runtime.GC()
+			var before runtime.MemStats
+			runtime.ReadMemStats(&before)
+			snapshot, err := OpenArchivePackV2Snapshot(base)
+			if err != nil { b.Fatal(err) }
+			runtime.GC()
+			var after runtime.MemStats
+			runtime.ReadMemStats(&after)
+			runtime.KeepAlive(snapshot)
+			retained = int64(after.HeapAlloc) - int64(before.HeapAlloc)
+			if err := snapshot.Close(); err != nil { b.Fatal(err) }
+		}
+		b.ReportMetric(float64(retained), "retained-B")
+	})
+}
