@@ -101,3 +101,53 @@ func TestArchiveIndexV2IPageStoreRejectsSymlinkDestination(t *testing.T) {
 func fmtPageID(id ArchiveIndexV2IPageID) string {
 	return hex.EncodeToString(id[:])
 }
+
+func TestArchiveIndexV2IPageStoreCompressesSparsePagesDeterministically(t *testing.T) {
+	dir := t.TempDir()
+	encoded, id, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{
+		Level: 0,
+		Leaves: []ArchiveIndexV2ILeaf{{ID: ChunkID{0xaa}, StoredLength: 1, PlainLength: 1}},
+	})
+	if err != nil { t.Fatal(err) }
+	first, err := encodeArchiveIndexV2IPageStorage(encoded)
+	if err != nil { t.Fatal(err) }
+	second, err := encodeArchiveIndexV2IPageStorage(encoded)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(first, second) { t.Fatal("page storage compression is not deterministic") }
+	if len(first) >= ArchiveIndexV2IPageSize { t.Fatalf("sparse page was not compressed: %d bytes", len(first)) }
+	path, err := WriteArchiveIndexV2IPage(dir, id, encoded)
+	if err != nil { t.Fatal(err) }
+	info, err := os.Stat(path)
+	if err != nil { t.Fatal(err) }
+	if info.Size() != int64(len(first)) { t.Fatalf("stored size=%d, encoded storage=%d", info.Size(), len(first)) }
+	got, _, err := ReadArchiveIndexV2IPage(dir, id)
+	if err != nil || !bytes.Equal(got, encoded) { t.Fatalf("compressed page round trip failed: %v", err) }
+
+	// Raw 4 KiB files from pre-compression V2I stores remain readable.
+	legacyDir := t.TempDir()
+	legacyPageDir := filepath.Join(legacyDir, archiveIndexV2IPageDirectory)
+	if err := os.MkdirAll(legacyPageDir, 0o700); err != nil { t.Fatal(err) }
+	legacyPath := filepath.Join(legacyPageDir, fmtPageID(id)+".page")
+	if err := os.WriteFile(legacyPath, encoded, 0o600); err != nil { t.Fatal(err) }
+	legacyGot, _, err := ReadArchiveIndexV2IPage(legacyDir, id)
+	if err != nil || !bytes.Equal(legacyGot, encoded) { t.Fatalf("legacy raw page rejected: %v", err) }
+}
+
+func TestArchiveIndexV2IPageStoreRejectsCorruptCompressedPage(t *testing.T) {
+	dir := t.TempDir()
+	encoded, id, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{
+		Level: 0,
+		Leaves: []ArchiveIndexV2ILeaf{{ID: ChunkID{0xbb}, StoredLength: 1, PlainLength: 1}},
+	})
+	if err != nil { t.Fatal(err) }
+	path, err := WriteArchiveIndexV2IPage(dir, id, encoded)
+	if err != nil { t.Fatal(err) }
+	stored, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if len(stored) >= ArchiveIndexV2IPageSize { t.Fatal("test page unexpectedly stored raw") }
+	stored[len(stored)/2] ^= 0x80
+	if err := os.WriteFile(path, stored, 0o600); err != nil { t.Fatal(err) }
+	if _, _, err := ReadArchiveIndexV2IPage(dir, id); err == nil {
+		t.Fatal("corrupt compressed page accepted")
+	}
+}
