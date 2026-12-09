@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"fmt"
+	"strings"
 	"path/filepath"
 	"testing"
 )
@@ -105,4 +107,55 @@ func TestV3GenerationSingleHeadCrashRecovery(t *testing.T) {
 	if _, err := LoadArchiveGenerationV2Snapshot(base); err != nil { t.Fatal(err) }
 	retry, err := PublishArchivePackV2GenerationV3(base, "", archive)
 	if err != nil || retry != committedName { t.Fatalf("post-HEAD retry = %s, %v; want %s", retry, err, committedName) }
+}
+
+func TestV3PublisherReusesUntouchedPrefixPages(t *testing.T) {
+	base := t.TempDir()
+	chunks := make([]Chunk, 1000)
+	for i := range chunks {
+		data := []byte(fmt.Sprintf("v3-persistent-page-reuse-%08d", i))
+		chunks[i] = Chunk{ID: chunkID(data), Data: data}
+	}
+	firstArchive, err := BuildArchivePackV2(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	first, err := PublishArchivePackV2Generation(base, "", firstArchive)
+	if err != nil { t.Fatal(err) }
+	pageDir := filepath.Join(base, archiveIndexV2IPageDirectory)
+	beforeEntries, err := os.ReadDir(pageDir)
+	if err != nil { t.Fatal(err) }
+	before := make(map[string]bool, len(beforeEntries))
+	for _, entry := range beforeEntries { before[entry.Name()] = true }
+
+	newData := []byte("v3-persistent-page-reuse-new-record")
+	updatedChunks := append(append([]Chunk(nil), chunks...), Chunk{ID: chunkID(newData), Data: newData})
+	snapshot, err := OpenArchivePackV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	candidates, err := snapshot.PredecessorCandidates(updatedChunks)
+	closeErr := snapshot.Close()
+	if err != nil { t.Fatal(err) }
+	if closeErr != nil { t.Fatal(closeErr) }
+	nextArchive, err := BuildArchivePackV2(updatedChunks, candidates)
+	if err != nil { t.Fatal(err) }
+	second, err := PublishArchivePackV2Generation(base, first, nextArchive)
+	if err != nil { t.Fatal(err) }
+	afterEntries, err := os.ReadDir(pageDir)
+	if err != nil { t.Fatal(err) }
+	newPages := 0
+	for _, entry := range afterEntries {
+		if !before[entry.Name()] && strings.HasSuffix(entry.Name(), ".page") { newPages++ }
+	}
+	if newPages != 2 {
+		t.Fatalf("single-record update wrote %d new index pages, want one changed leaf and one root", newPages)
+	}
+	generationDir := filepath.Join(base, "generations", second)
+	if _, err := os.Stat(filepath.Join(generationDir, "pack-refs.bin")); !os.IsNotExist(err) {
+		t.Fatalf("V3 generation wrote flat refs: %v", err)
+	}
+	latest, err := OpenArchivePackV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	defer latest.Close()
+	got, _, err := latest.ReadChunks([]ChunkID{chunkID(newData)})
+	if err != nil || !bytes.Equal(got[chunkID(newData)], newData) {
+		t.Fatalf("newly indexed chunk unreadable after page reuse: %v", err)
+	}
 }
