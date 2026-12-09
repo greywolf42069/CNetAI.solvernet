@@ -45,6 +45,9 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 	if err := validateArchiveV2Directory(dir); err != nil {
 		return "", err
 	}
+	if err := syncDirectory(baseDir); err != nil {
+		return "", err
+	}
 	path := filepath.Join(dir, hex.EncodeToString(id[:])+".page")
 	if _, err := os.Lstat(path); err == nil {
 		existing, readErr := readArchiveV2RegularFile(path)
@@ -89,10 +92,24 @@ func WriteArchiveIndexV2IPage(baseDir string, id ArchiveIndexV2IPageID, encoded 
 	if err := stage.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Rename(stageName, path); err != nil {
-		return "", err
+	if err := os.Link(stageName, path); err != nil {
+		if os.IsExist(err) {
+			existing, readErr := readArchiveV2RegularFile(path)
+			if readErr != nil || !bytes.Equal(existing, encoded) {
+				if readErr != nil { return "", readErr }
+				return "", ErrArchiveIndexV2IPageCollision
+			}
+			if removeErr := os.Remove(stageName); removeErr != nil { return "", removeErr }
+			published = true
+		} else {
+			return "", err
+		}
+	} else {
+		if err := os.Remove(stageName); err != nil {
+			return "", err
+		}
+		published = true
 	}
-	published = true
 	if err := syncDirectory(dir); err != nil {
 		return "", err
 	}
