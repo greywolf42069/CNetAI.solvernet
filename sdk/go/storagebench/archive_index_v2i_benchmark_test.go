@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"fmt"
+	"crypto/sha256"
 	"testing"
 )
 
@@ -20,17 +21,52 @@ func TestArchiveIndexV2IMetadataAccounting(t *testing.T) {
 	const entries, packs = 10000, 8
 	records, packCount := archiveIndexV2IMetadataFixture(entries, packs)
 	tree, err := BuildArchiveIndexV2ITree(records, packCount)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	dictionary := ArchiveIndexV2IPackDictionary{PackIDs: make([]ArchivePackID, packs)}
+	for i := range dictionary.PackIDs {
+		dictionary.PackIDs[i][0] = byte(i + 1)
+	}
+	dictionaryBytes, err := EncodeArchiveIndexV2IPackDictionary(dictionary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dictionaryHash := sha256.Sum256(dictionaryBytes)
+	var archiveGeneration [32]byte
+	archiveGeneration[0] = 1
+	manifestBytes, generation, err := EncodeArchiveIndexV2IGenerationManifest(ArchiveIndexV2IGenerationManifest{
+		ArchiveGeneration: archiveGeneration,
+		Root: tree.Root,
+		DictionaryHash: dictionaryHash,
+		DictionarySize: uint64(len(dictionaryBytes)),
+		EntryCount: tree.EntryCount,
+		PageCount: uint64(len(tree.Pages)),
+		Depth: tree.Depth,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	headBytes, err := EncodeArchiveIndexV2IGenerationHead(ArchiveIndexV2IGenerationHead{
+		Generation: generation,
+		ManifestHash: sha256.Sum256(manifestBytes),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	flatBytes := uint64(16 + entries*80 + 32)
-	dictionaryBytes := uint64(16 + packs*32 + 32)
-	pagedBytes := uint64(len(tree.Pages)*ArchiveIndexV2IPageSize) + dictionaryBytes
+	pageBytes := uint64(len(tree.Pages) * ArchiveIndexV2IPageSize)
+	pagedBytes := pageBytes + uint64(len(dictionaryBytes)+len(manifestBytes)+len(headBytes))
 	if pagedBytes >= flatBytes {
 		t.Fatalf("paged metadata did not beat flat table: pages=%d paged=%d flat=%d", len(tree.Pages), pagedBytes, flatBytes)
 	}
-	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil { t.Fatal(err) }
-	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d V2I_total=%d flat_SLPR=%d reduction=%.2f%%",
-		entries, packs, tree.LeafPageCount, tree.InternalPageCount, tree.Depth, len(tree.Pages)*ArchiveIndexV2IPageSize,
-		dictionaryBytes, pagedBytes, flatBytes, 100*(1-float64(pagedBytes)/float64(flatBytes)))
+	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("entries=%d packs=%d leaf_pages=%d internal_pages=%d depth=%d page_bytes=%d dictionary_bytes=%d manifest_bytes=%d head_bytes=%d V2I_total=%d flat_SLPR=%d reduction=%.2f%%",
+		entries, packs, tree.LeafPageCount, tree.InternalPageCount, tree.Depth, pageBytes,
+		len(dictionaryBytes), len(manifestBytes), len(headBytes), pagedBytes, flatBytes,
+		100*(1-float64(pagedBytes)/float64(flatBytes)))
 }
 
 func BenchmarkArchiveIndexV2ITreeBuild(b *testing.B) {
