@@ -1,7 +1,6 @@
 package storagebench
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -208,6 +207,3 @@ func BenchmarkArchiveV3CrossGenerationWriteAmplification(b *testing.B) {
 	}
 }
 
-// Keep bytes imported in this workload file to make exact sidecar/hash
-// comparisons available to focused follow-up assertions without map encoding.
-var _ = bytes.Equal
