@@ -46,10 +46,20 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 		}
 	}
 	nodes := make([]archiveIndexV2INode, 0, (len(ordered)+ArchiveIndexV2ILeafCapacity-1)/ArchiveIndexV2ILeafCapacity)
+	useStableCuts := len(ordered) >= ArchiveIndexV2ILeafCapacity*4
 	appendLeafPages := func(start, end int) error {
-		for pageStart := start; pageStart < end; pageStart += ArchiveIndexV2ILeafCapacity {
-			pageEnd := pageStart + ArchiveIndexV2ILeafCapacity
-			if pageEnd > end { pageEnd = end }
+		for pageStart := start; pageStart < end; {
+			pageEnd := pageStart
+			for pageEnd < end {
+				pageEnd++
+				count := pageEnd - pageStart
+				// The cut predicate depends only on the key, not its rank.
+				// Insertions/deletions resynchronize at the next stable key.
+				if useStableCuts && count >= 48 && ordered[pageEnd-1].ID[31]&0x0f == 0 {
+					break
+				}
+				if count == ArchiveIndexV2ILeafCapacity { break }
+			}
 			page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[pageStart:pageEnd]...)}
 			encoded, id, err := EncodeArchiveIndexV2IPage(page)
 			if err != nil { return err }
@@ -60,6 +70,7 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 			tree.Pages[id] = encoded
 			nodes = append(nodes, archiveIndexV2INode{FirstID:page.Leaves[0].ID, PageID:id})
 			tree.LeafPageCount++
+			pageStart = pageEnd
 		}
 		return nil
 	}
@@ -83,9 +94,14 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 		if nodes[0].Level == 255 { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
 		level := nodes[0].Level+1
 		next := make([]archiveIndexV2INode, 0, (len(nodes)+ArchiveIndexV2IInternalCapacity-1)/ArchiveIndexV2IInternalCapacity)
-		for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
-			end := start+ArchiveIndexV2IInternalCapacity
-			if end > len(nodes) { end = len(nodes) }
+		for start := 0; start < len(nodes); {
+			end := start
+			for end < len(nodes) {
+				end++
+				count := end-start
+				if count >= 32 && nodes[end-1].FirstID[31]&0x0f == 0 { break }
+				if count == ArchiveIndexV2IInternalCapacity { break }
+			}
 			children := make([]ArchiveIndexV2IChild, 0, end-start)
 			for _, node := range nodes[start:end] {
 				if node.Level+1 != level { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
@@ -101,6 +117,7 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 			tree.Pages[id] = encoded
 			next = append(next, archiveIndexV2INode{FirstID:children[0].FirstID, PageID:id, Level:level})
 			tree.InternalPageCount++
+			start = end
 		}
 		nodes = next
 	}
