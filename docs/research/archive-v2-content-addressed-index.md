@@ -242,9 +242,15 @@ The streaming V3 reader does not materialize a per-chunk location array when ope
 
 ### Cross-generation write economics and page reuse
 
-Run #928 exercised 24 mutation-corpus/strategy pairs with actual V3 publication and compared exact newly-created file bytes against the legacy V2 writer. V3 wrote fewer bytes in **all 24/24** cases; the observed reduction ranged from **0.19% to 43.10%**. This accounting includes new pack payloads and sidecars, new compressed index pages, new dictionary bytes, the 160-byte v3 manifest, and the 104-byte shared HEAD. It excludes directory metadata and physical-device write amplification. These are one-iteration smoke results, not repeated workload distributions.
+Run #951 exercised 24 mutation-corpus/strategy pairs with actual V3 publication and compared exact newly-created file bytes against the legacy V2 writer. V3 wrote fewer bytes in **24/24** cases; the observed reduction ranged from **0.19% to 43.10%**. This accounting includes new pack payloads and sidecars, new compressed index pages, new dictionary bytes, the 160-byte v3 manifest, and the 104-byte shared HEAD. It excludes directory metadata and physical-device write amplification. These are one-iteration smoke results, not repeated workload distributions.
 
-Large-index sparse updates now use stable high-nibble key buckets for leaf-page grouping. The 100k-entry sparse-append benchmark built a 1,334-page tree and reused **1,331 pages**, writing only **3 new pages** for one appended key. The end-to-end V3 publisher test confirms the persistent page store writes only the changed leaf and root for a 1,000-entry one-record update. The builder still reconstructs the logical tree in memory; path-copying is not implemented.
+The first replay showed **zero reused pages in all 24 cases**. The diagnostic replay in #967 established that this is not because every location changed: the cases contain 24–301 entries, with 0–281 unchanged locations; 23/24 cases have at least one unchanged location, but each generation has only 1–5 pages, and at least one changed record lands in every page. The replay is therefore too small/coarse to expose page reuse reliably.
+
+A 10,000-entry end-to-end publisher regression test now adds 32 chunks (0.32%) distributed across all 16 key buckets and verifies that the persistent page store reuses pages rather than rewriting the entire index. It passed Linux and macOS in run #967. The 100k-entry synthetic in-memory append benchmark remains a separate result: 1,334 base pages, 1,331 reused, 3 new.
+
+A leaf-fill sweep on the 24-case corpus (Linux run #971) tested 8/12/16/24/32/48/77 records per 4 KiB leaf. Summed across all cases, 8-record leaves reused 31 pages but required 157,259 bytes of newly written compressed pages; 16-record leaves reused 12 pages and wrote 130,267 bytes; 24-record leaves reused 5 and wrote 122,078 bytes; 32-record leaves reused 4 and wrote 116,509 bytes; 48-record leaves reused 1 and wrote 112,995 bytes. The production 77-record default reused 0 but wrote only 108,502 bytes. **Smaller leaves buy some page reuse but increase page-write bytes; no tested target beats the current default on this corpus.** The default remains unchanged.
+
+The builder still reconstructs the logical tree in memory; path-copying is not implemented.
 ### Publication and GC semantics
 
 Historical pre-v3 behavior: V2 and V2I used separate HEAD files. This two-HEAD protocol is superseded for new writes by V2 manifest v3; the public `PublishArchivePackV2WithIndex` entry point now writes v3 and commits once through `ARCHIVE_HEAD_V2`.
@@ -278,7 +284,7 @@ The user-approved format decision is now the implementation target:
 
 Implementation commits on `research/persistent-head-stagenet-sdk-0007` include the v3 codec, V3 manifest/page/dictionary loader, one-HEAD publisher, v3 snapshot dispatch, V2/V2I GC coordination, and targeted integration tests. The workflow was restored to one Linux job and one macOS job and now has an explicit v3 test gate.
 
-**Verification status:** run #928 passed Linux and macOS with compressed-page storage, hash-distributed metadata accounting, the full Go suite, race tests, vet, and the 24-case V3 write-amplification replay. Runs #939/#940 passed stale legacy V2I HEAD retirement and active legacy snapshot lease-retention tests; #941/#942 passed V3 HEAD manifest-hash validation and both platform suites. Runs #944/#945 passed the one-million-entry in-memory tree-build benchmark (559 ms, 309 MB allocated). The follow-up one-million-entry snapshot-open/retained-heap benchmark added in commit `4a8fd0d` is awaiting its own green run.
+**Verification status:** runs #950/#951 passed Linux and macOS with V3 page storage, the full Go suite, race tests, vet, one-million-entry tree build, 100k/1M snapshot-open and retained-heap measurements, and the 24-case write-amplification replay. Runs #961–#967 included the unchanged-location diagnostics and the 10k-entry all-bucket sparse-publisher regression; #967 passed both platforms. Runs #971/#972 passed Linux on the leaf-fill sweep and parameterized experimental builder; their macOS jobs were still queued at the time of this update. The experimental leaf-fill function is benchmark-only; production continues to use the 77-record default.
 
 ### Remaining v3 gates
 
