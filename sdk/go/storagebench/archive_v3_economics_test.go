@@ -88,7 +88,7 @@ func measureArchiveV3Update(f MutationFixture, strategy string) (archiveV3Econom
 	if err != nil { return stats, err }
 	candidates, err := snapshot.PredecessorCandidates(newChunks)
 	if err != nil { _ = snapshot.Close(); return stats, err }
-	oldLocations := snapshot.Locations
+	oldLocations := snapshot.locations
 	stats.oldEntryCount = len(oldLocations)
 	next, err := BuildArchivePackV2(newChunks, candidates)
 	if err == nil {
