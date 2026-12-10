@@ -73,7 +73,10 @@ jobs:
         run: go test -run '^TestArchiveV2CrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveV2CrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Authoritative V3 cross-generation write-amplification benchmark smoke
         working-directory: sdk/go
-        run: go test -run '^TestArchiveV3CrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench && go test -run '^$' -bench '^BenchmarkArchiveV3' -benchtime=1x -benchmem -count=1 ./storagebench
+        run: |
+          go test -run '^TestArchiveV3CrossGenerationWriteAmplificationAccounting$' -count=1 ./storagebench
+          go test -run '^$' -bench '^BenchmarkArchiveV3CrossGenerationWriteAmplification$' -benchtime=1x -benchmem -count=1 ./storagebench
+          go test -run '^$' -bench '^BenchmarkArchiveV3SparseMutationReuse10k$' -benchtime=1x -benchmem -count=1 ./storagebench
       - name: Archive reader-open versus full-audit benchmark smoke
         working-directory: sdk/go
         run: go test -run '^$' -bench '^BenchmarkArchiveReaderOpenVsFullAudit$' -benchtime=1x -benchmem -count=1 ./storagebench
