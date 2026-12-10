@@ -438,7 +438,7 @@ func BenchmarkArchiveV3SparseMutationReuse10kRepeated5(b *testing.B) {
 			manifest, _, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
 			if err != nil { b.Fatal(err) }
 			reusedPages := int(manifest.PageCount)-newPages
-			if reusedPages < 0 { b.Fatalf("generation %d has invalid page accounting: current=%d new=%d", generation, manifest.PageCount, newPages) }
+			if reusedPages <= 0 { b.Fatalf("generation %d reused no V3 index pages: current=%d new=%d", generation, manifest.PageCount, newPages) }
 			totalNewPages += newPages
 			totalReusedPages += reusedPages
 			totalNewPageBytes += newPageBytes
