@@ -255,3 +255,72 @@ func mustV2IGenerationID(t *testing.T, name string) [32]byte {
 	copy(id[:], raw)
 	return id
 }
+
+func TestV3PublisherSparseMutationReusesPagesAcrossAllKeyBuckets(t *testing.T) {
+	base := t.TempDir()
+	const baseEntries = 10000
+	chunks := make([]Chunk, baseEntries)
+	for i := range chunks {
+		data := []byte(fmt.Sprintf("v3-scale-base-chunk-%08d", i))
+		chunks[i] = Chunk{ID:chunkID(data), Data:data}
+	}
+	firstArchive, err := BuildArchivePackV2(chunks, nil)
+	if err != nil { t.Fatal(err) }
+	first, err := PublishArchivePackV2Generation(base, "", firstArchive)
+	if err != nil { t.Fatal(err) }
+
+	pageDir := filepath.Join(base, archiveIndexV2IPageDirectory)
+	beforeEntries, err := os.ReadDir(pageDir)
+	if err != nil { t.Fatal(err) }
+	beforePages := 0
+	for _, entry := range beforeEntries {
+		if strings.HasSuffix(entry.Name(), ".page") { beforePages++ }
+	}
+
+	updated := append([]Chunk(nil), chunks...)
+	for bucket := 0; bucket < 16; bucket++ {
+		for ordinal := 0; ordinal < 2; ordinal++ {
+			for nonce := 0; ; nonce++ {
+				data := []byte(fmt.Sprintf("v3-scale-insert-%02x-%08d", bucket, nonce))
+				id := chunkID(data)
+				if int(id[0]>>4) != bucket { continue }
+				updated = append(updated, Chunk{ID:id, Data:data})
+				break
+			}
+		}
+	}
+	snapshot, err := OpenArchivePackV2Snapshot(base)
+	if err != nil { t.Fatal(err) }
+	candidates, err := snapshot.PredecessorCandidates(updated)
+	closeErr := snapshot.Close()
+	if err != nil { t.Fatal(err) }
+	if closeErr != nil { t.Fatal(closeErr) }
+	nextArchive, err := BuildArchivePackV2(updated, candidates)
+	if err != nil { t.Fatal(err) }
+	if _, err := PublishArchivePackV2Generation(base, first, nextArchive); err != nil { t.Fatal(err) }
+
+	afterEntries, err := os.ReadDir(pageDir)
+	if err != nil { t.Fatal(err) }
+	newPages := 0
+	for _, entry := range afterEntries {
+		if strings.HasSuffix(entry.Name(), ".page") && !containsArchiveV2IPage(beforeEntries, entry.Name()) {
+			newPages++
+		}
+	}
+	reusedPages := beforePages - (newPages - (afterPageCount(afterEntries)-beforePages))
+	_ = reusedPages
+	if newPages >= beforePages {
+		t.Fatalf("sparse 0.32%% insertions across all 16 key buckets reused no meaningful pages: before=%d new=%d", beforePages, newPages)
+	}
+}
+
+func containsArchiveV2IPage(entries []os.DirEntry, name string) bool {
+	for _, entry := range entries { if entry.Name() == name { return true } }
+	return false
+}
+
+func afterPageCount(entries []os.DirEntry) int {
+	count := 0
+	for _, entry := range entries { if strings.HasSuffix(entry.Name(), ".page") { count++ } }
+	return count
+}
