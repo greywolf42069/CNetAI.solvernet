@@ -282,7 +282,7 @@ func TestV3PublisherSparseMutationReusesPagesAcrossAllKeyBuckets(t *testing.T) {
 	for bucket := 0; bucket < 16; bucket++ {
 		for ordinal := 0; ordinal < 2; ordinal++ {
 			for nonce := 0; ; nonce++ {
-				data := []byte(fmt.Sprintf("v3-scale-insert-%02x-%08d", bucket, nonce))
+				data := []byte(fmt.Sprintf("v3-scale-insert-%02x-%02d-%08d", bucket, nonce))
 				id := chunkID(data)
 				if int(id[0]>>4) != bucket { continue }
 				updated = append(updated, Chunk{ID:id, Data:data})
