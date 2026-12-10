@@ -337,6 +337,10 @@ func BenchmarkArchiveV3SparseMutationReuse10k(b *testing.B) {
 				newSidecarBytes += size
 			}
 		}
+		legacyRefs, err := EncodeArchivePackV2Locations(nextArchive.Locations)
+		if err != nil { b.Fatal(err) }
+		legacyTotalBytes := uint64(len(legacyRefs)) + newPackBytes + newSidecarBytes + archiveV2ManifestSize + archiveV2HeadSize
+		legacyReductionPct := 100 * (1 - float64(totalNewBytes)/float64(legacyTotalBytes))
 		manifestBytes, err := os.ReadFile(filepath.Join(base, "generations", second, "manifest.bin"))
 		if err != nil { b.Fatal(err) }
 		manifest, _, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
@@ -353,5 +357,8 @@ func BenchmarkArchiveV3SparseMutationReuse10k(b *testing.B) {
 		b.ReportMetric(float64(newPackBytes), "new-pack-B/op")
 		b.ReportMetric(float64(newSidecarBytes), "new-sidecar-B/op")
 		b.ReportMetric(float64(totalNewBytes), "total-new-file-B/op")
+		b.ReportMetric(float64(len(legacyRefs)), "legacy-flat-refs-B/op")
+		b.ReportMetric(float64(legacyTotalBytes), "legacy-v2-write-B/op")
+		b.ReportMetric(legacyReductionPct, "legacy-v2-write-reduction-pct")
 	}
 }
