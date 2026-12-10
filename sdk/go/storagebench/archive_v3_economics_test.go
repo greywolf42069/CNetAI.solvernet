@@ -275,3 +275,83 @@ func BenchmarkArchiveV3CrossGenerationWriteAmplification(b *testing.B) {
 	}
 }
 
+
+func BenchmarkArchiveV3SparseMutationReuse10k(b *testing.B) {
+	b.ReportAllocs()
+	for iteration := 0; iteration < b.N; iteration++ {
+		base := b.TempDir()
+		const baseEntries = 10000
+		chunks := make([]Chunk, baseEntries)
+		for i := range chunks {
+			data := []byte(fmt.Sprintf("v3-scale-base-chunk-%08d", i))
+			chunks[i] = Chunk{ID:chunkID(data), Data:data}
+		}
+		firstArchive, err := BuildArchivePackV2(chunks, nil)
+		if err != nil { b.Fatal(err) }
+		first, err := PublishArchivePackV2Generation(base, "", firstArchive)
+		if err != nil { b.Fatal(err) }
+		before, err := archiveV3FileInventory(base)
+		if err != nil { b.Fatal(err) }
+		basePages := 0
+		for path := range before {
+			if strings.HasPrefix(path, archiveIndexV2IPageDirectory+"/") && strings.HasSuffix(path, ".page") { basePages++ }
+		}
+
+		updated := append([]Chunk(nil), chunks...)
+		for bucket := 0; bucket < 16; bucket++ {
+			for ordinal := 0; ordinal < 2; ordinal++ {
+				for nonce := 0; ; nonce++ {
+					data := []byte(fmt.Sprintf("v3-scale-insert-%02x-%08d", bucket, nonce))
+					id := chunkID(data)
+					if int(id[0]>>4) != bucket { continue }
+					updated = append(updated, Chunk{ID:id, Data:data})
+					break
+				}
+			}
+		}
+		snapshot, err := OpenArchivePackV2Snapshot(base)
+		if err != nil { b.Fatal(err) }
+		candidates, err := snapshot.PredecessorCandidates(updated)
+		closeErr := snapshot.Close()
+		if err != nil { b.Fatal(err) }
+		if closeErr != nil { b.Fatal(closeErr) }
+		nextArchive, err := BuildArchivePackV2(updated, candidates)
+		if err != nil { b.Fatal(err) }
+		second, err := PublishArchivePackV2Generation(base, first, nextArchive)
+		if err != nil { b.Fatal(err) }
+
+		after, err := archiveV3FileInventory(base)
+		if err != nil { b.Fatal(err) }
+		newPages := 0
+		var newPageBytes, totalNewBytes, newPackBytes, newSidecarBytes uint64
+		for path, size := range after {
+			if _, existed := before[path]; existed { continue }
+			totalNewBytes += size
+			switch {
+			case strings.HasPrefix(path, archiveIndexV2IPageDirectory+"/") && strings.HasSuffix(path, ".page"):
+				newPages++
+				newPageBytes += size
+			case strings.HasPrefix(path, "packs/") && strings.HasSuffix(path, ".dat"):
+				newPackBytes += size
+			case strings.HasPrefix(path, "packs/") && strings.HasSuffix(path, ".dat.refs"):
+				newSidecarBytes += size
+			}
+		}
+		manifestBytes, err := os.ReadFile(filepath.Join(base, "generations", second, "manifest.bin"))
+		if err != nil { b.Fatal(err) }
+		manifest, _, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+		if err != nil { b.Fatal(err) }
+		reusedPages := int(manifest.PageCount) - newPages
+		if reusedPages < 0 || newPages >= basePages {
+			b.Fatalf("10k sparse update page accounting invalid: base=%d new=%d reused=%d", basePages, newPages, reusedPages)
+		}
+		b.ReportMetric(float64(basePages), "base-pages/op")
+		b.ReportMetric(float64(manifest.PageCount), "current-pages/op")
+		b.ReportMetric(float64(newPages), "new-pages/op")
+		b.ReportMetric(float64(reusedPages), "reused-pages/op")
+		b.ReportMetric(float64(newPageBytes), "new-index-page-B/op")
+		b.ReportMetric(float64(newPackBytes), "new-pack-B/op")
+		b.ReportMetric(float64(newSidecarBytes), "new-sidecar-B/op")
+		b.ReportMetric(float64(totalNewBytes), "total-new-file-B/op")
+	}
+}
