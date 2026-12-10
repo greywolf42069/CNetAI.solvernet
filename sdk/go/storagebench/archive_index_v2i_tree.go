@@ -31,10 +31,18 @@ type archiveIndexV2INode struct {
 // pages. Input order is normalized by ChunkID; duplicate IDs and invalid pack
 // dictionary references are rejected. An empty tree has the distinguished zero root.
 func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, previous ...map[ArchiveIndexV2IPageID][]byte) (ArchiveIndexV2ITree, error) {
-	tree := ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}
 	if len(previous) > 1 { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
 	var prior map[ArchiveIndexV2IPageID][]byte
 	if len(previous) == 1 { prior = previous[0] }
+	return buildArchiveIndexV2ITreeWithLeafTarget(records, packCount, prior, ArchiveIndexV2ILeafCapacity)
+}
+
+// buildArchiveIndexV2ITreeWithLeafTarget is an experiment hook for measuring
+// the persistence/reuse trade-off of underfilled 4 KiB leaf pages. Production
+// callers continue to use the full-capacity default until replay supports a change.
+func buildArchiveIndexV2ITreeWithLeafTarget(records []ArchiveIndexV2ILeaf, packCount uint32, prior map[ArchiveIndexV2IPageID][]byte, leafTarget int) (ArchiveIndexV2ITree, error) {
+	tree := ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}
+	if leafTarget <= 0 || leafTarget > ArchiveIndexV2ILeafCapacity { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
 	if len(records) == 0 { return tree, nil }
 	ordered := append([]ArchiveIndexV2ILeaf(nil), records...)
 	sort.Slice(ordered, func(i,j int) bool { return bytes.Compare(ordered[i].ID[:], ordered[j].ID[:]) < 0 })
@@ -47,8 +55,8 @@ func BuildArchiveIndexV2ITree(records []ArchiveIndexV2ILeaf, packCount uint32, p
 	}
 	nodes := make([]archiveIndexV2INode, 0, (len(ordered)+ArchiveIndexV2ILeafCapacity-1)/ArchiveIndexV2ILeafCapacity)
 	appendLeafPages := func(start, end int) error {
-		for pageStart := start; pageStart < end; pageStart += ArchiveIndexV2ILeafCapacity {
-			pageEnd := pageStart + ArchiveIndexV2ILeafCapacity
+		for pageStart := start; pageStart < end; pageStart += leafTarget {
+			pageEnd := pageStart + leafTarget
 			if pageEnd > end { pageEnd = end }
 			page := ArchiveIndexV2IPage{Level:0, Leaves:append([]ArchiveIndexV2ILeaf(nil), ordered[pageStart:pageEnd]...)}
 			encoded, id, err := EncodeArchiveIndexV2IPage(page)
