@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"bytes"
+	"fmt"
 	"sort"
 )
 
@@ -20,7 +21,7 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 		return BuildArchiveIndexV2ITree(records, packCount)
 	}
 	if err := ValidateArchiveIndexV2ITree(previous, packCount); err != nil {
-		return ArchiveIndexV2ITree{}, err
+		return ArchiveIndexV2ITree{}, fmt.Errorf("validate previous incremental tree: %w", err)
 	}
 
 	ordered := append([]ArchiveIndexV2ILeaf(nil), records...)
@@ -58,7 +59,7 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 		}
 		return nil
 	}
-	if err := collect(previous.Root); err != nil { return ArchiveIndexV2ITree{}, err }
+	if err := collect(previous.Root); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("collect previous incremental leaves: %w", err) }
 
 	oldByBucket := [16][]archiveIndexV2ILeafPage{}
 	for _, page := range leafPages {
@@ -182,7 +183,7 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 	tree.EntryCount = uint64(len(ordered))
 	tree.Depth = nodes[0].Level+1
 	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
-		return ArchiveIndexV2ITree{}, err
+		return ArchiveIndexV2ITree{}, fmt.Errorf("validate updated incremental tree: %w", err)
 	}
 	return tree, nil
 }
