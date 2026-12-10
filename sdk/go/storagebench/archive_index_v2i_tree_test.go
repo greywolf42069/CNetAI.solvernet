@@ -35,7 +35,7 @@ func TestArchiveIndexV2ITreeCrossesInternalFanout(t *testing.T) {
 	records := makeV2IRecords(ArchiveIndexV2ILeafCapacity*(ArchiveIndexV2IInternalCapacity+1))
 	tree, err := BuildArchiveIndexV2ITree(records, 1)
 	if err != nil { t.Fatal(err) }
-	if tree.LeafPageCount < uint64(ArchiveIndexV2IInternalCapacity+1) || tree.InternalPageCount < 3 || tree.Depth != 3 {
+	if tree.LeafPageCount != uint64(ArchiveIndexV2IInternalCapacity+2) || tree.InternalPageCount != 3 || tree.Depth != 3 {
 		t.Fatalf("multi-level tree dimensions wrong: leaves=%d internal=%d depth=%d", tree.LeafPageCount, tree.InternalPageCount, tree.Depth)
 	}
 	if err := ValidateArchiveIndexV2ITree(tree, 1); err != nil { t.Fatalf("valid tree rejected: %v", err) }
