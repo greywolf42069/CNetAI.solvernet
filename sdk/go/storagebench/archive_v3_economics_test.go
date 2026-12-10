@@ -317,6 +317,10 @@ func BenchmarkArchiveV3SparseMutationReuse10k(b *testing.B) {
 		if closeErr != nil { b.Fatal(closeErr) }
 		nextArchive, err := BuildArchivePackV2(updated, candidates)
 		if err != nil { b.Fatal(err) }
+		parentMetadata, previousDictionary, err := loadArchiveGenerationV2ByNameForPublish(base, first)
+		if err != nil { b.Fatal(err) }
+		leafTargets, err := measureArchiveV3LeafTargetSweep(parentMetadata.Locations, nextArchive.Locations, previousDictionary)
+		if err != nil { b.Fatal(err) }
 		second, err := PublishArchivePackV2Generation(base, first, nextArchive)
 		if err != nil { b.Fatal(err) }
 
@@ -360,5 +364,11 @@ func BenchmarkArchiveV3SparseMutationReuse10k(b *testing.B) {
 		b.ReportMetric(float64(len(legacyRefs)), "legacy-flat-refs-B/op")
 		b.ReportMetric(float64(legacyTotalBytes), "legacy-v2-write-B/op")
 		b.ReportMetric(legacyReductionPct, "legacy-v2-write-reduction-pct")
+		for target, targetStats := range leafTargets {
+			prefix := fmt.Sprintf("leaf-%d", target)
+			b.ReportMetric(float64(targetStats.reusedPages), prefix+"-reused-pages/op")
+			b.ReportMetric(float64(targetStats.newPageBytes), prefix+"-new-page-B/op")
+			b.ReportMetric(float64(targetStats.totalPageBytes), prefix+"-all-page-B/op")
+		}
 	}
 }
