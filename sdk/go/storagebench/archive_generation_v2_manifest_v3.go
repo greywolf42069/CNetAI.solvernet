@@ -189,6 +189,50 @@ func loadArchiveGenerationV2ByNameForPublish(baseDir, name string) (ArchiveGener
 	return snapshot, dictionary, nil
 }
 
+// loadArchiveIndexV2ITreeForV3Generation loads the actual persisted page graph
+// for incremental updates. Legacy v2 manifests have no authoritative V2I root.
+func loadArchiveIndexV2ITreeForV3Generation(baseDir, name string, dictionary ArchiveIndexV2IPackDictionary) (ArchiveIndexV2ITree, bool, error) {
+	var empty ArchiveIndexV2ITree
+	rawName, err := hex.DecodeString(name)
+	if err != nil || len(rawName) != 32 { return empty, false, ErrArchiveGenerationV2 }
+	var expected [32]byte
+	copy(expected[:], rawName)
+	dir := filepath.Join(baseDir, "generations", name)
+	if err := validateArchiveV2Directory(dir); err != nil { return empty, false, err }
+	manifestBytes, err := readArchiveV2RegularFile(filepath.Join(dir, "manifest.bin"))
+	if err != nil { return empty, false, err }
+	if len(manifestBytes) <= 4 || manifestBytes[4] != 3 { return empty, false, nil }
+	manifest, generation, err := DecodeArchiveGenerationV2ManifestV3(manifestBytes)
+	if err != nil || generation != expected { return empty, false, ErrArchiveGenerationV2ManifestV3 }
+	dictionaryBytes, err := EncodeArchiveIndexV2IPackDictionary(dictionary)
+	if err != nil { return empty, false, err }
+	if uint64(len(dictionaryBytes)) != manifest.DictionarySize || sha256.Sum256(dictionaryBytes) != manifest.DictionaryHash {
+		return empty, false, ErrArchiveGenerationV2ManifestV3
+	}
+	indexManifest := ArchiveIndexV2IGenerationManifest{
+		ArchiveGeneration:expected,
+		Root:manifest.Root,
+		DictionaryHash:manifest.DictionaryHash,
+		DictionarySize:manifest.DictionarySize,
+		EntryCount:manifest.EntryCount,
+		PageCount:manifest.PageCount,
+		Depth:manifest.Depth,
+	}
+	tree, err := loadArchiveIndexV2ITreeFromDisk(baseDir, indexManifest, uint32(len(dictionary.PackIDs)))
+	if err != nil { return empty, false, err }
+	tree.Pages = make(map[ArchiveIndexV2IPageID][]byte, len(tree.ReachablePageIDs))
+	for id := range tree.ReachablePageIDs {
+		raw := make([]byte, ArchiveIndexV2IPageSize)
+		if err := readArchiveIndexV2IPageInto(baseDir, id, raw); err != nil { return empty, false, err }
+		tree.Pages[id] = raw
+	}
+	tree.ReachablePageIDs = nil
+	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil {
+		return empty, false, err
+	}
+	return tree, true, nil
+}
+
 // PublishArchivePackV2GenerationV3 commits payload and authoritative V2I metadata
 // through one ARCHIVE_HEAD_V2 replacement. Legacy v2 generations remain valid
 // parents; their first v3 child starts a fresh append-only pack dictionary.
@@ -251,7 +295,18 @@ func publishArchivePackV2GenerationV3WithHook(baseDir, expectedParent string, ar
 
 	records, dictionary, err := BuildArchiveIndexV2IRecords(archive.Locations, previousDictionary)
 	if err != nil { return "", err }
-	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+	var tree ArchiveIndexV2ITree
+	if expectedParent != "" {
+		previousTree, hasV3Index, loadErr := loadArchiveIndexV2ITreeForV3Generation(baseDir, expectedParent, previousDictionary)
+		if loadErr != nil { return "", loadErr }
+		if hasV3Index {
+			tree, err = UpdateArchiveIndexV2ITree(previousTree, records, uint32(len(dictionary.PackIDs)))
+		} else {
+			tree, err = BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+		}
+	} else {
+		tree, err = BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
+	}
 	if err != nil { return "", err }
 	if err := ValidateArchiveIndexV2ITree(tree, uint32(len(dictionary.PackIDs))); err != nil { return "", err }
 	if err := persistArchiveIndexV2ITreeLocked(baseDir, tree); err != nil { return "", err }
