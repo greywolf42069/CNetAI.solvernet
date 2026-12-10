@@ -24,7 +24,7 @@ func appendArchiveIndexV2IInsertions(records []ArchiveIndexV2ILeaf, countPerBuck
 	for bucket := 0; bucket < 16; bucket++ {
 		for ordinal := 0; ordinal < countPerBucket; ordinal++ {
 			for nonce := 0; ; nonce++ {
-				id := sha256.Sum256([]byte(fmt.Sprintf("v2i-incremental-insert-%02x-%02d-%08d", bucket, generation, nonce)))
+				id := sha256.Sum256([]byte(fmt.Sprintf("v2i-incremental-insert-%02x-%02d-%02d-%08d", bucket, generation, nonce)))
 				if int(id[0]>>4) != bucket { continue }
 				out = append(out, ArchiveIndexV2ILeaf{
 					ID:ChunkID(id), PackIndex:8, Offset:uint64(generation*countPerBucket*16+bucket*countPerBucket+ordinal)*64,
