@@ -10,11 +10,19 @@ import (
 	"testing"
 )
 
+type archiveV3LeafTargetStats struct {
+	pages int
+	reusedPages int
+	totalPageBytes uint64
+	newPageBytes uint64
+}
+
 type archiveV3Economics struct {
 	changedLogicalBytes uint64
 	oldUniquePayloadBytes uint64
 	newUniquePayloadBytes uint64
 	reusablePayloadBytes uint64
+	leafTargets map[int]archiveV3LeafTargetStats
 	unchangedChunkIDs int
 	unchangedLocations int
 	oldEntryCount int
@@ -30,6 +38,29 @@ type archiveV3Economics struct {
 	totalFileBytesWritten uint64
 	legacyV2FileBytesWritten uint64
 	v1FileBytesWritten uint64
+}
+
+func measureArchiveV3LeafTargetSweep(oldLocations, newLocations map[ChunkID]ArchivePackLocation, previousDictionary ArchiveIndexV2IPackDictionary) (map[int]archiveV3LeafTargetStats, error) {
+	results := make(map[int]archiveV3LeafTargetStats)
+	oldRecords, _, err := BuildArchiveIndexV2IRecords(oldLocations, previousDictionary)
+	if err != nil { return nil, err }
+	newRecords, dictionary, err := BuildArchiveIndexV2IRecords(newLocations, previousDictionary)
+	if err != nil { return nil, err }
+	for _, target := range []int{8, 12, 16, 24, 32, 48, ArchiveIndexV2ILeafCapacity} {
+		oldTree, err := buildArchiveIndexV2ITreeWithLeafTarget(oldRecords, uint32(len(previousDictionary.PackIDs)), nil, target)
+		if err != nil { return nil, err }
+		nextTree, err := buildArchiveIndexV2ITreeWithLeafTarget(newRecords, uint32(len(dictionary.PackIDs)), oldTree.Pages, target)
+		if err != nil { return nil, err }
+		stats := archiveV3LeafTargetStats{pages:len(nextTree.Pages), reusedPages:int(nextTree.ReusedPageCount)}
+		for id, raw := range nextTree.Pages {
+			stored, err := encodeArchiveIndexV2IPageStorage(raw)
+			if err != nil { return nil, err }
+			stats.totalPageBytes += uint64(len(stored))
+			if _, existed := oldTree.Pages[id]; !existed { stats.newPageBytes += uint64(len(stored)) }
+		}
+		results[target] = stats
+	}
+	return results, nil
 }
 
 func archiveV3FileInventory(base string) (map[string]uint64, error) {
@@ -109,6 +140,8 @@ func measureArchiveV3Update(f MutationFixture, strategy string) (archiveV3Econom
 	_, previousDictionary, err := loadArchiveGenerationV2ByNameForPublish(base, oldGeneration)
 	if err != nil { return stats, err }
 	records, dictionary, err := BuildArchiveIndexV2IRecords(next.Locations, previousDictionary)
+	if err != nil { return stats, err }
+	stats.leafTargets, err = measureArchiveV3LeafTargetSweep(oldLocations, next.Locations, previousDictionary)
 	if err != nil { return stats, err }
 	tree, err := BuildArchiveIndexV2ITree(records, uint32(len(dictionary.PackIDs)))
 	if err != nil { return stats, err }
@@ -210,6 +243,12 @@ func BenchmarkArchiveV3CrossGenerationWriteAmplification(b *testing.B) {
 				b.ReportMetric(float64(stats.newEntryCount), "new-entries/op")
 				b.ReportMetric(float64(stats.unchangedChunkIDs), "unchanged-IDs/op")
 				b.ReportMetric(float64(stats.unchangedLocations), "unchanged-locations/op")
+				for target, targetStats := range stats.leafTargets {
+					prefix := fmt.Sprintf("leaf-%d", target)
+					b.ReportMetric(float64(targetStats.reusedPages), prefix+"-reused-pages/op")
+					b.ReportMetric(float64(targetStats.newPageBytes), prefix+"-new-page-B/op")
+					b.ReportMetric(float64(targetStats.totalPageBytes), prefix+"-all-page-B/op")
+				}
 				b.ReportMetric(float64(stats.newIndexPageBytes), "new-index-page-B/op")
 				b.ReportMetric(float64(stats.newIndexPages), "new-pages/op")
 				b.ReportMetric(float64(stats.reusedIndexPages), "reused-pages/op")
