@@ -15,6 +15,10 @@ type archiveV3Economics struct {
 	oldUniquePayloadBytes uint64
 	newUniquePayloadBytes uint64
 	reusablePayloadBytes uint64
+	unchangedChunkIDs int
+	unchangedLocations int
+	oldEntryCount int
+	newEntryCount int
 	newPackPayloadBytes uint64
 	newPackIndexBytes uint64
 	newIndexPageBytes uint64
@@ -84,7 +88,18 @@ func measureArchiveV3Update(f MutationFixture, strategy string) (archiveV3Econom
 	if err != nil { return stats, err }
 	candidates, err := snapshot.PredecessorCandidates(newChunks)
 	if err != nil { _ = snapshot.Close(); return stats, err }
+	oldLocations := snapshot.Locations
+	stats.oldEntryCount = len(oldLocations)
 	next, err := BuildArchivePackV2(newChunks, candidates)
+	if err == nil {
+		stats.newEntryCount = len(next.Locations)
+		for id, location := range next.Locations {
+			if old, ok := oldLocations[id]; ok {
+				stats.unchangedChunkIDs++
+				if old == location { stats.unchangedLocations++ }
+			}
+		}
+	}
 	closeErr := snapshot.Close()
 	if err != nil { return stats, err }
 	if closeErr != nil { return stats, closeErr }
@@ -189,6 +204,10 @@ func BenchmarkArchiveV3CrossGenerationWriteAmplification(b *testing.B) {
 				b.ReportMetric(float64(stats.changedLogicalBytes), "changed-B/op")
 				b.ReportMetric(float64(stats.newPackPayloadBytes), "new-pack-B/op")
 				b.ReportMetric(float64(stats.newPackIndexBytes), "pack-sidecar-B/op")
+				b.ReportMetric(float64(stats.oldEntryCount), "old-entries/op")
+				b.ReportMetric(float64(stats.newEntryCount), "new-entries/op")
+				b.ReportMetric(float64(stats.unchangedChunkIDs), "unchanged-IDs/op")
+				b.ReportMetric(float64(stats.unchangedLocations), "unchanged-locations/op")
 				b.ReportMetric(float64(stats.newIndexPageBytes), "new-index-page-B/op")
 				b.ReportMetric(float64(stats.newIndexPages), "new-pages/op")
 				b.ReportMetric(float64(stats.reusedIndexPages), "reused-pages/op")
