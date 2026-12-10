@@ -71,9 +71,9 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 	nodes := make([]archiveIndexV2INode, 0, len(leafPages)+16)
 	addEncodedPage := func(page ArchiveIndexV2IPage) error {
 		encoded, id, err := EncodeArchiveIndexV2IPage(page)
-		if err != nil { return err }
+		if err != nil { return fmt.Errorf("encode updated leaf page: %w", err) }
 		if old, ok := previous.Pages[id]; ok {
-			if !bytes.Equal(old, encoded) { return ErrArchiveIndexV2ITree }
+			if !bytes.Equal(old, encoded) { return fmt.Errorf("updated leaf page ID collision: %w", ErrArchiveIndexV2ITree) }
 			tree.ReusedPageCount++
 		}
 		tree.Pages[id] = encoded
@@ -104,7 +104,7 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 		recordStart = recordEnd
 		oldPages := oldByBucket[bucket]
 		if len(oldPages) == 0 {
-			if err := addPageSegment(bucketRecords); err != nil { return ArchiveIndexV2ITree{}, err }
+			if err := addPageSegment(bucketRecords); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("add new bucket %d leaves: %w", bucket, err) }
 			continue
 		}
 
@@ -119,7 +119,7 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 				cursor++
 			}
 			if err := addPageSegment(bucketRecords[gapStart:cursor]); err != nil {
-				return ArchiveIndexV2ITree{}, err
+				return ArchiveIndexV2ITree{}, fmt.Errorf("add gap pages in bucket %d: %w", bucket, err)
 			}
 
 			pageStart := cursor
@@ -142,14 +142,14 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 					continue
 				}
 			}
-			if err := addPageSegment(current); err != nil { return ArchiveIndexV2ITree{}, err }
+			if err := addPageSegment(current); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("update old leaf page in bucket %d: %w", bucket, err) }
 		}
 		if err := addPageSegment(bucketRecords[cursor:]); err != nil {
-			return ArchiveIndexV2ITree{}, err
+			return ArchiveIndexV2ITree{}, fmt.Errorf("add trailing bucket %d pages: %w", bucket, err)
 		}
 	}
 
-	if recordStart != len(ordered) { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+	if recordStart != len(ordered) { return ArchiveIndexV2ITree{}, fmt.Errorf("incremental bucket scan left %d records: %w", len(ordered)-recordStart, ErrArchiveIndexV2ITree) }
 	if len(nodes) == 0 {
 		return ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}, nil
 	}
@@ -163,14 +163,14 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 			if end > len(nodes) { end = len(nodes) }
 			children := make([]ArchiveIndexV2IChild, 0, end-start)
 			for _, node := range nodes[start:end] {
-				if node.Level+1 != level { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+				if node.Level+1 != level { return ArchiveIndexV2ITree{}, fmt.Errorf("mixed internal node levels: %w", ErrArchiveIndexV2ITree) }
 				children = append(children, ArchiveIndexV2IChild{FirstID:node.FirstID, PageID:node.PageID})
 			}
 			page := ArchiveIndexV2IPage{Level:level, Children:children}
 			encoded, id, err := EncodeArchiveIndexV2IPage(page)
-			if err != nil { return ArchiveIndexV2ITree{}, err }
+			if err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("encode incremental internal page: %w", err) }
 			if old, ok := previous.Pages[id]; ok {
-				if !bytes.Equal(old, encoded) { return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree }
+				if !bytes.Equal(old, encoded) { return ArchiveIndexV2ITree{}, fmt.Errorf("incremental internal page ID collision: %w", ErrArchiveIndexV2ITree) }
 				tree.ReusedPageCount++
 			}
 			tree.Pages[id] = encoded
