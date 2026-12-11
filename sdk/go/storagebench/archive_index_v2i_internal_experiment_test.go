@@ -1261,6 +1261,10 @@ func BenchmarkArchiveIndexV2IStableInternalAdaptive1m(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	queryIDs := make([]ChunkID, 4096)
+	for i := range queryIDs {
+		queryIDs[i] = records[(i*7919)%len(records)].ID
+	}
 	for _, prefixBits := range []uint8{2, 3, 4} {
 		adaptiveBase, buildErr := buildArchiveIndexV2IStableInternalAdaptiveExperiment(records, 8, nil, prefixBits)
 		if buildErr != nil {
@@ -1268,6 +1272,31 @@ func BenchmarkArchiveIndexV2IStableInternalAdaptive1m(b *testing.B) {
 		}
 		updatedRecords := archiveIndexV2IInternalExperimentUpdates(records, []int{0}, 32, prefixBits)
 		for _, layout := range []string{"global", "adaptive"} {
+			b.Run(fmt.Sprintf("prefix-%d/%s/cache-warm-4096", prefixBits, layout), func(b *testing.B) {
+				base := globalBase
+				if layout == "adaptive" {
+					base = adaptiveBase
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				var totalMisses uint64
+				for iteration := 0; iteration < b.N; iteration++ {
+					cache := make(map[ArchiveIndexV2IPageID]*list.Element, archiveIndexV2IPageCacheCapacity)
+					lru := list.New()
+					for _, id := range queryIDs {
+						_, misses, lookupErr := archiveIndexV2IExperimentCachedLookup(
+							base, id, archiveIndexV2IPageCacheCapacity, cache, lru,
+						)
+						if lookupErr != nil {
+							b.Fatal(lookupErr)
+						}
+						totalMisses += misses
+					}
+				}
+				b.ReportMetric(float64(totalMisses)/float64(b.N*len(queryIDs)), "cache-misses/op")
+				b.ReportMetric(float64(base.Depth), "tree-depth")
+				b.ReportMetric(float64(base.InternalPageCount), "internal-pages")
+			})
 			b.Run(fmt.Sprintf("prefix-%d/%s", prefixBits, layout), func(b *testing.B) {
 				base := globalBase
 				if layout == "adaptive" {
