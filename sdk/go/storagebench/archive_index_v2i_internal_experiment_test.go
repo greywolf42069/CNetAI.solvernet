@@ -1611,7 +1611,7 @@ func buildArchiveIndexV2IPathCopiedInternalExperiment(
 	if previous == nil {
 		leafSource, err = BuildArchiveIndexV2ITree(records, packCount)
 	} else {
-		leafSource, err = UpdateArchiveIndexV2ITree(*previous, records, packCount)
+		leafSource, _, err = updateArchiveIndexV2ILeafPages(*previous, records, packCount)
 	}
 	if err != nil {
 		return ArchiveIndexV2ITree{}, err
