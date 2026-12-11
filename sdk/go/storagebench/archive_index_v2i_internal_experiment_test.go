@@ -1256,55 +1256,82 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 
 func BenchmarkArchiveIndexV2IStableInternalAdaptive1m(b *testing.B) {
 	records := archiveIndexV2IInternalExperimentFixture(1000000)
+	globalBase, err := BuildArchiveIndexV2ITree(records, 8)
+	if err != nil {
+		b.Fatal(err)
+	}
 	for _, prefixBits := range []uint8{2, 3, 4} {
-		b.Run(fmt.Sprintf("prefix-%d", prefixBits), func(b *testing.B) {
-			base, err := buildArchiveIndexV2IStableInternalAdaptiveExperiment(records, 8, nil, prefixBits)
-			if err != nil {
-				b.Fatal(err)
-			}
-			updatedRecords := archiveIndexV2IInternalExperimentUpdates(records, []int{0}, 32, prefixBits)
-			root, _, err := DecodeArchiveIndexV2IPage(base.Pages[base.Root])
-			if err != nil {
-				b.Fatal(err)
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			var newPages, newInternal, reused uint64
-			var newPageBytes uint64
-			for i := 0; i < b.N; i++ {
-				next, updateErr := buildArchiveIndexV2IStableInternalAdaptiveExperiment(updatedRecords, 9, &base, prefixBits)
-				if updateErr != nil {
-					b.Fatal(updateErr)
+		adaptiveBase, buildErr := buildArchiveIndexV2IStableInternalAdaptiveExperiment(records, 8, nil, prefixBits)
+		if buildErr != nil {
+			b.Fatal(buildErr)
+		}
+		updatedRecords := archiveIndexV2IInternalExperimentUpdates(records, []int{0}, 32, prefixBits)
+		for _, layout := range []string{"global", "adaptive"} {
+			b.Run(fmt.Sprintf("prefix-%d/%s", prefixBits, layout), func(b *testing.B) {
+				base := globalBase
+				if layout == "adaptive" {
+					base = adaptiveBase
 				}
-				newPages, newInternal, reused, newPageBytes = 0, 0, 0, 0
-				for id, raw := range next.Pages {
-					if _, existed := base.Pages[id]; existed {
-						reused++
-						continue
-					}
-					page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
-					if decodeErr != nil || decodedID != id {
-						b.Fatalf("invalid adaptive 1m page: %v", decodeErr)
-					}
-					newPages++
-					if page.Level > 0 {
-						newInternal++
-					}
+				root, _, rootErr := DecodeArchiveIndexV2IPage(base.Pages[base.Root])
+				if rootErr != nil {
+					b.Fatal(rootErr)
+				}
+				basePageBytes := uint64(0)
+				for _, raw := range base.Pages {
 					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
 					if encodeErr != nil {
 						b.Fatal(encodeErr)
 					}
-					newPageBytes += uint64(len(stored))
+					basePageBytes += uint64(len(stored))
 				}
-			}
-			b.ReportMetric(float64(len(base.Pages)), "base-pages/op")
-			b.ReportMetric(float64(base.InternalPageCount), "base-internal-pages/op")
-			b.ReportMetric(float64(base.Depth), "tree-depth")
-			b.ReportMetric(float64(len(root.Children)), "root-fanout")
-			b.ReportMetric(float64(newPages), "new-pages/op")
-			b.ReportMetric(float64(newInternal), "new-internal-pages/op")
-			b.ReportMetric(float64(newPageBytes), "new-page-B/op")
-			b.ReportMetric(float64(reused), "reused-pages/op")
-		})
+				b.ReportAllocs()
+				b.ResetTimer()
+				var newPages, newInternal, reused uint64
+				var newPageBytes uint64
+				for i := 0; i < b.N; i++ {
+					var next ArchiveIndexV2ITree
+					var updateErr error
+					if layout == "global" {
+						next, updateErr = UpdateArchiveIndexV2ITree(base, updatedRecords, 9)
+					} else {
+						next, updateErr = buildArchiveIndexV2IStableInternalAdaptiveExperiment(
+							updatedRecords, 9, &base, prefixBits,
+						)
+					}
+					if updateErr != nil {
+						b.Fatal(updateErr)
+					}
+					newPages, newInternal, reused, newPageBytes = 0, 0, 0, 0
+					for id, raw := range next.Pages {
+						if _, existed := base.Pages[id]; existed {
+							reused++
+							continue
+						}
+						page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+						if decodeErr != nil || decodedID != id {
+							b.Fatalf("invalid 1m page: %v", decodeErr)
+						}
+						newPages++
+						if page.Level > 0 {
+							newInternal++
+						}
+						stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+						if encodeErr != nil {
+							b.Fatal(encodeErr)
+						}
+						newPageBytes += uint64(len(stored))
+					}
+				}
+				b.ReportMetric(float64(len(base.Pages)), "base-pages/op")
+				b.ReportMetric(float64(base.InternalPageCount), "base-internal-pages/op")
+				b.ReportMetric(float64(basePageBytes), "base-page-B/op")
+				b.ReportMetric(float64(base.Depth), "tree-depth")
+				b.ReportMetric(float64(len(root.Children)), "root-fanout")
+				b.ReportMetric(float64(newPages), "new-pages/op")
+				b.ReportMetric(float64(newInternal), "new-internal-pages/op")
+				b.ReportMetric(float64(newPageBytes), "new-page-B/op")
+				b.ReportMetric(float64(reused), "reused-pages/op")
+			})
+		}
 	}
 }
