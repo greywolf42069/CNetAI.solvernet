@@ -123,3 +123,39 @@ func TestArchiveIndexV2IIncrementalUpdateHandlesReplaceDeleteAndSplit(t *testing
 		if err != nil || got != want { t.Fatalf("inserted record lookup: got=%+v err=%v", got, err) }
 	}
 }
+
+func TestArchiveIndexV2IIncrementalUpdatePreservesDenseSmallTreeLeaves(t *testing.T) {
+	base := buildArchiveIndexV2IUpdateFixture(160)
+	previous, err := BuildArchiveIndexV2ITree(base, 8)
+	if err != nil { t.Fatal(err) }
+	if previous.EntryCount >= ArchiveIndexV2ILeafCapacity*4 {
+		t.Fatalf("fixture unexpectedly entered bucketed layout: entries=%d", previous.EntryCount)
+	}
+
+	maxID := base[0].ID
+	for _, record := range base[1:] {
+		if bytes.Compare(record.ID[:], maxID[:]) > 0 { maxID = record.ID }
+	}
+	var inserts []ArchiveIndexV2ILeaf
+	for nonce := 0; len(inserts) < 5; nonce++ {
+		id := sha256.Sum256([]byte(fmt.Sprintf("v2i-small-tail-insert-%08d", nonce)))
+		if bytes.Compare(id[:], maxID[:]) <= 0 { continue }
+		inserts = append(inserts, ArchiveIndexV2ILeaf{
+			ID:ChunkID(id), PackIndex:8, Offset:uint64(nonce+1)*64,
+			StoredLength:32, PlainLength:32,
+		})
+	}
+	updatedRecords := append(append([]ArchiveIndexV2ILeaf(nil), base...), inserts...)
+	updated, err := UpdateArchiveIndexV2ITree(previous, updatedRecords, 9)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateArchiveIndexV2ITree(updated, 9); err != nil { t.Fatal(err) }
+	if updated.ReusedPageCount < previous.LeafPageCount {
+		t.Fatalf("dense small-tree append failed to preserve old leaves: reused=%d previous-leaves=%d", updated.ReusedPageCount, previous.LeafPageCount)
+	}
+	for _, want := range inserts {
+		got, err := LookupArchiveIndexV2ITree(updated.Root, updated.Pages, want.ID)
+		if err != nil || got != want {
+			t.Fatalf("small-tree inserted lookup: got=%+v err=%v want=%+v", got, err, want)
+		}
+	}
+}
