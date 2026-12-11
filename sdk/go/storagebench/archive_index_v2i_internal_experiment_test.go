@@ -530,3 +530,142 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 		}
 	}
 }
+
+func archiveIndexV2IExperimentRangePageCount(
+	tree ArchiveIndexV2ITree,
+	start, end ChunkID,
+) (uint64, uint64, error) {
+	var pagesRead, recordsRead uint64
+	var walk func(ArchiveIndexV2IPageID) error
+	walk = func(id ArchiveIndexV2IPageID) error {
+		raw, ok := tree.Pages[id]
+		if !ok {
+			return ErrArchiveIndexV2ITree
+		}
+		page, decodedID, err := DecodeArchiveIndexV2IPage(raw)
+		if err != nil || decodedID != id {
+			return ErrArchiveIndexV2ITree
+		}
+		pagesRead++
+		if page.Level == 0 {
+			for _, leaf := range page.Leaves {
+				if bytes.Compare(leaf.ID[:], start[:]) >= 0 && bytes.Compare(leaf.ID[:], end[:]) <= 0 {
+					recordsRead++
+				}
+			}
+			return nil
+		}
+		firstChild := sort.Search(len(page.Children), func(i int) bool {
+			return bytes.Compare(page.Children[i].FirstID[:], start[:]) > 0
+		}) - 1
+		if firstChild < 0 {
+			firstChild = 0
+		}
+		for i := firstChild; i < len(page.Children); i++ {
+			child := page.Children[i]
+			if bytes.Compare(child.FirstID[:], end[:]) > 0 {
+				break
+			}
+			if err := walk(child.PageID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := walk(tree.Root); err != nil {
+		return 0, 0, err
+	}
+	return pagesRead, recordsRead, nil
+}
+
+// BenchmarkArchiveIndexV2IInternalLayoutReadAmplification compares the page
+// count touched by point lookups and bounded ranges after adding stable prefix
+// subtrees. The extra tree level is measured explicitly rather than treating
+// write savings as free.
+func BenchmarkArchiveIndexV2IInternalLayoutReadAmplification100k(b *testing.B) {
+	records := archiveIndexV2IInternalExperimentFixture(100000)
+	sortedRecords := append([]ArchiveIndexV2ILeaf(nil), records...)
+	sort.Slice(sortedRecords, func(i, j int) bool {
+		return bytes.Compare(sortedRecords[i].ID[:], sortedRecords[j].ID[:]) < 0
+	})
+	globalTree, err := BuildArchiveIndexV2ITree(records, 8)
+	if err != nil {
+		b.Fatal(err)
+	}
+	type layout struct {
+		name string
+		tree ArchiveIndexV2ITree
+	}
+	layouts := []layout{{name: "global", tree: globalTree}}
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		tree, buildErr := buildArchiveIndexV2IBucketedInternalExperiment(records, 8, nil, prefixBits)
+		if buildErr != nil {
+			b.Fatal(buildErr)
+		}
+		layouts = append(layouts, layout{
+			name: fmt.Sprintf("prefix-%d", prefixBits),
+			tree: tree,
+		})
+	}
+	pointIDs := make([]ChunkID, 256)
+	for i := range pointIDs {
+		pointIDs[i] = sortedRecords[i*len(sortedRecords)/len(pointIDs)].ID
+	}
+	type keyRange struct {
+		name string
+		start ChunkID
+		end ChunkID
+	}
+	ranges := []keyRange{
+		{name: "one-key", start: sortedRecords[1000].ID, end: sortedRecords[1000].ID},
+		{name: "32-keys", start: sortedRecords[1000].ID, end: sortedRecords[1031].ID},
+		{name: "1024-keys", start: sortedRecords[1000].ID, end: sortedRecords[2023].ID},
+		{name: "full-tree", start: sortedRecords[0].ID, end: sortedRecords[len(sortedRecords)-1].ID},
+	}
+	for _, current := range layouts {
+		b.Run(current.name+"/point", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var totalPageReads uint64
+			for i := 0; i < b.N; i++ {
+				for _, id := range pointIDs {
+					_, lookupErr := LookupArchiveIndexV2IPageReader(current.tree.Root, id, func(pageID ArchiveIndexV2IPageID) (ArchiveIndexV2IPage, error) {
+						raw, ok := current.tree.Pages[pageID]
+						if !ok {
+							return ArchiveIndexV2IPage{}, ErrArchiveIndexV2ITree
+						}
+						page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+						if decodeErr != nil || decodedID != pageID {
+							return ArchiveIndexV2IPage{}, ErrArchiveIndexV2ITree
+						}
+						totalPageReads++
+						return page, nil
+					})
+					if lookupErr != nil {
+						b.Fatal(lookupErr)
+					}
+				}
+			}
+			b.ReportMetric(float64(current.tree.Depth), "tree-depth")
+			b.ReportMetric(float64(totalPageReads)/float64(b.N*len(pointIDs)), "pages-read/op")
+		})
+		for _, rg := range ranges {
+			b.Run(current.name+"/range-"+rg.name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				var totalPageReads, totalRecords uint64
+				for i := 0; i < b.N; i++ {
+					pageReads, recordsRead, readErr := archiveIndexV2IExperimentRangePageCount(current.tree, rg.start, rg.end)
+					if readErr != nil {
+						b.Fatal(readErr)
+					}
+					totalPageReads += pageReads
+					totalRecords += recordsRead
+				}
+				b.ReportMetric(float64(current.tree.Depth), "tree-depth")
+				b.ReportMetric(float64(totalPageReads)/float64(b.N), "pages-read/op")
+				b.ReportMetric(float64(totalRecords)/float64(b.N), "records/op")
+			})
+		}
+	}
+}
