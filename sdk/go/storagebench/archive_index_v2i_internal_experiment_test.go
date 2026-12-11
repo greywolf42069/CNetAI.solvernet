@@ -71,7 +71,7 @@ func buildArchiveIndexV2IBucketedInternalExperiment(
 	for bucket := range buckets {
 		nodes := buckets[bucket]
 		if len(nodes) == 0 {
-			continue
+			return ArchiveIndexV2ITree{}, fmt.Errorf("empty prefix bucket %d: %w", bucket, ErrArchiveIndexV2ITree)
 		}
 		sort.Slice(nodes, func(i, j int) bool {
 			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
@@ -1134,7 +1134,7 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 	for bucket := range buckets {
 		nodes := buckets[bucket]
 		if len(nodes) == 0 {
-			return ArchiveIndexV2ITree{}, fmt.Errorf("empty prefix bucket %d: %w", bucket, ErrArchiveIndexV2ITree)
+			continue
 		}
 		sort.Slice(nodes, func(i, j int) bool {
 			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
