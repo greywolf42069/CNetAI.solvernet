@@ -1916,9 +1916,9 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 
 // This benchmark is part of the CI V2I benchmark smoke. It measures unique
 // internal page IDs written across five immutable generations and their actual
-// compressed storage bytes. It intentionally does not claim CPU improvement:
-// the experimental builder still derives leaf updates through the global
-// updater before replacing its internal levels.
+// compressed storage bytes. Both layouts share the leaf-only updater; timing
+// remains a single-iteration smoke sample, not a statistically stable
+// throughput comparison.
 func BenchmarkArchiveIndexV2IPathCopyCumulative100k(b *testing.B) {
 	baseRecords := archiveIndexV2IInternalExperimentFixture(100000)
 	globalBase, err := BuildArchiveIndexV2ITree(baseRecords, 8)
