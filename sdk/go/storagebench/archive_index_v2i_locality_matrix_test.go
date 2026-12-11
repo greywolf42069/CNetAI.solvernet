@@ -60,6 +60,8 @@ func TestArchiveIndexV2IPathCopyLocalityMatrix(t *testing.T) {
 			pathCopy, err := buildArchiveIndexV2IPathCopiedInternalExperiment(records, 8, nil)
 			if err != nil { t.Fatal(err) }
 
+			baseGlobalInternal := global.InternalPageCount
+			basePathInternal := pathCopy.InternalPageCount
 			globalSeen := make(map[ArchiveIndexV2IPageID]struct{}, len(global.Pages)*2)
 			pathSeen := make(map[ArchiveIndexV2IPageID]struct{}, len(pathCopy.Pages)*2)
 			for id := range global.Pages { globalSeen[id] = struct{}{} }
@@ -115,7 +117,7 @@ func TestArchiveIndexV2IPathCopyLocalityMatrix(t *testing.T) {
 			if err := ValidateArchiveIndexV2ITree(pathCopy, 9); err != nil { t.Fatalf("final path-copy tree: %v", err) }
 			t.Logf("entries=%d generations=%d insertions=%d base_internal_pages global=%d path=%d cumulative_new_internal_pages global=%d path=%d compressed_internal_bytes global=%d path=%d path_minus_global_bytes=%d",
 				entryCount, generations, generations*len(workload.buckets(1))*perPrefix,
-				BuildArchiveIndexV2ITreeMustInternalCount(t, records[:entryCount], 8), pathCopy.InternalPageCount,
+				baseGlobalInternal, basePathInternal,
 				globalPages, pathPages, globalBytes, pathBytes, int64(pathBytes)-int64(globalBytes))
 		})
 	}
