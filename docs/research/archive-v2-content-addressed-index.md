@@ -366,3 +366,71 @@ Taken together with the 100k end-to-end result above, the evidence separates two
 ### 12.1. Persisted page-level breakdown
 
 A follow-up instrumentation commit, `bab480e47351c004013b109b59cc75e506f3efbe`, passed Linux and macOS CI run #1030 and classified newly published pages by decoding them through the page-store reader (so compressed and raw storage encodings are both handled). The 100k result decomposes into **64 new leaf pages and 23 new internal pages**, for 87 new pages total; 1,273 existing pages remain reused. This confirms that most new page writes are leaves, while internal-page churn is measurable but not dominant for this workload.
+
+### 12.2. Stable internal-prefix layout experiment
+
+The global internal-page builder groups sorted leaf-page references in consecutive groups of 63. An insertion near the beginning can therefore shift page boundaries across unrelated key ranges. A benchmark-only alternative keeps the existing leaf update algorithm, groups level-1 pages by a stable high-bit prefix of the ChunkID, and places those pages under a single root whenever the root's 63-child limit permits it. When the total level-1 fanout exceeds 63, the adaptive variant adds one level-2 page per prefix before the root. It uses the existing V2I page encoding and manifest; no production builder or on-disk format was changed.
+
+The comparison uses the exact same 100k-entry fixture and insertion IDs for global and prefix layouts.
+
+| 100k layout | Base pages | Base internal pages | Tree depth |
+|---|---:|---:|---:|
+| Global | 1,328 | 22 | 3 |
+| 2-bit stable prefix | 1,331 | 25 | 3 |
+| 3-bit stable prefix | 1,331 | 25 | 3 |
+| 4-bit stable prefix | 1,339 | 33 | 3 |
+
+For a single 32-record update, new page counts (leaf + internal) were:
+
+| Mutation | Global | 2-bit | 3-bit | 4-bit |
+|---|---:|---:|---:|---:|
+| First prefix only | 82 | 69 | 64 | 62 |
+| Last prefix only | 61 | 67 | 59 | 60 |
+| Four prefixes spread | 86 | 89 | 75 | 72 |
+| All prefixes | 86 | — | 86 | 95 |
+
+The 2-bit four-prefix case touches all four prefixes, so a separate all-prefix row is not applicable.
+
+### 12.3. Multi-generation write economics
+
+A five-generation benchmark counts a page ID only once across the entire immutable page-store history, including pages that later become unreachable. It also encodes each new page with the actual page-store storage codec, so the byte figures include compression. These are index-page bytes only; they exclude pack payloads, dictionaries, manifests, and HEAD updates.
+
+| Five-generation mutation pattern | Global new pages / bytes | 3-bit stable prefix | 4-bit stable prefix |
+|---|---:|---:|---:|
+| Rotating one-prefix updates | 377 / 4,936,486 B | 313 / 4,671,934 B | 284 / 4,616,779 B |
+| Four-prefix updates | 417 / 5,061,925 B | 370 / 4,872,009 B | 346 / 4,757,095 B |
+| All-prefix updates | 428 / 5,094,958 B | 430 / 5,088,541 B | 460 / 5,075,546 B |
+
+The 2-bit layout produced 326 new pages / 4,728,690 B for rotating one-prefix updates and 425 / 5,068,466 B for four-prefix updates. Its four-prefix pattern covers all four of its prefix groups.
+
+The stable layout's base-page byte premium is small: approximately 1.5 KB (2-bit), 2.7 KB (3-bit), and 6.1 KB (4-bit) over global packing at 100k entries. For repeated localized updates, the prefix layouts amortize that cost. For updates touching every prefix, the page-count advantage disappears; compressed bytes are effectively tied for 3-bit and 4-bit layouts.
+
+### 12.4. Read amplification and cache behavior
+
+The flat-root layouts retain the global tree's depth of 3 at 100k entries. Point lookups visit 3 pages in both layouts; bounded ranges visit 3 pages for one key, 4 for 32 keys, and 17 for 1,024 keys. A full-tree walk visits 1,331 pages for 2-bit/3-bit and 1,339 for 4-bit, versus 1,328 globally.
+
+The snapshot's page LRU holds 128 decoded pages. At 100k, the stable layouts have 25, 25, and 33 internal pages respectively, so the entire internal working set fits. In the 4,096-query cache simulation, warmed misses were 0.946, 0.943, and 0.992 per lookup for 2-bit, 3-bit, and 4-bit layouts, versus 0.930 globally. This is a small cache penalty, not the 33% raw page-touch increase observed in the earlier four-level per-prefix-root experiment.
+
+### 12.5. One-million-entry adaptive fanout
+
+At one million entries, a flat root cannot point directly to every level-1 page: the root's 63-child limit is exceeded. The adaptive builder adds one level-2 page per prefix, preserving the global tree depth of 4.
+
+| 1m layout | Base pages | Base internal pages | Root fanout | Depth |
+|---|---:|---:|---:|---:|
+| Global | 13,207 | 212 | 4 | 4 |
+| Adaptive 2-bit | 13,208 | 213 | 4 | 4 |
+| Adaptive 3-bit | 13,212 | 217 | 8 | 4 |
+| Adaptive 4-bit | 13,220 | 225 | 16 | 4 |
+
+For the same 32-record update concentrated in the first prefix:
+
+| Layout | New pages | New internal pages | New compressed page bytes |
+|---|---:|---:|---:|
+| Global | 275 | 212 | 965,273 B |
+| Adaptive 2-bit | 118 | 55 | 322,703 B |
+| Adaptive 3-bit | 92 | 29 | 214,752 B |
+| Adaptive 4-bit | 80 | 16 | 164,957 B |
+
+The adaptive base premium is 1, 5, or 13 pages respectively, while the one-update write reduction is substantial. All three adaptive trees retain the same depth as the global tree.
+
+These measurements are benchmark evidence, not a production-layout decision. The experimental builders remain test-only. The next gates are the persisted snapshot round-trip, cache-pressure measurement above 100k entries, and—most importantly—a representative distribution of actual mutation locality. Until that workload distribution is measured, no prefix width should be selected for production.
