@@ -1,7 +1,6 @@
 package storagebench
 
 import (
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +55,18 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 		if len(parent.Locations) != baseEntries {
 			b.Fatalf("base location count=%d, want %d", len(parent.Locations), baseEntries)
 		}
+		_, previousDictionary, err := loadArchiveGenerationV2ByNameForPublish(base, first)
+		if err != nil {
+			b.Fatal(err)
+		}
+		parentRecords, _, err := BuildArchiveIndexV2IRecords(parent.Locations, previousDictionary)
+		if err != nil {
+			b.Fatal(err)
+		}
+		parentTree, err := BuildArchiveIndexV2ITree(parentRecords, uint32(len(previousDictionary.PackIDs)))
+		if err != nil {
+			b.Fatal(err)
+		}
 
 		updated := append([]Chunk(nil), chunks...)
 		for bucket := 0; bucket < bucketCount; bucket++ {
@@ -91,6 +102,29 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 		nextArchive, err := BuildArchivePackV2(updated, candidates)
 		if err != nil {
 			b.Fatal(err)
+		}
+		updatedRecords, dictionary, err := BuildArchiveIndexV2IRecords(nextArchive.Locations, previousDictionary)
+		if err != nil {
+			b.Fatal(err)
+		}
+		updatedTree, err := UpdateArchiveIndexV2ITree(parentTree, updatedRecords, uint32(len(dictionary.PackIDs)))
+		if err != nil {
+			b.Fatal(err)
+		}
+		newLeafPages, newInternalPages := 0, 0
+		for id, raw := range updatedTree.Pages {
+			if _, reused := parentTree.Pages[id]; reused {
+				continue
+			}
+			page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+			if decodeErr != nil || decodedID != id {
+				b.Fatalf("invalid in-memory updated page %x: %v", id[:4], decodeErr)
+			}
+			if page.Level == 0 {
+				newLeafPages++
+			} else {
+				newInternalPages++
+			}
 		}
 
 		unchangedIDs := 0
@@ -136,23 +170,8 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 			}
 			switch {
 			case strings.HasPrefix(path, archiveIndexV2IPageDirectory+"/") && strings.HasSuffix(path, ".page"):
-				idBytes, decodeErr := hex.DecodeString(strings.TrimSuffix(filepath.Base(path), ".page"))
-				if decodeErr != nil || len(idBytes) != len(ArchiveIndexV2IPageID{}) {
-					b.Fatalf("invalid persisted page filename %q: %v", path, decodeErr)
-				}
-				var pageID ArchiveIndexV2IPageID
-				copy(pageID[:], idBytes)
-				_, page, readErr := ReadArchiveIndexV2IPage(base, pageID)
-				if readErr != nil {
-					b.Fatal(readErr)
-				}
 				newPages++
 				newPageBytes += size
-				if page.Level == 0 {
-					newLeafPages++
-				} else {
-					newInternalPages++
-				}
 			case strings.HasPrefix(path, archiveIndexV2IDictionaryDirectory+"/") && strings.HasSuffix(path, ".dict"):
 				newDictionaryBytes += size
 			case strings.HasPrefix(path, "packs/") && strings.HasSuffix(path, ".dat"):
@@ -177,6 +196,11 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 			b.Fatalf("page accounting underflow: current=%d new=%d", currentPages, newPages)
 		}
 		reusedPages := currentPages - newPages
+		if currentPages != len(updatedTree.Pages) || reusedPages != int(updatedTree.ReusedPageCount) ||
+			newPages != newLeafPages+newInternalPages {
+			b.Fatalf("persisted/in-memory page accounting differs: persisted-current=%d tree-current=%d persisted-new=%d tree-new=%d persisted-reused=%d tree-reused=%d",
+				currentPages, len(updatedTree.Pages), newPages, newLeafPages+newInternalPages, reusedPages, updatedTree.ReusedPageCount)
+		}
 		if reusedPages <= 0 || newPages >= basePages {
 			b.Fatalf("100k end-to-end update reused no meaningful pages: base=%d current=%d new=%d reused=%d",
 				basePages, currentPages, newPages, reusedPages)
