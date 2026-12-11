@@ -290,13 +290,24 @@ The user-approved format decision is now the implementation target:
 
 Implementation commits on `research/persistent-head-stagenet-sdk-0007` include the v3 codec, V3 manifest/page/dictionary loader, one-HEAD publisher, v3 snapshot dispatch, V2/V2I GC coordination, and targeted integration tests. The workflow was restored to one Linux job and one macOS job and now has an explicit v3 test gate.
 
-**Verification status:** runs #950/#951 passed Linux and macOS with V3 page storage, the full Go suite, race tests, vet, one-million-entry tree build, 100k/1M snapshot-open and retained-heap measurements, and the 24-case write-amplification replay. Run #967 passed both platforms with unchanged-location diagnostics and the 10k-entry all-bucket sparse-publisher regression. Runs #971/#972 passed Linux on the 24-case leaf-fill sweep. Run #985 passed Linux on the dedicated 10k sparse publisher benchmark and V2 flat-reference comparison. Run #987 passed Linux on the 10k leaf-fill sweep. Run #992 passed Linux on the five-generation sparse replay; its macOS job was still queued at the time of this update. The experimental leaf-fill function is benchmark-only; production continues to use the 77-record default.
+**Verification status:** runs #950/#951 passed Linux and macOS with V3 page storage, the full Go suite, race tests, vet, one-million-entry tree build, 100k/1M snapshot-open and retained-heap measurements, and the 24-case write-amplification replay. Run #967 passed both platforms with unchanged-location diagnostics and the 10k-entry all-bucket sparse-publisher regression. Runs #971/#972 passed Linux on the 24-case leaf-fill sweep. Run #985 passed Linux on the dedicated 10k sparse publisher benchmark and V2 flat-reference comparison. Run #987 passed Linux on the 10k leaf-fill sweep. Run #992 passed Linux on the five-generation sparse replay. Runs #1020/#1021 passed Linux and macOS after the generic small-tree incremental-update change, including the full Go suite, race tests, vet, V3 cross-generation replay, and 10k sparse publisher benchmarks.
+
+### Cross-generation reuse gate: measured result
+
+The authoritative V3 publisher replay in run #1021 covers 24 fixture/strategy transitions. It observed 2,421 old location records, 2,470 new records, and **2,015 unchanged IDs with exactly unchanged pack locations** (83.2% of the old records). Despite that, the production 77-record leaf layout wrote 52 new pages and reused **zero** old pages across all 24 cases. The summed V3 file writes were 3,456,393 B versus 3,538,824 B for the legacy V2 comparison, a weighted reduction of only **2.33%**. The generic range-preserving incremental updater now handles dense small trees as well as bucketed large trees, but this replay demonstrates that its existing page fences are still too coarse for the corpus's distributed changes.
+
+The same run proves the publisher can reuse pages on a sparse workload:
+
+- 10k base entries plus 32 inserts across 16 key buckets: 141 base pages, 169 current pages, **106 reused / 63 new**. It wrote 113,182 B of new index pages and 117,022 B of total new files, versus 806,392 B for the legacy V2 comparison (**85.49% lower**).
+- Five successive 10k sparse generations: **752 reused pages / 259 new pages**, 473,780 B of new page files and 493,780 B of total new files versus 4,058,040 B legacy V2 (**87.83% lower**).
+
+The leaf-target sweep on the 24-case corpus exposes the trade-off rather than a free fix. At the production 77-record target it measured 108,502 B of pages and zero reuse. Target 8 measured 171,941 B (+58.5%) and 31 reused pages; target 12 measured 150,271 B (+38.5%) and 20 reused pages; target 16 measured 139,941 B (+29.0%) and 12 reused pages. Smaller pages increase metadata cost substantially while only partially restoring reuse. The sweep is diagnostic, not the production writer path.
 
 ### Remaining v3 gates
 
-1. Repeated multi-run and cold-cache latency distributions; current benchmark timings are one-iteration smoke measurements.
-2. One-million-entry snapshot-open and retained-heap measurements (added; CI pending on commit `4a8fd0d`).
-3. Path-copying remains a separate optimization. The current builder reconstructs the logical tree in memory; prefix-bucketed page grouping provides persisted reuse, including 1,331/1,334 pages on the 100k sparse-append case.
-4. Larger production-shaped mutation replay beyond the 24 fixture/strategy pairs already measured, including 1M+ chunk update sequences.
+1. Find a page partition/update strategy that preserves unchanged subranges under distributed mutations without paying the 29–59% page-byte premium seen in the smaller-leaf sweep.
+2. Extend the broad mutation replay to multiple successive generations and production-shaped larger indexes; the current 24-case corpus is a one-transition micro-fixture set.
+3. Run repeated multi-iteration and cold-cache latency distributions; current benchmark timings are one-iteration smoke measurements.
+4. Path-copying of upper internal levels remains separate: the updater preserves untouched leaves but rebuilds upper levels from their fences.
 
 The generation writer API now defaults to V3. No existing store migration, runtime cutover, PR merge, or production deployment has occurred.
