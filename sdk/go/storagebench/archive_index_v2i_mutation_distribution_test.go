@@ -1,0 +1,303 @@
+package storagebench
+
+import (
+	"bytes"
+	"fmt"
+	"testing"
+	"sort"
+	"time"
+)
+
+const archiveIndexV2IMutationReplayPrefixBits = uint8(5)
+
+type archiveIndexV2IMutationDistribution struct {
+	name           string
+	buckets        func(generation int) []int
+	deletePerBucket int
+	insertPerBucket int
+}
+
+func archiveIndexV2IMutationDistributions() []archiveIndexV2IMutationDistribution {
+	all := make([]int, 32)
+	for i := range all {
+		all[i] = i
+	}
+	return []archiveIndexV2IMutationDistribution{
+		{
+			name: "mixed-prefix",
+			buckets: func(generation int) []int {
+				counts := [...]int{1, 4, 16, 2, 8}
+				count := counts[(generation-1)%len(counts)]
+				out := make([]int, count)
+				for i := range out {
+					out[i] = ((generation-1)*7 + i*(32/count)) % 32
+				}
+				return out
+			},
+			deletePerBucket: 2,
+			insertPerBucket: 4,
+		},
+		{
+			name: "broad-prefix",
+			buckets: func(int) []int { return append([]int(nil), all...) },
+			insertPerBucket: 2,
+		},
+		{
+			name: "deletion-localized",
+			buckets: func(generation int) []int { return []int{((generation-1)*7)%32} },
+			deletePerBucket: 4,
+		},
+		{
+			name: "deletion-broad",
+			buckets: func(int) []int { return append([]int(nil), all...) },
+			deletePerBucket: 2,
+		},
+	}
+}
+
+func archiveIndexV2IDeletePrefixRecords(
+	records []ArchiveIndexV2ILeaf,
+	buckets []int,
+	perBucket int,
+	prefixBits uint8,
+) ([]ArchiveIndexV2ILeaf, int, error) {
+	if perBucket == 0 {
+		return append([]ArchiveIndexV2ILeaf(nil), records...), 0, nil
+	}
+	remaining := make(map[int]int, len(buckets))
+	for _, bucket := range buckets {
+		if bucket < 0 || bucket >= 1<<prefixBits || remaining[bucket] != 0 {
+			return nil, 0, fmt.Errorf("invalid or duplicate deletion bucket %d", bucket)
+		}
+		remaining[bucket] = perBucket
+	}
+	out := make([]ArchiveIndexV2ILeaf, 0, len(records))
+	deleted := 0
+	for _, record := range records {
+		bucket := int(archiveIndexV2IPrefix(record.ID, 0, prefixBits))
+		if remaining[bucket] > 0 {
+			remaining[bucket]--
+			deleted++
+			continue
+		}
+		out = append(out, record)
+	}
+	for bucket, count := range remaining {
+		if count != 0 {
+			return nil, deleted, fmt.Errorf("prefix %d had only %d deletions available", bucket, perBucket-count)
+		}
+	}
+	return out, deleted, nil
+}
+
+type archiveIndexV2IReplayAccounting struct {
+	baseInternalPages uint64
+	baseInternalBytes uint64
+	newInternalPages  uint64
+	newInternalBytes  uint64
+	finalTree         ArchiveIndexV2ITree
+}
+
+func archiveIndexV2IInternalStoredAccounting(tree ArchiveIndexV2ITree) (uint64, uint64, error) {
+	var pages, totalBytes uint64
+	for id, raw := range tree.Pages {
+		page, decodedID, err := DecodeArchiveIndexV2IPage(raw)
+		if err != nil || decodedID != id {
+			return 0, 0, fmt.Errorf("decode page %x: %w", id[:4], ErrArchiveIndexV2ITree)
+		}
+		if page.Level == 0 {
+			continue
+		}
+		stored, err := encodeArchiveIndexV2IPageStorage(raw)
+		if err != nil {
+			return 0, 0, err
+		}
+		pages++
+		totalBytes += uint64(len(stored))
+	}
+	return pages, totalBytes, nil
+}
+
+func archiveIndexV2IRunMutationDistribution(
+	workload archiveIndexV2IMutationDistribution,
+	layout string,
+	entries int,
+) (archiveIndexV2IReplayAccounting, error) {
+	records := archiveIndexV2IInternalExperimentFixture(entries)
+	var tree ArchiveIndexV2ITree
+	var err error
+	if layout == "global" {
+		tree, err = BuildArchiveIndexV2ITree(records, 8)
+	} else if layout == "path-copy" {
+		tree, err = buildArchiveIndexV2IPathCopiedInternalExperiment(records, 8, nil)
+	} else {
+		return archiveIndexV2IReplayAccounting{}, fmt.Errorf("unknown layout %q", layout)
+	}
+	if err != nil {
+		return archiveIndexV2IReplayAccounting{}, err
+	}
+	basePages, baseBytes, err := archiveIndexV2IInternalStoredAccounting(tree)
+	if err != nil {
+		return archiveIndexV2IReplayAccounting{}, err
+	}
+	accounting := archiveIndexV2IReplayAccounting{
+		baseInternalPages: basePages,
+		baseInternalBytes: baseBytes,
+	}
+	seen := make(map[ArchiveIndexV2IPageID]struct{}, len(tree.Pages)*2)
+	for id := range tree.Pages {
+		seen[id] = struct{}{}
+	}
+
+	for generation := 1; generation <= 5; generation++ {
+		buckets := workload.buckets(generation)
+		nextRecords, _, updateErr := archiveIndexV2IDeletePrefixRecords(
+			records, buckets, workload.deletePerBucket, archiveIndexV2IMutationReplayPrefixBits,
+		)
+		if updateErr != nil {
+			return archiveIndexV2IReplayAccounting{}, fmt.Errorf("%s generation %d delete: %w", workload.name, generation, updateErr)
+		}
+		if workload.insertPerBucket > 0 {
+			nextRecords = archiveIndexV2IInternalExperimentUpdates(
+				nextRecords, buckets, workload.insertPerBucket,
+				archiveIndexV2IMutationReplayPrefixBits,
+			)
+		}
+		var next ArchiveIndexV2ITree
+		if layout == "global" {
+			next, err = UpdateArchiveIndexV2ITree(tree, nextRecords, 9)
+		} else {
+			next, err = buildArchiveIndexV2IPathCopiedInternalExperiment(nextRecords, 9, &tree)
+		}
+		if err != nil {
+			return archiveIndexV2IReplayAccounting{}, fmt.Errorf("%s generation %d update: %w", workload.name, generation, err)
+		}
+		if err := ValidateArchiveIndexV2ITree(next, 9); err != nil {
+			return archiveIndexV2IReplayAccounting{}, fmt.Errorf("%s generation %d validation: %w", workload.name, generation, err)
+		}
+		for id, raw := range next.Pages {
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+			if decodeErr != nil || decodedID != id {
+				return archiveIndexV2IReplayAccounting{}, fmt.Errorf("%s generation %d new page: %w", workload.name, generation, ErrArchiveIndexV2ITree)
+			}
+			if page.Level == 0 {
+				continue
+			}
+			stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+			if encodeErr != nil {
+				return archiveIndexV2IReplayAccounting{}, encodeErr
+			}
+			accounting.newInternalPages++
+			accounting.newInternalBytes += uint64(len(stored))
+		}
+		records, tree = nextRecords, next
+	}
+	accounting.finalTree = tree
+	return accounting, nil
+}
+
+func archiveIndexV2ISameLeafPages(a, b ArchiveIndexV2ITree) bool {
+	leavesA := make(map[ArchiveIndexV2IPageID][]byte)
+	leavesB := make(map[ArchiveIndexV2IPageID][]byte)
+	for id, raw := range a.Pages {
+		page, _, err := DecodeArchiveIndexV2IPage(raw)
+		if err == nil && page.Level == 0 {
+			leavesA[id] = raw
+		}
+	}
+	for id, raw := range b.Pages {
+		page, _, err := DecodeArchiveIndexV2IPage(raw)
+		if err == nil && page.Level == 0 {
+			leavesB[id] = raw
+		}
+	}
+	if len(leavesA) != len(leavesB) {
+		return false
+	}
+	for id, raw := range leavesA {
+		if !bytes.Equal(raw, leavesB[id]) {
+			return false
+		}
+	}
+	return true
+}
+
+// This deterministic replay compares the lifetime internal-page byte cost,
+// including the initial metadata footprint, for five successive generations.
+// It is synthetic workload coverage; it does not supply production mutation
+// weights or select a production layout.
+func TestArchiveIndexV2IPathCopyMutationDistributions(t *testing.T) {
+	for _, entries := range []int{20000, 100000} {
+		for _, workload := range archiveIndexV2IMutationDistributions() {
+			t.Run(fmt.Sprintf("%d/%s", entries, workload.name), func(t *testing.T) {
+				global, err := archiveIndexV2IRunMutationDistribution(workload, "global", entries)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pathCopy, err := archiveIndexV2IRunMutationDistribution(workload, "path-copy", entries)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !archiveIndexV2ISameLeafPages(global.finalTree, pathCopy.finalTree) {
+					t.Fatal("global and path-copy layouts produced different final leaf pages")
+				}
+				globalLifetime := global.baseInternalBytes + global.newInternalBytes
+				pathLifetime := pathCopy.baseInternalBytes + pathCopy.newInternalBytes
+				t.Logf(
+					"entries=%d generations=5 workload=%s global_base_internal_pages=%d path_base_internal_pages=%d global_base_internal_bytes=%d path_base_internal_bytes=%d global_new_internal_pages=%d path_new_internal_pages=%d global_new_internal_bytes=%d path_new_internal_bytes=%d global_lifetime_internal_bytes=%d path_lifetime_internal_bytes=%d path_minus_global_lifetime_bytes=%d",
+					entries, workload.name,
+					global.baseInternalPages, pathCopy.baseInternalPages,
+					global.baseInternalBytes, pathCopy.baseInternalBytes,
+					global.newInternalPages, pathCopy.newInternalPages,
+					global.newInternalBytes, pathCopy.newInternalBytes,
+					globalLifetime, pathLifetime, int64(pathLifetime)-int64(globalLifetime),
+				)
+			})
+		}
+	}
+}
+
+// Each benchmark operation contains five independently timed replays. This
+// keeps useful timing samples even when CI invokes the benchmark with -benchtime=1x.
+// Repeated local runs should still use -count=10 or more on a controlled host.
+func BenchmarkArchiveIndexV2IPathCopyMutationDistributions(b *testing.B) {
+	const samplesPerOperation = 5
+	for _, entries := range []int{20000, 100000} {
+		for _, workload := range archiveIndexV2IMutationDistributions() {
+			for _, layout := range []string{"global", "path-copy"} {
+				b.Run(fmt.Sprintf("%d/%s/%s", entries, workload.name, layout), func(b *testing.B) {
+					b.ReportAllocs()
+					durations := make([]int64, 0, b.N*samplesPerOperation)
+					var result archiveIndexV2IReplayAccounting
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						for sample := 0; sample < samplesPerOperation; sample++ {
+							started := time.Now()
+							var err error
+							result, err = archiveIndexV2IRunMutationDistribution(workload, layout, entries)
+							durations = append(durations, time.Since(started).Nanoseconds())
+							if err != nil {
+								b.Fatal(err)
+							}
+						}
+					}
+					b.StopTimer()
+					sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+					median := durations[len(durations)/2]
+					p90 := durations[(len(durations)*9-1)/10]
+					b.ReportMetric(float64(median), "median-ns/sample")
+					b.ReportMetric(float64(p90), "p90-ns/sample")
+					b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
+					b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
+					b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
+					b.ReportMetric(float64(result.newInternalBytes), "five-gen-new-internal-B/op")
+					b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
+				})
+			}
+		}
+	}
+}
