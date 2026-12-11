@@ -338,3 +338,180 @@ func BenchmarkArchiveIndexV2IBucketedInternalReuse100k(b *testing.B) {
 		}
 	}
 }
+
+func archiveIndexV2IInternalExperimentUpdatesGeneration(
+	base []ArchiveIndexV2ILeaf,
+	buckets []int,
+	perBucket int,
+	prefixBits uint8,
+	generation int,
+) []ArchiveIndexV2ILeaf {
+	updated := append([]ArchiveIndexV2ILeaf(nil), base...)
+	seen := make(map[ChunkID]struct{}, len(base)+len(buckets)*perBucket)
+	for _, record := range base {
+		seen[record.ID] = struct{}{}
+	}
+	for _, bucket := range buckets {
+		for ordinal := 0; ordinal < perBucket; ordinal++ {
+			for nonce := 0; ; nonce++ {
+				id := ChunkID(sha256.Sum256([]byte(fmt.Sprintf(
+					"solvernet-v2i-internal-reuse-generation-%02d-%02x-%02d-%08d",
+					generation, bucket, ordinal, nonce,
+				))))
+				if int(id[0]>>(8-prefixBits)) != bucket {
+					continue
+				}
+				if _, exists := seen[id]; exists {
+					continue
+				}
+				seen[id] = struct{}{}
+				updated = append(updated, ArchiveIndexV2ILeaf{
+					ID: id, PackIndex: 8,
+					Offset: uint64(len(base)+generation*bucket*perBucket+ordinal) * 128,
+					StoredLength: 96, PlainLength: 96,
+				})
+				break
+			}
+		}
+	}
+	return updated
+}
+
+// BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k measures the
+// cumulative immutable page-store writes, not just predecessor-tree reuse. A
+// page ID written by any earlier generation is counted once, even if it later
+// leaves the reachable tree. This exposes the amortization cost of extra prefix
+// roots across realistic multi-generation update sequences.
+func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B) {
+	baseRecords := archiveIndexV2IInternalExperimentFixture(100000)
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		bucketCount := 1 << prefixBits
+		type scenario struct {
+			name string
+			bucketsForGeneration func(int) []int
+			perBucket int
+		}
+		spreadCount := bucketCount
+		if spreadCount > 4 {
+			spreadCount = 4
+		}
+		spreadBuckets := make([]int, spreadCount)
+		for i := range spreadBuckets {
+			spreadBuckets[i] = i * (bucketCount - 1) / max(1, spreadCount-1)
+		}
+		allBuckets := make([]int, bucketCount)
+		for i := range allBuckets {
+			allBuckets[i] = i
+		}
+		scenarios := []scenario{
+			{
+				name: "rotating-one-prefix",
+				bucketsForGeneration: func(generation int) []int { return []int{(generation - 1) % bucketCount} },
+				perBucket: 32,
+			},
+			{
+				name: "spread-four-prefixes",
+				bucketsForGeneration: func(generation int) []int {
+					out := make([]int, len(spreadBuckets))
+					for i, bucket := range spreadBuckets {
+						out[i] = (bucket + generation - 1) % bucketCount
+					}
+					return out
+				},
+				perBucket: 32 / spreadCount,
+			},
+		}
+		if bucketCount > 4 {
+			scenarios = append(scenarios, scenario{
+				name: "all-prefixes",
+				bucketsForGeneration: func(int) []int { return allBuckets },
+				perBucket: 32 / bucketCount,
+			})
+		}
+
+		globalBase, err := BuildArchiveIndexV2ITree(baseRecords, 8)
+		if err != nil {
+			b.Fatal(err)
+		}
+		prefixBase, err := buildArchiveIndexV2IBucketedInternalExperiment(baseRecords, 8, nil, prefixBits)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, tc := range scenarios {
+			recordsByGeneration := make([][]ArchiveIndexV2ILeaf, 5)
+			records := baseRecords
+			for generation := 1; generation <= 5; generation++ {
+				records = archiveIndexV2IInternalExperimentUpdatesGeneration(
+					records, tc.bucketsForGeneration(generation), tc.perBucket, prefixBits, generation,
+				)
+				recordsByGeneration[generation-1] = records
+			}
+			for _, layout := range []string{"global", "prefix"} {
+				b.Run(fmt.Sprintf("prefix-%d/%s/%s", prefixBits, tc.name, layout), func(b *testing.B) {
+					base := globalBase
+					if layout == "prefix" {
+						base = prefixBase
+					}
+					b.ReportAllocs()
+					b.ResetTimer()
+					var totalNewPages, totalNewBytes, totalNewInternalPages, totalNewLeafPages uint64
+					var finalReachable, totalPublished uint64
+					for iteration := 0; iteration < b.N; iteration++ {
+						previous := base
+						published := make(map[ArchiveIndexV2IPageID]struct{}, len(base.Pages)*2)
+						for id := range base.Pages {
+							published[id] = struct{}{}
+						}
+						totalNewPages, totalNewBytes = 0, 0
+						totalNewInternalPages, totalNewLeafPages = 0, 0
+						for generation, nextRecords := range recordsByGeneration {
+							var next ArchiveIndexV2ITree
+							var updateErr error
+							if layout == "global" {
+								next, updateErr = UpdateArchiveIndexV2ITree(previous, nextRecords, 9)
+							} else {
+								next, updateErr = buildArchiveIndexV2IBucketedInternalExperiment(
+									nextRecords, 9, &previous, prefixBits,
+								)
+							}
+							if updateErr != nil {
+								b.Fatalf("generation %d: %v", generation+1, updateErr)
+							}
+							for id, raw := range next.Pages {
+								if _, alreadyPublished := published[id]; alreadyPublished {
+									continue
+								}
+								stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+								if encodeErr != nil {
+									b.Fatal(encodeErr)
+								}
+								page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+								if decodeErr != nil || decodedID != id {
+									b.Fatalf("generation %d invalid new page: %v", generation+1, decodeErr)
+								}
+								totalNewPages++
+								totalNewBytes += uint64(len(stored))
+								if page.Level == 0 {
+									totalNewLeafPages++
+								} else {
+									totalNewInternalPages++
+								}
+								published[id] = struct{}{}
+							}
+							previous = next
+						}
+						finalReachable = uint64(len(previous.Pages))
+						totalPublished = uint64(len(published))
+					}
+					b.ReportMetric(float64(len(base.Pages)), "base-pages/op")
+					b.ReportMetric(float64(totalNewPages), "five-gen-new-pages/op")
+					b.ReportMetric(float64(totalNewBytes), "five-gen-new-page-B/op")
+					b.ReportMetric(float64(totalNewLeafPages), "five-gen-new-leaf-pages/op")
+					b.ReportMetric(float64(totalNewInternalPages), "five-gen-new-internal-pages/op")
+					b.ReportMetric(float64(finalReachable), "final-reachable-pages/op")
+					b.ReportMetric(float64(totalPublished), "total-published-pages/op")
+				})
+			}
+		}
+	}
+}
