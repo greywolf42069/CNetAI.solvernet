@@ -434,3 +434,27 @@ For the same 32-record update concentrated in the first prefix:
 The adaptive base premium is 1, 5, or 13 pages respectively, while the one-update write reduction is substantial. All three adaptive trees retain the same depth as the global tree.
 
 The prototype's update timing is not a production comparison: it currently calls the existing global updater to preserve the leaf-page update behavior, then discards the rebuilt global internal pages and constructs the prefix layout. That redundant internal rebuild explains the higher prototype CPU time; a production implementation would need to path-copy/rebuild only the affected prefix groups. The byte/page counts are the relevant storage experiment, not the prototype's ns/op.\n\nThese measurements are benchmark evidence, not a production-layout decision. The experimental builders remain test-only. The next gates are the persisted snapshot round-trip, cache-pressure measurement above 100k entries, and—most importantly—a representative distribution of actual mutation locality. Until that workload distribution is measured, no prefix width should be selected for production.
+
+### 12.6. Five-generation internal-level path-copy experiment
+
+The internal path-copy prototype keeps the production leaf-update algorithm and the existing 77-record leaf-page capacity. It groups unchanged leaf-page references by a stable 5-bit ChunkID prefix and rebuilds only the affected internal prefix pages plus their ancestor root. If the aggregate number of level-1 pages exceeds the existing 63-child internal-page capacity, it adds one level-2 root per non-empty prefix and a common root above them. A single prefix crossing 63 leaf references does not by itself trigger the extra level; the decision is based on aggregate root fanout.
+
+The five-generation benchmark starts from the same 100,000-record fixture for both layouts. Each generation inserts 32 new records in the same 5-bit prefix (160 insertions total); all 100,000 original locations remain unchanged. The benchmark counts a page ID only once across the full immutable page-store history and encodes each new internal page with the actual page-store storage codec.
+
+| Five-generation result | Global internal rebuild | Stable internal path-copy |
+|---|---:|---:|
+| Base leaf pages | 1,306 | 1,306 |
+| Base internal pages | 22 | 33 |
+| Tree depth | 3 | 3 |
+| Cumulative new internal pages | 115 | 15 |
+| Cumulative compressed internal-page bytes | 445,452 B | 38,283 B |
+| Original locations unchanged | 100,000 | 100,000 |
+| New locations | 160 | 160 |
+
+For this localized insertion workload, path copying reduces cumulative internal-page writes by 87.0% and compressed internal-page bytes by 91.4%. The test also compares the exact level-0 page-ID/content maps after every generation: global and path-copy layouts produce identical leaf pages, and no leaf page exceeds the existing 77-record capacity.
+
+This is a write-amplification result, not a CPU-throughput result. The experiment currently calls `UpdateArchiveIndexV2ITree` to preserve the production leaf-update behavior, then discards its rebuilt global internal pages and constructs the path-copied internal levels. The five-generation smoke benchmark measured 280.9 ms for global rebuild and 334.4 ms for the path-copy prototype; that timing includes redundant internal reconstruction and must not be interpreted as the cost of a production path-copy implementation. A production implementation should separate leaf-range updating from internal-page construction so the path-copy builder does not perform the discarded global rebuild.
+
+The initial path-copy prototype also exposed a fanout-transition trap: wrapping every prefix as soon as one prefix exceeded 63 leaf references caused a one-time rewrite of otherwise unchanged prefixes (116 cumulative pages versus 115 globally). The corrected builder keeps all level-1 prefix pages directly below the root while aggregate fanout remains at most 63, and only adds the common second level when the root itself would overflow.
+
+The result establishes that internal path copying can reduce cumulative writes without changing the existing leaf-page layout for this workload. It does not establish a production choice: the base internal-page footprint rises from 22 to 33 pages, and the workload tested here is deliberately localized. Broad-prefix, mixed-locality, deletion, and sustained-churn distributions still need measurement before selecting a production internal layout.
