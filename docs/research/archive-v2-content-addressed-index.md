@@ -362,3 +362,7 @@ The same 24-case leaf-target diagnostic sweep reports:
 These are page-storage bytes for the 24-case diagnostic corpus, not full archive publication bytes. The smaller targets recover some page identity but increase total page bytes by approximately 58.5%, 38.5%, 29.0%, 17.7%, 12.7%, and 6.0%, respectively, relative to the 77-record target. The 48-record target saves only one reused page at a 6.0% total-page-byte premium. No alternate leaf target is selected.
 
 Taken together with the 100k end-to-end result above, the evidence separates two workloads: the current layout reuses pages effectively for large sparse appends, but the small 24-case replay exposes poor reuse when all few pages are touched. The next design gate is a broader multi-generation mutation workload with enough untouched key ranges to test locality across time; a page-layout change remains deferred until that workload shows a net file-byte benefit without trading away the current large-index result.
+
+### 12.1. Persisted page-level breakdown
+
+A follow-up instrumentation commit, `bab480e47351c004013b109b59cc75e506f3efbe`, passed Linux and macOS CI run #1030 and classified newly published pages by decoding them through the page-store reader (so compressed and raw storage encodings are both handled). The 100k result decomposes into **64 new leaf pages and 23 new internal pages**, for 87 new pages total; 1,273 existing pages remain reused. This confirms that most new page writes are leaves, while internal-page churn is measurable but not dominant for this workload.
