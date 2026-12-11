@@ -1072,3 +1072,239 @@ func BenchmarkArchiveIndexV2IStableInternalFlatRootReuse100k(b *testing.B) {
 		}
 	}
 }
+
+// buildArchiveIndexV2IStableInternalAdaptiveExperiment uses direct flat-root
+// fanout while all stable prefix level-1 pages fit in one root. Once that fanout
+// exceeds 63, it adds one level-2 page per prefix and a root above them. This
+// keeps the tree at the minimum valid depth while retaining prefix-local writes.
+func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
+	records []ArchiveIndexV2ILeaf,
+	packCount uint32,
+	previous *ArchiveIndexV2ITree,
+	prefixBits uint8,
+) (ArchiveIndexV2ITree, error) {
+	if prefixBits < 2 || prefixBits > 4 {
+		return ArchiveIndexV2ITree{}, fmt.Errorf("unsupported internal prefix width %d", prefixBits)
+	}
+	var leafSource ArchiveIndexV2ITree
+	var err error
+	if previous == nil {
+		leafSource, err = BuildArchiveIndexV2ITree(records, packCount)
+	} else {
+		leafSource, err = UpdateArchiveIndexV2ITree(*previous, records, packCount)
+	}
+	if err != nil {
+		return ArchiveIndexV2ITree{}, err
+	}
+	tree := ArchiveIndexV2ITree{Pages: make(map[ArchiveIndexV2IPageID][]byte)}
+	buckets := make([][]archiveIndexV2INode, 1<<prefixBits)
+	for id, raw := range leafSource.Pages {
+		page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+		if decodeErr != nil || decodedID != id {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("decode adaptive source page: %w", ErrArchiveIndexV2ITree)
+		}
+		if page.Level != 0 {
+			continue
+		}
+		bucket := int(page.Leaves[0].ID[0] >> (8 - prefixBits))
+		if int(page.Leaves[len(page.Leaves)-1].ID[0]>>(8-prefixBits)) != bucket {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("leaf crosses prefix bucket: %w", ErrArchiveIndexV2ITree)
+		}
+		if previous != nil {
+			if old, ok := previous.Pages[id]; ok {
+				if !bytes.Equal(old, raw) {
+					return ArchiveIndexV2ITree{}, fmt.Errorf("leaf page ID collision: %w", ErrArchiveIndexV2ITree)
+				}
+				tree.ReusedPageCount++
+			}
+		}
+		tree.Pages[id] = raw
+		tree.LeafPageCount++
+		buckets[bucket] = append(buckets[bucket], archiveIndexV2INode{
+			FirstID: page.Leaves[0].ID, PageID: id, Level: 0,
+		})
+	}
+	if tree.LeafPageCount == 0 {
+		return tree, nil
+	}
+
+	levelOneByBucket := make([][]archiveIndexV2INode, len(buckets))
+	totalLevelOne := 0
+	for bucket := range buckets {
+		nodes := buckets[bucket]
+		if len(nodes) == 0 {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("empty prefix bucket %d: %w", bucket, ErrArchiveIndexV2ITree)
+		}
+		sort.Slice(nodes, func(i, j int) bool {
+			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
+		})
+		for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
+			end := start + ArchiveIndexV2IInternalCapacity
+			if end > len(nodes) {
+				end = len(nodes)
+			}
+			children := make([]ArchiveIndexV2IChild, 0, end-start)
+			for _, node := range nodes[start:end] {
+				if node.Level != 0 {
+					return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
+				}
+				children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+			}
+			encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: 1, Children: children})
+			if encodeErr != nil {
+				return ArchiveIndexV2ITree{}, encodeErr
+			}
+			if previous != nil {
+				if old, ok := previous.Pages[id]; ok {
+					if !bytes.Equal(old, encoded) {
+						return ArchiveIndexV2ITree{}, fmt.Errorf("level-1 page ID collision: %w", ErrArchiveIndexV2ITree)
+					}
+					tree.ReusedPageCount++
+				}
+			}
+			tree.Pages[id] = encoded
+			tree.InternalPageCount++
+			levelOneByBucket[bucket] = append(levelOneByBucket[bucket], archiveIndexV2INode{
+				FirstID: children[0].FirstID, PageID: id, Level: 1,
+			})
+			totalLevelOne++
+		}
+	}
+
+	rootChildren := make([]ArchiveIndexV2IChild, 0, len(levelOneByBucket))
+	rootLevel := uint8(2)
+	if totalLevelOne <= ArchiveIndexV2IInternalCapacity {
+		for _, nodes := range levelOneByBucket {
+			for _, node := range nodes {
+				rootChildren = append(rootChildren, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+			}
+		}
+	} else {
+		bucketRoots := make([]archiveIndexV2INode, 0, len(levelOneByBucket))
+		var bucketRootLevel uint8
+		for bucket, nodes := range levelOneByBucket {
+			for len(nodes) > 1 {
+				level := nodes[0].Level + 1
+				next := make([]archiveIndexV2INode, 0, (len(nodes)+ArchiveIndexV2IInternalCapacity-1)/ArchiveIndexV2IInternalCapacity)
+				for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
+					end := start + ArchiveIndexV2IInternalCapacity
+					if end > len(nodes) {
+						end = len(nodes)
+					}
+					children := make([]ArchiveIndexV2IChild, 0, end-start)
+					for _, node := range nodes[start:end] {
+						if node.Level+1 != level {
+							return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
+						}
+						children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+					}
+					encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: level, Children: children})
+					if encodeErr != nil {
+						return ArchiveIndexV2ITree{}, encodeErr
+					}
+					if previous != nil {
+						if old, ok := previous.Pages[id]; ok {
+							if !bytes.Equal(old, encoded) {
+								return ArchiveIndexV2ITree{}, fmt.Errorf("prefix page ID collision: %w", ErrArchiveIndexV2ITree)
+							}
+							tree.ReusedPageCount++
+						}
+					}
+					tree.Pages[id] = encoded
+					tree.InternalPageCount++
+					next = append(next, archiveIndexV2INode{FirstID: children[0].FirstID, PageID: id, Level: level})
+				}
+				nodes = next
+			}
+			if len(nodes) != 1 {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("prefix bucket %d did not collapse to one root: %w", bucket, ErrArchiveIndexV2ITree)
+			}
+			if len(bucketRoots) == 0 {
+				bucketRootLevel = nodes[0].Level
+			} else if nodes[0].Level != bucketRootLevel {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("unequal adaptive prefix depths: %w", ErrArchiveIndexV2ITree)
+			}
+			bucketRoots = append(bucketRoots, nodes[0])
+		}
+		rootLevel = bucketRootLevel + 1
+		for _, node := range bucketRoots {
+			rootChildren = append(rootChildren, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+		}
+	}
+	rootBytes, rootID, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: rootLevel, Children: rootChildren})
+	if err != nil {
+		return ArchiveIndexV2ITree{}, err
+	}
+	if previous != nil {
+		if old, ok := previous.Pages[rootID]; ok {
+			if !bytes.Equal(old, rootBytes) {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("adaptive root page ID collision: %w", ErrArchiveIndexV2ITree)
+			}
+			tree.ReusedPageCount++
+		}
+	}
+	tree.Pages[rootID] = rootBytes
+	tree.InternalPageCount++
+	tree.Root = rootID
+	tree.EntryCount = leafSource.EntryCount
+	tree.Depth = rootLevel + 1
+	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
+		return ArchiveIndexV2ITree{}, fmt.Errorf("validate adaptive internal experiment: %w", err)
+	}
+	return tree, nil
+}
+
+func BenchmarkArchiveIndexV2IStableInternalAdaptive1m(b *testing.B) {
+	records := archiveIndexV2IInternalExperimentFixture(1000000)
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		b.Run(fmt.Sprintf("prefix-%d", prefixBits), func(b *testing.B) {
+			base, err := buildArchiveIndexV2IStableInternalAdaptiveExperiment(records, 8, nil, prefixBits)
+			if err != nil {
+				b.Fatal(err)
+			}
+			updatedRecords := archiveIndexV2IInternalExperimentUpdates(records, []int{0}, 32, prefixBits)
+			root, _, err := DecodeArchiveIndexV2IPage(base.Pages[base.Root])
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			var newPages, newInternal, reused uint64
+			var newPageBytes uint64
+			for i := 0; i < b.N; i++ {
+				next, updateErr := buildArchiveIndexV2IStableInternalAdaptiveExperiment(updatedRecords, 9, &base, prefixBits)
+				if updateErr != nil {
+					b.Fatal(updateErr)
+				}
+				newPages, newInternal, reused, newPageBytes = 0, 0, 0, 0
+				for id, raw := range next.Pages {
+					if _, existed := base.Pages[id]; existed {
+						reused++
+						continue
+					}
+					page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+					if decodeErr != nil || decodedID != id {
+						b.Fatalf("invalid adaptive 1m page: %v", decodeErr)
+					}
+					newPages++
+					if page.Level > 0 {
+						newInternal++
+					}
+					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+					if encodeErr != nil {
+						b.Fatal(encodeErr)
+					}
+					newPageBytes += uint64(len(stored))
+				}
+			}
+			b.ReportMetric(float64(len(base.Pages)), "base-pages/op")
+			b.ReportMetric(float64(base.InternalPageCount), "base-internal-pages/op")
+			b.ReportMetric(float64(base.Depth), "tree-depth")
+			b.ReportMetric(float64(len(root.Children)), "root-fanout")
+			b.ReportMetric(float64(newPages), "new-pages/op")
+			b.ReportMetric(float64(newInternal), "new-internal-pages/op")
+			b.ReportMetric(float64(newPageBytes), "new-page-B/op")
+			b.ReportMetric(float64(reused), "reused-pages/op")
+		})
+	}
+}
