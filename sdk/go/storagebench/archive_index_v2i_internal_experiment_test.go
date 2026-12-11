@@ -2,6 +2,7 @@ package storagebench
 
 import (
 	"bytes"
+	"container/list"
 	"crypto/sha256"
 	"fmt"
 	"sort"
@@ -667,5 +668,114 @@ func BenchmarkArchiveIndexV2IInternalLayoutReadAmplification100k(b *testing.B) {
 				b.ReportMetric(float64(totalRecords)/float64(b.N), "records/op")
 			})
 		}
+	}
+}
+
+type archiveIndexV2IExperimentCacheEntry struct {
+	id ArchiveIndexV2IPageID
+	page ArchiveIndexV2IPage
+}
+
+func archiveIndexV2IExperimentCachedLookup(
+	tree ArchiveIndexV2ITree,
+	id ChunkID,
+	capacity int,
+	cache map[ArchiveIndexV2IPageID]*list.Element,
+	lru *list.List,
+) (ArchiveIndexV2ILeaf, uint64, error) {
+	var misses uint64
+	leaf, err := LookupArchiveIndexV2IPageReader(tree.Root, id, func(pageID ArchiveIndexV2IPageID) (ArchiveIndexV2IPage, error) {
+		if element, ok := cache[pageID]; ok {
+			lru.MoveToFront(element)
+			return element.Value.(archiveIndexV2IExperimentCacheEntry).page, nil
+		}
+		raw, ok := tree.Pages[pageID]
+		if !ok {
+			return ArchiveIndexV2IPage{}, ErrArchiveIndexV2ITree
+		}
+		page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+		if decodeErr != nil || decodedID != pageID {
+			return ArchiveIndexV2IPage{}, ErrArchiveIndexV2ITree
+		}
+		misses++
+		element := lru.PushFront(archiveIndexV2IExperimentCacheEntry{id: pageID, page: page})
+		cache[pageID] = element
+		if lru.Len() > capacity {
+			oldest := lru.Back()
+			entry := oldest.Value.(archiveIndexV2IExperimentCacheEntry)
+			delete(cache, entry.id)
+			lru.Remove(oldest)
+		}
+		return page, nil
+	})
+	return leaf, misses, err
+}
+
+// BenchmarkArchiveIndexV2IInternalLayoutCacheBehavior models the snapshot's
+// bounded 128-page LRU. Raw tree depth overstates steady-state disk reads when
+// all internal pages fit in cache, so both cold and warmed query streams are
+// measured independently.
+func BenchmarkArchiveIndexV2IInternalLayoutCacheBehavior100k(b *testing.B) {
+	records := archiveIndexV2IInternalExperimentFixture(100000)
+	globalTree, err := BuildArchiveIndexV2ITree(records, 8)
+	if err != nil {
+		b.Fatal(err)
+	}
+	type layout struct {
+		name string
+		tree ArchiveIndexV2ITree
+	}
+	layouts := []layout{{name: "global", tree: globalTree}}
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		tree, buildErr := buildArchiveIndexV2IBucketedInternalExperiment(records, 8, nil, prefixBits)
+		if buildErr != nil {
+			b.Fatal(buildErr)
+		}
+		layouts = append(layouts, layout{name: fmt.Sprintf("prefix-%d", prefixBits), tree: tree})
+	}
+	queryIDs := make([]ChunkID, 4096)
+	for i := range queryIDs {
+		queryIDs[i] = records[(i*7919)%len(records)].ID
+	}
+	const cacheCapacity = archiveIndexV2IPageCacheCapacity
+	for _, current := range layouts {
+		b.Run(current.name+"/cold-256", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var totalMisses uint64
+			for iteration := 0; iteration < b.N; iteration++ {
+				cache := make(map[ArchiveIndexV2IPageID]*list.Element, cacheCapacity)
+				lru := list.New()
+				for _, id := range queryIDs[:256] {
+					_, misses, lookupErr := archiveIndexV2IExperimentCachedLookup(current.tree, id, cacheCapacity, cache, lru)
+					if lookupErr != nil {
+						b.Fatal(lookupErr)
+					}
+					totalMisses += misses
+				}
+			}
+			b.ReportMetric(float64(totalMisses)/float64(b.N*256), "cache-misses/op")
+			b.ReportMetric(float64(current.tree.Depth), "tree-depth")
+			b.ReportMetric(float64(len(current.tree.Pages)-int(current.tree.LeafPageCount)), "internal-pages")
+		})
+		b.Run(current.name+"/warm-4096", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var totalMisses uint64
+			for iteration := 0; iteration < b.N; iteration++ {
+				cache := make(map[ArchiveIndexV2IPageID]*list.Element, cacheCapacity)
+				lru := list.New()
+				for _, id := range queryIDs {
+					_, misses, lookupErr := archiveIndexV2IExperimentCachedLookup(current.tree, id, cacheCapacity, cache, lru)
+					if lookupErr != nil {
+						b.Fatal(lookupErr)
+					}
+					totalMisses += misses
+				}
+			}
+			b.ReportMetric(float64(totalMisses)/float64(b.N*len(queryIDs)), "cache-misses/op")
+			b.ReportMetric(float64(current.tree.Depth), "tree-depth")
+			b.ReportMetric(float64(len(current.tree.Pages)-int(current.tree.LeafPageCount)), "internal-pages")
+		})
 	}
 }
