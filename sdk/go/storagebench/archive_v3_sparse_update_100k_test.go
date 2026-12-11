@@ -128,15 +128,28 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 			b.Fatal(err)
 		}
 		var newPageBytes, newPackBytes, newSidecarBytes, newDictionaryBytes, newManifestBytes uint64
-		newPages := 0
+		newPages, newLeafPages, newInternalPages := 0, 0, 0
 		for path, size := range after {
 			if _, existed := before[path]; existed {
 				continue
 			}
 			switch {
 			case strings.HasPrefix(path, archiveIndexV2IPageDirectory+"/") && strings.HasSuffix(path, ".page"):
+				raw, readErr := os.ReadFile(filepath.Join(base, filepath.FromSlash(path)))
+				if readErr != nil {
+					b.Fatal(readErr)
+				}
+				page, _, decodeErr := DecodeArchiveIndexV2IPage(raw)
+				if decodeErr != nil {
+					b.Fatal(decodeErr)
+				}
 				newPages++
 				newPageBytes += size
+				if page.Level == 0 {
+					newLeafPages++
+				} else {
+					newInternalPages++
+				}
 			case strings.HasPrefix(path, archiveIndexV2IDictionaryDirectory+"/") && strings.HasSuffix(path, ".dict"):
 				newDictionaryBytes += size
 			case strings.HasPrefix(path, "packs/") && strings.HasSuffix(path, ".dat"):
@@ -190,6 +203,8 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 		b.ReportMetric(float64(basePages), "base-pages/op")
 		b.ReportMetric(float64(currentPages), "current-pages/op")
 		b.ReportMetric(float64(newPages), "new-pages/op")
+		b.ReportMetric(float64(newLeafPages), "new-leaf-pages/op")
+		b.ReportMetric(float64(newInternalPages), "new-internal-pages/op")
 		b.ReportMetric(float64(reusedPages), "reused-pages/op")
 		b.ReportMetric(float64(newPageBytes), "new-index-page-B/op")
 		b.ReportMetric(float64(newPackBytes), "new-pack-B/op")
