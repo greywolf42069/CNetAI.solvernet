@@ -345,3 +345,121 @@ func BenchmarkArchiveIndexV2ISnapshotScale1M(b *testing.B) {
 		b.ReportMetric(float64(retained), "retained-B")
 	})
 }
+
+// BenchmarkArchiveIndexV2IIncrementalInternalReuse100k isolates internal-page
+// churn under localized and distributed inserts. The current updater preserves
+// unchanged leaves, then reconstructs internal levels from the ordered leaf
+// fences; this benchmark measures how far that reconstruction propagates.
+func BenchmarkArchiveIndexV2IIncrementalInternalReuse100k(b *testing.B) {
+	const entries = 100000
+	records := make([]ArchiveIndexV2ILeaf, entries)
+	existing := make(map[ChunkID]struct{}, entries+64)
+	for i := range records {
+		id := ChunkID(sha256.Sum256([]byte(fmt.Sprintf("solvernet-v2i-internal-reuse-base-%08d", i))))
+		records[i] = ArchiveIndexV2ILeaf{
+			ID: id, PackIndex: uint32(i % 8), Offset: uint64(i) * 128,
+			StoredLength: 96, PlainLength: 96,
+		}
+		existing[id] = struct{}{}
+	}
+	previous, err := BuildArchiveIndexV2ITree(records, 8)
+	if err != nil {
+		b.Fatal(err)
+	}
+	type scenario struct {
+		name string
+		buckets []int
+		perBucket int
+	}
+	scenarios := []scenario{
+		{name: "one-bucket-first", buckets: []int{0}, perBucket: 32},
+		{name: "one-bucket-last", buckets: []int{15}, perBucket: 32},
+		{name: "four-bucket-spread", buckets: []int{0, 5, 10, 15}, perBucket: 8},
+		{name: "all-buckets-spread", buckets: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, perBucket: 2},
+	}
+	baseByLevel := [8]uint64{}
+	for _, raw := range previous.Pages {
+		page, _, decodeErr := DecodeArchiveIndexV2IPage(raw)
+		if decodeErr != nil || int(page.Level) >= len(baseByLevel) {
+			b.Fatalf("decode base page level: %v", decodeErr)
+		}
+		baseByLevel[page.Level]++
+	}
+	for _, tc := range scenarios {
+		b.Run(tc.name, func(b *testing.B) {
+			updated := append([]ArchiveIndexV2ILeaf(nil), records...)
+			seen := make(map[ChunkID]struct{}, len(existing)+len(tc.buckets)*tc.perBucket)
+			for id := range existing {
+				seen[id] = struct{}{}
+			}
+			for _, bucket := range tc.buckets {
+				for ordinal := 0; ordinal < tc.perBucket; ordinal++ {
+					for nonce := 0; ; nonce++ {
+						id := ChunkID(sha256.Sum256([]byte(fmt.Sprintf(
+							"solvernet-v2i-internal-reuse-insert-%02x-%02d-%08d", bucket, ordinal, nonce,
+						))))
+						if int(id[0]>>4) != bucket {
+							continue
+						}
+						if _, collision := seen[id]; collision {
+							continue
+						}
+						seen[id] = struct{}{}
+						updated = append(updated, ArchiveIndexV2ILeaf{
+							ID: id, PackIndex: 8,
+							Offset: uint64(entries+bucket*tc.perBucket+ordinal) * 128,
+							StoredLength: 96, PlainLength: 96,
+						})
+						break
+					}
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			var newByLevel, reusedByLevel [8]uint64
+			for i := 0; i < b.N; i++ {
+				next, updateErr := UpdateArchiveIndexV2ITree(previous, updated, 9)
+				if updateErr != nil {
+					b.Fatal(updateErr)
+				}
+				newByLevel = [8]uint64{}
+				reusedByLevel = [8]uint64{}
+				for id, raw := range next.Pages {
+					page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+					if decodeErr != nil || decodedID != id || int(page.Level) >= len(newByLevel) {
+						b.Fatalf("decode updated page level: %v", decodeErr)
+					}
+					if _, reused := previous.Pages[id]; reused {
+						reusedByLevel[page.Level]++
+					} else {
+						newByLevel[page.Level]++
+					}
+				}
+				var reused uint64
+				for _, count := range reusedByLevel {
+					reused += count
+				}
+				if reused != next.ReusedPageCount {
+					b.Fatalf("page reuse accounting mismatch: decoded=%d tree=%d", reused, next.ReusedPageCount)
+				}
+			}
+			var newPages, reusedPages uint64
+			for level := range newByLevel {
+				newPages += newByLevel[level]
+				reusedPages += reusedByLevel[level]
+				if baseByLevel[level] != 0 {
+					b.ReportMetric(float64(baseByLevel[level]), fmt.Sprintf("base-level-%d-pages", level))
+				}
+				if newByLevel[level] != 0 {
+					b.ReportMetric(float64(newByLevel[level]), fmt.Sprintf("new-level-%d-pages/op", level))
+				}
+				if reusedByLevel[level] != 0 {
+					b.ReportMetric(float64(reusedByLevel[level]), fmt.Sprintf("reused-level-%d-pages/op", level))
+				}
+			}
+			b.ReportMetric(float64(newPages), "new-pages/op")
+			b.ReportMetric(float64(reusedPages), "reused-pages/op")
+			b.ReportMetric(float64(len(updated)), "entries/op")
+		})
+	}
+}
