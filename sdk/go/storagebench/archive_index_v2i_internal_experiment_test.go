@@ -213,8 +213,12 @@ func TestArchiveIndexV2IBucketedInternalExperimentLocalizesOneBucketUpdate(t *te
 	if newByLevel[1] != 2 || newByLevel[2] != 1 || newByLevel[3] != 1 {
 		t.Fatalf("single-bucket update escaped its subtree: new pages by level=%v", newByLevel)
 	}
-	if updated.ReusedPageCount != uint64(len(updated.Pages)-4) {
-		t.Fatalf("unexpected reused-page count: reused=%d total=%d", updated.ReusedPageCount, len(updated.Pages))
+	var newPageCount int
+	for _, count := range newByLevel {
+		newPageCount += count
+	}
+	if updated.ReusedPageCount != uint64(len(updated.Pages)-newPageCount) {
+		t.Fatalf("reused-page accounting mismatch: reused=%d total=%d new=%d", updated.ReusedPageCount, len(updated.Pages), newPageCount)
 	}
 }
 
