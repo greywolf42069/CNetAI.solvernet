@@ -437,6 +437,17 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 		if err != nil {
 			b.Fatal(err)
 		}
+		globalBasePageBytes, prefixBasePageBytes := uint64(0), uint64(0)
+		for _, raw := range globalBase.Pages {
+			stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+			if encodeErr != nil { b.Fatal(encodeErr) }
+			globalBasePageBytes += uint64(len(stored))
+		}
+		for _, raw := range prefixBase.Pages {
+			stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+			if encodeErr != nil { b.Fatal(encodeErr) }
+			prefixBasePageBytes += uint64(len(stored))
+		}
 		for _, tc := range scenarios {
 			recordsByGeneration := make([][]ArchiveIndexV2ILeaf, 5)
 			records := baseRecords
@@ -449,8 +460,10 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 			for _, layout := range []string{"global", "prefix"} {
 				b.Run(fmt.Sprintf("prefix-%d/%s/%s", prefixBits, tc.name, layout), func(b *testing.B) {
 					base := globalBase
+					basePageBytes := globalBasePageBytes
 					if layout == "prefix" {
 						base = prefixBase
+						basePageBytes = prefixBasePageBytes
 					}
 					b.ReportAllocs()
 					b.ResetTimer()
@@ -504,8 +517,10 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 						totalPublished = uint64(len(published))
 					}
 					b.ReportMetric(float64(len(base.Pages)), "base-pages/op")
+					b.ReportMetric(float64(basePageBytes), "base-page-B/op")
 					b.ReportMetric(float64(totalNewPages), "five-gen-new-pages/op")
 					b.ReportMetric(float64(totalNewBytes), "five-gen-new-page-B/op")
+					b.ReportMetric(float64(basePageBytes+totalNewBytes), "total-published-page-B/op")
 					b.ReportMetric(float64(totalNewLeafPages), "five-gen-new-leaf-pages/op")
 					b.ReportMetric(float64(totalNewInternalPages), "five-gen-new-internal-pages/op")
 					b.ReportMetric(float64(finalReachable), "final-reachable-pages/op")
