@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
+	"sort"
+	"time"
 )
 
 const archiveIndexV2IMutationReplayPrefixBits = uint8(5)
@@ -119,8 +121,9 @@ func archiveIndexV2IInternalStoredAccounting(tree ArchiveIndexV2ITree) (uint64, 
 func archiveIndexV2IRunMutationDistribution(
 	workload archiveIndexV2IMutationDistribution,
 	layout string,
+	entries int,
 ) (archiveIndexV2IReplayAccounting, error) {
-	records := archiveIndexV2IInternalExperimentFixture(20000)
+	records := archiveIndexV2IInternalExperimentFixture(entries)
 	var tree ArchiveIndexV2ITree
 	var err error
 	if layout == "global" {
@@ -228,56 +231,73 @@ func archiveIndexV2ISameLeafPages(a, b ArchiveIndexV2ITree) bool {
 // It is synthetic workload coverage; it does not supply production mutation
 // weights or select a production layout.
 func TestArchiveIndexV2IPathCopyMutationDistributions(t *testing.T) {
-	for _, workload := range archiveIndexV2IMutationDistributions() {
-		t.Run(workload.name, func(t *testing.T) {
-			global, err := archiveIndexV2IRunMutationDistribution(workload, "global")
-			if err != nil {
-				t.Fatal(err)
-			}
-			pathCopy, err := archiveIndexV2IRunMutationDistribution(workload, "path-copy")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !archiveIndexV2ISameLeafPages(global.finalTree, pathCopy.finalTree) {
-				t.Fatal("global and path-copy layouts produced different final leaf pages")
-			}
-			globalLifetime := global.baseInternalBytes + global.newInternalBytes
-			pathLifetime := pathCopy.baseInternalBytes + pathCopy.newInternalBytes
-			t.Logf(
-				"entries=%d generations=5 workload=%s global_base_internal_pages=%d path_base_internal_pages=%d global_base_internal_bytes=%d path_base_internal_bytes=%d global_new_internal_pages=%d path_new_internal_pages=%d global_new_internal_bytes=%d path_new_internal_bytes=%d global_lifetime_internal_bytes=%d path_lifetime_internal_bytes=%d path_minus_global_lifetime_bytes=%d",
-				global.finalTree.EntryCount, workload.name,
-				global.baseInternalPages, pathCopy.baseInternalPages,
-				global.baseInternalBytes, pathCopy.baseInternalBytes,
-				global.newInternalPages, pathCopy.newInternalPages,
-				global.newInternalBytes, pathCopy.newInternalBytes,
-				globalLifetime, pathLifetime, int64(pathLifetime)-int64(globalLifetime),
-			)
-		})
+	for _, entries := range []int{20000, 100000} {
+		for _, workload := range archiveIndexV2IMutationDistributions() {
+			t.Run(fmt.Sprintf("%d/%s", entries, workload.name), func(t *testing.T) {
+				global, err := archiveIndexV2IRunMutationDistribution(workload, "global", entries)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pathCopy, err := archiveIndexV2IRunMutationDistribution(workload, "path-copy", entries)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !archiveIndexV2ISameLeafPages(global.finalTree, pathCopy.finalTree) {
+					t.Fatal("global and path-copy layouts produced different final leaf pages")
+				}
+				globalLifetime := global.baseInternalBytes + global.newInternalBytes
+				pathLifetime := pathCopy.baseInternalBytes + pathCopy.newInternalBytes
+				t.Logf(
+					"entries=%d generations=5 workload=%s global_base_internal_pages=%d path_base_internal_pages=%d global_base_internal_bytes=%d path_base_internal_bytes=%d global_new_internal_pages=%d path_new_internal_pages=%d global_new_internal_bytes=%d path_new_internal_bytes=%d global_lifetime_internal_bytes=%d path_lifetime_internal_bytes=%d path_minus_global_lifetime_bytes=%d",
+					entries, workload.name,
+					global.baseInternalPages, pathCopy.baseInternalPages,
+					global.baseInternalBytes, pathCopy.baseInternalBytes,
+					global.newInternalPages, pathCopy.newInternalPages,
+					global.newInternalBytes, pathCopy.newInternalBytes,
+					globalLifetime, pathLifetime, int64(pathLifetime)-int64(globalLifetime),
+				)
+			})
+		}
 	}
 }
 
-// CI runs this as a smoke benchmark. Use repeated local runs (for example,
-// -count=10 with a fixed benchtime) before interpreting timing as a result.
+// Each benchmark operation contains five independently timed replays. This
+// keeps useful timing samples even when CI invokes the benchmark with -benchtime=1x.
+// Repeated local runs should still use -count=10 or more on a controlled host.
 func BenchmarkArchiveIndexV2IPathCopyMutationDistributions(b *testing.B) {
-	for _, workload := range archiveIndexV2IMutationDistributions() {
-		for _, layout := range []string{"global", "path-copy"} {
-			b.Run(workload.name+"/"+layout, func(b *testing.B) {
-				b.ReportAllocs()
-				b.ResetTimer()
-				var result archiveIndexV2IReplayAccounting
-				for i := 0; i < b.N; i++ {
-					var err error
-					result, err = archiveIndexV2IRunMutationDistribution(workload, layout)
-					if err != nil {
-						b.Fatal(err)
+	const samplesPerOperation = 5
+	for _, entries := range []int{20000, 100000} {
+		for _, workload := range archiveIndexV2IMutationDistributions() {
+			for _, layout := range []string{"global", "path-copy"} {
+				b.Run(fmt.Sprintf("%d/%s/%s", entries, workload.name, layout), func(b *testing.B) {
+					b.ReportAllocs()
+					durations := make([]int64, 0, b.N*samplesPerOperation)
+					var result archiveIndexV2IReplayAccounting
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						for sample := 0; sample < samplesPerOperation; sample++ {
+							started := time.Now()
+							var err error
+							result, err = archiveIndexV2IRunMutationDistribution(workload, layout, entries)
+							durations = append(durations, time.Since(started).Nanoseconds())
+							if err != nil {
+								b.Fatal(err)
+							}
+						}
 					}
-				}
-				b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
-				b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
-				b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
-				b.ReportMetric(float64(result.newInternalBytes), "five-gen-new-internal-B/op")
-				b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
-			})
+					b.StopTimer()
+					sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+					median := durations[len(durations)/2]
+					p90 := durations[(len(durations)*9-1)/10]
+					b.ReportMetric(float64(median), "median-ns/sample")
+					b.ReportMetric(float64(p90), "p90-ns/sample")
+					b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
+					b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
+					b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
+					b.ReportMetric(float64(result.newInternalBytes), "five-gen-new-internal-B/op")
+					b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
+				})
+			}
 		}
 	}
 }
