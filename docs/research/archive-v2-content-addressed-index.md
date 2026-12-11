@@ -340,3 +340,25 @@ Linux + macOS CI run #1026 passed on commit `499c7e90e5becf2289eb344461e6a8f1bcc
 This is an end-to-end sparse append measurement for this deterministic synthetic workload. It demonstrates exact preservation of all 100,000 existing locations and reuse of 1,273 persisted pages while publishing the new generation. It does not establish cold-cache latency, stable latency distributions, physical SSD/NAND write amplification, or production-chain economics. The allocation figure is cumulative Go allocation volume, not RSS or retained heap.
 
 The original 24-case mutation replay remains a separate unresolved limitation: the 77-record default still yields zero reused pages in all 24 cases. The larger sparse-append result does not invalidate that adversarial result, and it does not justify changing the production leaf layout. Smaller leaf targets remain diagnostic only until a broader multi-generation workload demonstrates a net benefit without the measured page-byte premium.
+
+## 13. Explicit unchanged-location accounting for the 24-case replay (2026-12-11)
+
+The Linux log for PR CI run #1026 confirms that the original 24 fixture/strategy combinations are not cases with no unchanged data. Across the 24 cases, 2,015 existing chunk IDs retain exactly the same pack locations in total; 23 of 24 cases have at least one unchanged location, with per-case counts from 0 to 281. The one zero-unchanged-location case is partial-record-updates/fixed-16k.
+
+Despite those unchanged locations, the production 77-record leaf target reuses zero pages in all 24 cases. The current micro-fixtures contain only 1–5 leaf/index pages per case, and each page is touched by at least one changed record. Thus the failure is page-partition locality under these tiny distributed mutations, not a lack of unchanged payload locations.
+
+The same 24-case leaf-target diagnostic sweep reports:
+
+| Leaf target | Reused pages | Total page bytes | New page bytes |
+|---:|---:|---:|---:|
+| 8 | 31 | 171,941 B | 157,259 B |
+| 12 | 20 | 150,271 B | 139,414 B |
+| 16 | 12 | 139,941 B | 130,267 B |
+| 24 | 5 | 127,694 B | 122,078 B |
+| 32 | 4 | 122,255 B | 116,509 B |
+| 48 | 1 | 115,066 B | 112,995 B |
+| 77 (current default) | 0 | 108,502 B | 108,502 B |
+
+These are page-storage bytes for the 24-case diagnostic corpus, not full archive publication bytes. The smaller targets recover some page identity but increase total page bytes by approximately 58.5%, 38.5%, 29.0%, 17.7%, 12.7%, and 6.0%, respectively, relative to the 77-record target. The 48-record target saves only one reused page at a 6.0% total-page-byte premium. No alternate leaf target is selected.
+
+Taken together with the 100k end-to-end result above, the evidence separates two workloads: the current layout reuses pages effectively for large sparse appends, but the small 24-case replay exposes poor reuse when all few pages are touched. The next design gate is a broader multi-generation mutation workload with enough untouched key ranges to test locality across time; a page-layout change remains deferred until that workload shows a net file-byte benefit without trading away the current large-index result.
