@@ -438,7 +438,11 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 		if err != nil {
 			b.Fatal(err)
 		}
-		globalBasePageBytes, prefixBasePageBytes := uint64(0), uint64(0)
+		flatRootBase, err := buildArchiveIndexV2IStableInternalFlatRootExperiment(baseRecords, 8, nil, prefixBits)
+		if err != nil {
+			b.Fatal(err)
+		}
+		globalBasePageBytes, prefixBasePageBytes, flatRootBasePageBytes := uint64(0), uint64(0), uint64(0)
 		for _, raw := range globalBase.Pages {
 			stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
 			if encodeErr != nil { b.Fatal(encodeErr) }
@@ -449,6 +453,11 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 			if encodeErr != nil { b.Fatal(encodeErr) }
 			prefixBasePageBytes += uint64(len(stored))
 		}
+		for _, raw := range flatRootBase.Pages {
+			stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+			if encodeErr != nil { b.Fatal(encodeErr) }
+			flatRootBasePageBytes += uint64(len(stored))
+		}
 		for _, tc := range scenarios {
 			recordsByGeneration := make([][]ArchiveIndexV2ILeaf, 5)
 			records := baseRecords
@@ -458,13 +467,16 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 				)
 				recordsByGeneration[generation-1] = records
 			}
-			for _, layout := range []string{"global", "prefix"} {
+			for _, layout := range []string{"global", "prefix", "flat-root"} {
 				b.Run(fmt.Sprintf("prefix-%d/%s/%s", prefixBits, tc.name, layout), func(b *testing.B) {
 					base := globalBase
 					basePageBytes := globalBasePageBytes
 					if layout == "prefix" {
 						base = prefixBase
 						basePageBytes = prefixBasePageBytes
+					} else if layout == "flat-root" {
+						base = flatRootBase
+						basePageBytes = flatRootBasePageBytes
 					}
 					b.ReportAllocs()
 					b.ResetTimer()
@@ -483,8 +495,12 @@ func BenchmarkArchiveIndexV2IInternalReuseRepeated5Generations100k(b *testing.B)
 							var updateErr error
 							if layout == "global" {
 								next, updateErr = UpdateArchiveIndexV2ITree(previous, nextRecords, 9)
-							} else {
+							} else if layout == "prefix" {
 								next, updateErr = buildArchiveIndexV2IBucketedInternalExperiment(
+									nextRecords, 9, &previous, prefixBits,
+								)
+							} else {
+								next, updateErr = buildArchiveIndexV2IStableInternalFlatRootExperiment(
 									nextRecords, 9, &previous, prefixBits,
 								)
 							}
@@ -605,6 +621,16 @@ func BenchmarkArchiveIndexV2IInternalLayoutReadAmplification100k(b *testing.B) {
 		}
 		layouts = append(layouts, layout{
 			name: fmt.Sprintf("prefix-%d", prefixBits),
+			tree: tree,
+		})
+	}
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		tree, buildErr := buildArchiveIndexV2IStableInternalFlatRootExperiment(records, 8, nil, prefixBits)
+		if buildErr != nil {
+			b.Fatal(buildErr)
+		}
+		layouts = append(layouts, layout{
+			name: fmt.Sprintf("flat-root-prefix-%d", prefixBits),
 			tree: tree,
 		})
 	}
@@ -732,6 +758,13 @@ func BenchmarkArchiveIndexV2IInternalLayoutCacheBehavior100k(b *testing.B) {
 			b.Fatal(buildErr)
 		}
 		layouts = append(layouts, layout{name: fmt.Sprintf("prefix-%d", prefixBits), tree: tree})
+	}
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		tree, buildErr := buildArchiveIndexV2IStableInternalFlatRootExperiment(records, 8, nil, prefixBits)
+		if buildErr != nil {
+			b.Fatal(buildErr)
+		}
+		layouts = append(layouts, layout{name: fmt.Sprintf("flat-root-prefix-%d", prefixBits), tree: tree})
 	}
 	queryIDs := make([]ChunkID, 4096)
 	for i := range queryIDs {
