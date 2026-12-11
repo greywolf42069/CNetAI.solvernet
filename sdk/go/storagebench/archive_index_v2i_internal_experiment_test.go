@@ -1607,45 +1607,55 @@ func buildArchiveIndexV2IPathCopiedInternalExperiment(
 	previous *ArchiveIndexV2ITree,
 ) (ArchiveIndexV2ITree, error) {
 	var leafSource ArchiveIndexV2ITree
+	var leafNodes []archiveIndexV2INode
 	var err error
 	if previous == nil {
 		leafSource, err = BuildArchiveIndexV2ITree(records, packCount)
 	} else {
-		leafSource, _, err = updateArchiveIndexV2ILeafPages(*previous, records, packCount)
+		leafSource, leafNodes, err = updateArchiveIndexV2ILeafPages(*previous, records, packCount)
 	}
 	if err != nil {
 		return ArchiveIndexV2ITree{}, err
 	}
 
-	tree := ArchiveIndexV2ITree{Pages: make(map[ArchiveIndexV2IPageID][]byte)}
 	const topPrefixBits = uint8(5)
 	const topBucketCount = 1 << topPrefixBits
 	buckets := make([][]archiveIndexV2INode, topBucketCount)
-	for id, raw := range leafSource.Pages {
-		page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
-		if decodeErr != nil || decodedID != id {
-			return ArchiveIndexV2ITree{}, fmt.Errorf("decode path-copy leaf: %w", ErrArchiveIndexV2ITree)
+	tree := ArchiveIndexV2ITree{
+		Pages: make(map[ArchiveIndexV2IPageID][]byte),
+		EntryCount: leafSource.EntryCount,
+		LeafPageCount: leafSource.LeafPageCount,
+		ReusedPageCount: leafSource.ReusedPageCount,
+	}
+	if previous != nil {
+		// The leaf-only updater already returns sorted leaf fences and a map
+		// containing only level-0 pages. Reuse both directly instead of
+		// decoding every leaf and sorting each prefix bucket again.
+		tree.Pages = leafSource.Pages
+		for _, node := range leafNodes {
+			prefix := archiveIndexV2IPrefix(node.FirstID, 0, topPrefixBits)
+			buckets[prefix] = append(buckets[prefix], node)
 		}
-		if page.Level != 0 {
-			continue
-		}
-		if len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity {
-			return ArchiveIndexV2ITree{}, fmt.Errorf("path-copy leaf capacity violation: %w", ErrArchiveIndexV2ITree)
-		}
-		if previous != nil {
-			if old, ok := previous.Pages[id]; ok {
-				if !bytes.Equal(old, raw) {
-					return ArchiveIndexV2ITree{}, fmt.Errorf("path-copy leaf ID collision: %w", ErrArchiveIndexV2ITree)
-				}
-				tree.ReusedPageCount++
+	} else {
+		// Initial construction still starts from the production full builder;
+		// discard its internal pages and retain its exact 77-record leaf pages.
+		for id, raw := range leafSource.Pages {
+			page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+			if decodeErr != nil || decodedID != id {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("decode path-copy leaf: %w", ErrArchiveIndexV2ITree)
 			}
+			if page.Level != 0 {
+				continue
+			}
+			if len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("path-copy leaf capacity violation: %w", ErrArchiveIndexV2ITree)
+			}
+			tree.Pages[id] = raw
+			prefix := archiveIndexV2IPrefix(page.Leaves[0].ID, 0, topPrefixBits)
+			buckets[prefix] = append(buckets[prefix], archiveIndexV2INode{
+				FirstID: page.Leaves[0].ID, PageID: id, Level: 0,
+			})
 		}
-		tree.Pages[id] = raw
-		tree.LeafPageCount++
-		prefix := archiveIndexV2IPrefix(page.Leaves[0].ID, 0, topPrefixBits)
-		buckets[prefix] = append(buckets[prefix], archiveIndexV2INode{
-			FirstID: page.Leaves[0].ID, PageID: id, Level: 0,
-		})
 	}
 	if tree.LeafPageCount == 0 {
 		return tree, nil
@@ -1685,9 +1695,11 @@ func buildArchiveIndexV2IPathCopiedInternalExperiment(
 		if len(nodes) == 0 {
 			continue
 		}
-		sort.Slice(nodes, func(i, j int) bool {
-			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
-		})
+		if previous == nil {
+			sort.Slice(nodes, func(i, j int) bool {
+				return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
+			})
+		}
 		for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
 			end := start + ArchiveIndexV2IInternalCapacity
 			if end > len(nodes) {
