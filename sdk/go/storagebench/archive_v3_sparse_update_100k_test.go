@@ -130,6 +130,7 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 		}
 		var newPageBytes, newPackBytes, newSidecarBytes, newDictionaryBytes, newManifestBytes uint64
 		newPages, newLeafPages, newInternalPages := 0, 0, 0
+		newPagesByLevel := make(map[uint8]int)
 		for path, size := range after {
 			if _, existed := before[path]; existed {
 				continue
@@ -148,6 +149,7 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 				}
 				newPages++
 				newPageBytes += size
+				newPagesByLevel[page.Level]++
 				if page.Level == 0 {
 					newLeafPages++
 				} else {
@@ -208,6 +210,11 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 		b.ReportMetric(float64(newPages), "new-pages/op")
 		b.ReportMetric(float64(newLeafPages), "new-leaf-pages/op")
 		b.ReportMetric(float64(newInternalPages), "new-internal-pages/op")
+		for level := uint8(1); level <= 8; level++ {
+			if count := newPagesByLevel[level]; count != 0 {
+				b.ReportMetric(float64(count), fmt.Sprintf("new-level-%d-pages/op", level))
+			}
+		}
 		b.ReportMetric(float64(reusedPages), "reused-pages/op")
 		b.ReportMetric(float64(newPageBytes), "new-index-page-B/op")
 		b.ReportMetric(float64(newPackBytes), "new-pack-B/op")
