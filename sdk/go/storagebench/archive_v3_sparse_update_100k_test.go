@@ -1,6 +1,7 @@
 package storagebench
 
 import (
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -135,13 +136,15 @@ func BenchmarkArchiveV3SparseMutationReuse10kEndToEnd100k(b *testing.B) {
 			}
 			switch {
 			case strings.HasPrefix(path, archiveIndexV2IPageDirectory+"/") && strings.HasSuffix(path, ".page"):
-				raw, readErr := os.ReadFile(filepath.Join(base, filepath.FromSlash(path)))
+				idBytes, decodeErr := hex.DecodeString(strings.TrimSuffix(filepath.Base(path), ".page"))
+				if decodeErr != nil || len(idBytes) != len(ArchiveIndexV2IPageID{}) {
+					b.Fatalf("invalid persisted page filename %q: %v", path, decodeErr)
+				}
+				var pageID ArchiveIndexV2IPageID
+				copy(pageID[:], idBytes)
+				_, page, readErr := ReadArchiveIndexV2IPage(base, pageID)
 				if readErr != nil {
 					b.Fatal(readErr)
-				}
-				page, _, decodeErr := DecodeArchiveIndexV2IPage(raw)
-				if decodeErr != nil {
-					b.Fatal(decodeErr)
 				}
 				newPages++
 				newPageBytes += size
