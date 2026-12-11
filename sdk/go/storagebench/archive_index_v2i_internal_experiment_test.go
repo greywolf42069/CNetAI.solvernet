@@ -147,7 +147,7 @@ func archiveIndexV2IInternalExperimentFixture(entries int) []ArchiveIndexV2ILeaf
 	records := make([]ArchiveIndexV2ILeaf, entries)
 	for i := range records {
 		records[i] = ArchiveIndexV2ILeaf{
-			ID: ChunkID(sha256.Sum256([]byte(fmt.Sprintf("solvernet-v2i-internal-experiment-base-%08d", i)))),
+			ID: ChunkID(sha256.Sum256([]byte(fmt.Sprintf("solvernet-v2i-internal-reuse-base-%08d", i)))),
 			PackIndex: uint32(i % 8), Offset: uint64(i) * 128,
 			StoredLength: 96, PlainLength: 96,
 		}
@@ -165,7 +165,7 @@ func archiveIndexV2IInternalExperimentUpdates(base []ArchiveIndexV2ILeaf, bucket
 		for ordinal := 0; ordinal < perBucket; ordinal++ {
 			for nonce := 0; ; nonce++ {
 				id := ChunkID(sha256.Sum256([]byte(fmt.Sprintf(
-					"solvernet-v2i-internal-experiment-insert-%02x-%02d-%08d", bucket, ordinal, nonce,
+					"solvernet-v2i-internal-reuse-insert-%02x-%02d-%08d", bucket, ordinal, nonce,
 				))))
 				if int(id[0]>>4) != bucket {
 					continue
