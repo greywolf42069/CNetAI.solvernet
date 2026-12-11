@@ -15,7 +15,7 @@ type archiveIndexV2ILeafPage struct {
 // UpdateArchiveIndexV2ITree applies a complete new location set to an existing
 // tree while preserving untouched leaf pages. Changed leaf ranges are replaced
 // or split locally; upper levels are rebuilt from the resulting leaf fences.
-// Small trees and non-bucketed legacy layouts fall back to the canonical builder.
+// The same range-preserving algorithm handles dense small trees and bucketed large trees.
 func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIndexV2ILeaf, packCount uint32) (ArchiveIndexV2ITree, error) {
 	if previous.Root == (ArchiveIndexV2IPageID{}) {
 		return BuildArchiveIndexV2ITree(records, packCount)
