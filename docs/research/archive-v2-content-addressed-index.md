@@ -311,3 +311,32 @@ The leaf-target sweep on the 24-case corpus exposes the trade-off rather than a 
 4. Path-copying of upper internal levels remains separate: the updater preserves untouched leaves but rebuilds upper levels from their fences.
 
 The generation writer API now defaults to V3. No existing store migration, runtime cutover, PR merge, or production deployment has occurred.
+
+## 12. End-to-end 100k sparse publisher measurement (2026-12-11)
+
+The existing V3 sparse-publisher CI benchmark was extended with a 100,000-entry end-to-end generation. It publishes the base archive, inserts 32 new chunks distributed across all 16 key buckets, extracts verified predecessor candidates, and publishes through the production V3 generation writer and incremental tree updater. The benchmark separately counts unchanged chunk IDs and exact unchanged pack locations, then compares the actual new files with a flat-V2 reference-table write.
+
+Linux + macOS CI run #1026 passed on commit `499c7e90e5becf2289eb344461e6a8f1bcc25fd8`. The Linux one-iteration benchmark reported:
+
+| Measurement | Result |
+|---|---:|
+| Existing entries | 100,000 |
+| Insertions | 32 |
+| Final entries | 100,032 |
+| Existing IDs retained | 100,000 |
+| Exact unchanged locations | 100,000 |
+| Existing locations changed | 0 |
+| Base index pages | 1,327 |
+| Current index pages | 1,360 |
+| Reused index pages | 1,273 |
+| New index pages | 87 |
+| New index-page files | 196,927 B |
+| Total new files (including pack, sidecar, dictionary, manifest, and HEAD) | 200,967 B |
+| Comparable flat-V2 total | 8,006,488 B |
+| Reduction in new file bytes | 97.49% |
+| One-iteration elapsed time | 13.997 s |
+| Go allocation volume | 8,100,792,760 B |
+
+This is an end-to-end sparse append measurement for this deterministic synthetic workload. It demonstrates exact preservation of all 100,000 existing locations and reuse of 1,273 persisted pages while publishing the new generation. It does not establish cold-cache latency, stable latency distributions, physical SSD/NAND write amplification, or production-chain economics. The allocation figure is cumulative Go allocation volume, not RSS or retained heap.
+
+The original 24-case mutation replay remains a separate unresolved limitation: the 77-record default still yields zero reused pages in all 24 cases. The larger sparse-append result does not invalidate that adversarial result, and it does not justify changing the production leaf layout. Smaller leaf targets remain diagnostic only until a broader multi-generation workload demonstrates a net benefit without the measured page-byte premium.
