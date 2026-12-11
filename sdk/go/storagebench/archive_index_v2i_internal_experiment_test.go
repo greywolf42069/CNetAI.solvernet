@@ -1583,3 +1583,322 @@ func TestArchiveIndexV2IStableInternalAdaptiveSupportsSparsePrefixes(t *testing.
 		}
 	}
 }
+
+// archiveIndexV2IPrefix extracts a big-endian bit prefix from a ChunkID.
+func archiveIndexV2IPrefix(id ChunkID, startBit, width uint8) uint16 {
+	var prefix uint16
+	for bit := uint8(0); bit < width; bit++ {
+		position := startBit + bit
+		value := (id[position/8] >> (7 - position%8)) & 1
+		prefix = (prefix << 1) | uint16(value)
+	}
+	return prefix
+}
+
+// buildArchiveIndexV2IPathCopiedInternalExperiment preserves the production
+// leaf pages and 77-record capacity, but builds internal pages in stable
+// 5-bit key-prefix ranges. At larger scales, a second 4-bit prefix level
+// bounds each first-level internal page to the existing 63-child capacity.
+// Only the affected prefix path is re-encoded; untouched content-addressed
+// internal pages are reused from the previous generation.
+func buildArchiveIndexV2IPathCopiedInternalExperiment(
+	records []ArchiveIndexV2ILeaf,
+	packCount uint32,
+	previous *ArchiveIndexV2ITree,
+) (ArchiveIndexV2ITree, error) {
+	var leafSource ArchiveIndexV2ITree
+	var err error
+	if previous == nil {
+		leafSource, err = BuildArchiveIndexV2ITree(records, packCount)
+	} else {
+		leafSource, err = UpdateArchiveIndexV2ITree(*previous, records, packCount)
+	}
+	if err != nil {
+		return ArchiveIndexV2ITree{}, err
+	}
+
+	tree := ArchiveIndexV2ITree{Pages: make(map[ArchiveIndexV2IPageID][]byte)}
+	const topPrefixBits = uint8(5)
+	const topBucketCount = 1 << topPrefixBits
+	buckets := make([][]archiveIndexV2INode, topBucketCount)
+	for id, raw := range leafSource.Pages {
+		page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+		if decodeErr != nil || decodedID != id {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("decode path-copy leaf: %w", ErrArchiveIndexV2ITree)
+		}
+		if page.Level != 0 {
+			continue
+		}
+		if len(page.Leaves) == 0 || len(page.Leaves) > ArchiveIndexV2ILeafCapacity {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("path-copy leaf capacity violation: %w", ErrArchiveIndexV2ITree)
+		}
+		if previous != nil {
+			if old, ok := previous.Pages[id]; ok {
+				if !bytes.Equal(old, raw) {
+					return ArchiveIndexV2ITree{}, fmt.Errorf("path-copy leaf ID collision: %w", ErrArchiveIndexV2ITree)
+				}
+				tree.ReusedPageCount++
+			}
+		}
+		tree.Pages[id] = raw
+		tree.LeafPageCount++
+		prefix := archiveIndexV2IPrefix(page.Leaves[0].ID, 0, topPrefixBits)
+		buckets[prefix] = append(buckets[prefix], archiveIndexV2INode{
+			FirstID: page.Leaves[0].ID, PageID: id, Level: 0,
+		})
+	}
+	if tree.LeafPageCount == 0 {
+		return tree, nil
+	}
+
+	addInternal := func(level uint8, nodes []archiveIndexV2INode) (archiveIndexV2INode, error) {
+		if len(nodes) == 0 || len(nodes) > ArchiveIndexV2IInternalCapacity {
+			return archiveIndexV2INode{}, fmt.Errorf("path-copy internal fanout %d: %w", len(nodes), ErrArchiveIndexV2ITree)
+		}
+		children := make([]ArchiveIndexV2IChild, 0, len(nodes))
+		for _, node := range nodes {
+			if node.Level+1 != level {
+				return archiveIndexV2INode{}, fmt.Errorf("path-copy mixed levels: %w", ErrArchiveIndexV2ITree)
+			}
+			children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+		}
+		encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: level, Children: children})
+		if encodeErr != nil {
+			return archiveIndexV2INode{}, encodeErr
+		}
+		if previous != nil {
+			if old, ok := previous.Pages[id]; ok {
+				if !bytes.Equal(old, encoded) {
+					return archiveIndexV2INode{}, fmt.Errorf("path-copy internal ID collision: %w", ErrArchiveIndexV2ITree)
+				}
+				tree.ReusedPageCount++
+			}
+		}
+		tree.Pages[id] = encoded
+		tree.InternalPageCount++
+		return archiveIndexV2INode{FirstID: children[0].FirstID, PageID: id, Level: level}, nil
+	}
+
+	needsSecondLevel := false
+	for _, nodes := range buckets {
+		if len(nodes) > ArchiveIndexV2IInternalCapacity {
+			needsSecondLevel = true
+			break
+		}
+	}
+	rootChildren := make([]ArchiveIndexV2IChild, 0, topBucketCount)
+	for bucket, nodes := range buckets {
+		if len(nodes) == 0 {
+			continue
+		}
+		sort.Slice(nodes, func(i, j int) bool {
+			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
+		})
+		if !needsSecondLevel {
+			root, addErr := addInternal(1, nodes)
+			if addErr != nil {
+				return ArchiveIndexV2ITree{}, addErr
+			}
+			rootChildren = append(rootChildren, ArchiveIndexV2IChild{FirstID: root.FirstID, PageID: root.PageID})
+			continue
+		}
+
+		subRoots := make([]archiveIndexV2INode, 0, 16)
+		if len(nodes) <= ArchiveIndexV2IInternalCapacity {
+			subRoot, addErr := addInternal(1, nodes)
+			if addErr != nil {
+				return ArchiveIndexV2ITree{}, addErr
+			}
+			subRoots = append(subRoots, subRoot)
+		} else {
+			subBuckets := make([][]archiveIndexV2INode, 16)
+			for _, node := range nodes {
+				subPrefix := archiveIndexV2IPrefix(node.FirstID, topPrefixBits, 4)
+				subBuckets[subPrefix] = append(subBuckets[subPrefix], node)
+			}
+			for _, subNodes := range subBuckets {
+				if len(subNodes) == 0 {
+					continue
+				}
+				if len(subNodes) > ArchiveIndexV2IInternalCapacity {
+					return ArchiveIndexV2ITree{}, fmt.Errorf(
+						"path-copy second-level prefix overflow in bucket %d: %w", bucket, ErrArchiveIndexV2ITree,
+					)
+				}
+				subRoot, addErr := addInternal(1, subNodes)
+				if addErr != nil {
+					return ArchiveIndexV2ITree{}, addErr
+				}
+				subRoots = append(subRoots, subRoot)
+			}
+		}
+		bucketRoot, addErr := addInternal(2, subRoots)
+		if addErr != nil {
+			return ArchiveIndexV2ITree{}, addErr
+		}
+		rootChildren = append(rootChildren, ArchiveIndexV2IChild{
+			FirstID: bucketRoot.FirstID, PageID: bucketRoot.PageID,
+		})
+	}
+
+	rootLevel := uint8(2)
+	if needsSecondLevel {
+		rootLevel = 3
+	}
+	rootNodes := make([]archiveIndexV2INode, 0, len(rootChildren))
+	for _, child := range rootChildren {
+		rootNodes = append(rootNodes, archiveIndexV2INode{
+			FirstID: child.FirstID, PageID: child.PageID, Level: rootLevel - 1,
+		})
+	}
+	root, err := addInternal(rootLevel, rootNodes)
+	if err != nil {
+		return ArchiveIndexV2ITree{}, err
+	}
+	tree.Root = root.PageID
+	tree.EntryCount = leafSource.EntryCount
+	tree.Depth = rootLevel + 1
+	if err := ValidateArchiveIndexV2ITree(tree, packCount); err != nil {
+		return ArchiveIndexV2ITree{}, fmt.Errorf("validate path-copied internal tree: %w", err)
+	}
+	return tree, nil
+}
+
+func archiveIndexV2IInternalExperimentAppend(
+	base []ArchiveIndexV2ILeaf,
+	bucket int,
+	perBucket int,
+	prefixBits uint8,
+	generation int,
+) []ArchiveIndexV2ILeaf {
+	updated := append([]ArchiveIndexV2ILeaf(nil), base...)
+	seen := make(map[ChunkID]struct{}, len(base)+perBucket)
+	for _, record := range base {
+		seen[record.ID] = struct{}{}
+	}
+	for ordinal := 0; ordinal < perBucket; ordinal++ {
+		for nonce := 0; ; nonce++ {
+			id := ChunkID(sha256.Sum256([]byte(fmt.Sprintf(
+				"solvernet-v2i-path-copy-insert-%d-%02x-%02d-%08d",
+				generation, bucket, ordinal, nonce,
+			))))
+			if int(archiveIndexV2IPrefix(id, 0, prefixBits)) != bucket {
+				continue
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			updated = append(updated, ArchiveIndexV2ILeaf{
+				ID: id, PackIndex: 8,
+				Offset: uint64(len(base)+generation*perBucket+ordinal) * 128,
+				StoredLength: 96, PlainLength: 96,
+			})
+			break
+		}
+	}
+	return updated
+}
+
+func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testing.T) {
+	records := archiveIndexV2IInternalExperimentFixture(100000)
+	globalTree, err := BuildArchiveIndexV2ITree(records, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pathTree, err := buildArchiveIndexV2IPathCopiedInternalExperiment(records, 8, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	globalSeen := make(map[ArchiveIndexV2IPageID]struct{}, len(globalTree.Pages)*2)
+	pathSeen := make(map[ArchiveIndexV2IPageID]struct{}, len(pathTree.Pages)*2)
+	for id := range globalTree.Pages {
+		globalSeen[id] = struct{}{}
+	}
+	for id := range pathTree.Pages {
+		pathSeen[id] = struct{}{}
+	}
+	var globalInternalWrites, pathInternalWrites uint64
+	var globalInternalBytes, pathInternalBytes uint64
+
+	for generation := 1; generation <= 5; generation++ {
+		records = archiveIndexV2IInternalExperimentAppend(records, 0, 32, 5, generation)
+		nextGlobal, updateErr := UpdateArchiveIndexV2ITree(globalTree, records, 9)
+		if updateErr != nil {
+			t.Fatalf("global generation %d: %v", generation, updateErr)
+		}
+		nextPath, updateErr := buildArchiveIndexV2IPathCopiedInternalExperiment(records, 9, &pathTree)
+		if updateErr != nil {
+			t.Fatalf("path-copy generation %d: %v", generation, updateErr)
+		}
+
+		globalLeaves := make(map[ArchiveIndexV2IPageID][]byte)
+		pathLeaves := make(map[ArchiveIndexV2IPageID][]byte)
+		for id, raw := range nextGlobal.Pages {
+			page, _, decodeErr := DecodeArchiveIndexV2IPage(raw)
+			if decodeErr != nil {
+				t.Fatalf("global generation %d decode: %v", generation, decodeErr)
+			}
+			if page.Level == 0 {
+				if len(page.Leaves) > ArchiveIndexV2ILeafCapacity {
+					t.Fatalf("global leaf exceeds %d records", ArchiveIndexV2ILeafCapacity)
+				}
+				globalLeaves[id] = raw
+			}
+			if _, seen := globalSeen[id]; !seen {
+				globalSeen[id] = struct{}{}
+				if page.Level > 0 {
+					globalInternalWrites++
+					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+					if encodeErr != nil {
+						t.Fatal(encodeErr)
+					}
+					globalInternalBytes += uint64(len(stored))
+				}
+			}
+		}
+		for id, raw := range nextPath.Pages {
+			page, _, decodeErr := DecodeArchiveIndexV2IPage(raw)
+			if decodeErr != nil {
+				t.Fatalf("path generation %d decode: %v", generation, decodeErr)
+			}
+			if page.Level == 0 {
+				if len(page.Leaves) > ArchiveIndexV2ILeafCapacity {
+					t.Fatalf("path-copy leaf exceeds %d records", ArchiveIndexV2ILeafCapacity)
+				}
+				pathLeaves[id] = raw
+			}
+			if _, seen := pathSeen[id]; !seen {
+				pathSeen[id] = struct{}{}
+				if page.Level > 0 {
+					pathInternalWrites++
+					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+					if encodeErr != nil {
+						t.Fatal(encodeErr)
+					}
+					pathInternalBytes += uint64(len(stored))
+				}
+			}
+		}
+		if len(globalLeaves) != len(pathLeaves) {
+			t.Fatalf("generation %d changed leaf layout: global=%d path=%d", generation, len(globalLeaves), len(pathLeaves))
+		}
+		for id, raw := range globalLeaves {
+			if !bytes.Equal(pathLeaves[id], raw) {
+				t.Fatalf("generation %d changed production leaf page %x", generation, id[:4])
+			}
+		}
+		globalTree, pathTree = nextGlobal, nextPath
+	}
+
+	if pathInternalWrites >= globalInternalWrites {
+		t.Fatalf("path-copy did not reduce cumulative internal writes: path=%d global=%d",
+			pathInternalWrites, globalInternalWrites)
+	}
+	if pathInternalBytes >= globalInternalBytes {
+		t.Fatalf("path-copy did not reduce cumulative compressed internal bytes: path=%d global=%d",
+			pathInternalBytes, globalInternalBytes)
+	}
+	t.Logf("five-generation cumulative internal writes: global=%d pages/%d bytes; path-copy=%d pages/%d bytes",
+		globalInternalWrites, globalInternalBytes, pathInternalWrites, pathInternalBytes)
+}
