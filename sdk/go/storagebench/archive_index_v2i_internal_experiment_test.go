@@ -1679,14 +1679,8 @@ func buildArchiveIndexV2IPathCopiedInternalExperiment(
 		return archiveIndexV2INode{FirstID: children[0].FirstID, PageID: id, Level: level}, nil
 	}
 
-	needsSecondLevel := false
-	for _, nodes := range buckets {
-		if len(nodes) > ArchiveIndexV2IInternalCapacity {
-			needsSecondLevel = true
-			break
-		}
-	}
-	rootChildren := make([]ArchiveIndexV2IChild, 0, topBucketCount)
+	levelOneByBucket := make([][]archiveIndexV2INode, topBucketCount)
+	totalLevelOne := 0
 	for bucket, nodes := range buckets {
 		if len(nodes) == 0 {
 			continue
@@ -1694,55 +1688,49 @@ func buildArchiveIndexV2IPathCopiedInternalExperiment(
 		sort.Slice(nodes, func(i, j int) bool {
 			return bytes.Compare(nodes[i].FirstID[:], nodes[j].FirstID[:]) < 0
 		})
-		if !needsSecondLevel {
-			root, addErr := addInternal(1, nodes)
+		for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
+			end := start + ArchiveIndexV2IInternalCapacity
+			if end > len(nodes) {
+				end = len(nodes)
+			}
+			root, addErr := addInternal(1, nodes[start:end])
 			if addErr != nil {
 				return ArchiveIndexV2ITree{}, addErr
 			}
-			rootChildren = append(rootChildren, ArchiveIndexV2IChild{FirstID: root.FirstID, PageID: root.PageID})
-			continue
+			levelOneByBucket[bucket] = append(levelOneByBucket[bucket], root)
+			totalLevelOne++
 		}
-
-		subRoots := make([]archiveIndexV2INode, 0, 16)
-		if len(nodes) <= ArchiveIndexV2IInternalCapacity {
-			subRoot, addErr := addInternal(1, nodes)
-			if addErr != nil {
-				return ArchiveIndexV2ITree{}, addErr
-			}
-			subRoots = append(subRoots, subRoot)
-		} else {
-			subBuckets := make([][]archiveIndexV2INode, 16)
-			for _, node := range nodes {
-				subPrefix := archiveIndexV2IPrefix(node.FirstID, topPrefixBits, 4)
-				subBuckets[subPrefix] = append(subBuckets[subPrefix], node)
-			}
-			for _, subNodes := range subBuckets {
-				if len(subNodes) == 0 {
-					continue
-				}
-				if len(subNodes) > ArchiveIndexV2IInternalCapacity {
-					return ArchiveIndexV2ITree{}, fmt.Errorf(
-						"path-copy second-level prefix overflow in bucket %d: %w", bucket, ErrArchiveIndexV2ITree,
-					)
-				}
-				subRoot, addErr := addInternal(1, subNodes)
-				if addErr != nil {
-					return ArchiveIndexV2ITree{}, addErr
-				}
-				subRoots = append(subRoots, subRoot)
-			}
-		}
-		bucketRoot, addErr := addInternal(2, subRoots)
-		if addErr != nil {
-			return ArchiveIndexV2ITree{}, addErr
-		}
-		rootChildren = append(rootChildren, ArchiveIndexV2IChild{
-			FirstID: bucketRoot.FirstID, PageID: bucketRoot.PageID,
-		})
 	}
 
+	rootChildren := make([]ArchiveIndexV2IChild, 0, topBucketCount)
 	rootLevel := uint8(2)
-	if needsSecondLevel {
+	if totalLevelOne <= ArchiveIndexV2IInternalCapacity {
+		// A bucket may itself need multiple level-1 pages. Keep those pages
+		// directly under the root while total fanout remains within 63;
+		// do not add wrappers merely because one bucket crossed 63 leaves.
+		for _, nodes := range levelOneByBucket {
+			for _, node := range nodes {
+				rootChildren = append(rootChildren, ArchiveIndexV2IChild{
+					FirstID: node.FirstID, PageID: node.PageID,
+				})
+			}
+		}
+	} else {
+		// Once the total level-1 fanout exceeds 63, add one stable level-2
+		// prefix root per non-empty top bucket. Every branch then has equal
+		// depth, while only the affected bucket root and global root change.
+		for _, nodes := range levelOneByBucket {
+			if len(nodes) == 0 {
+				continue
+			}
+			bucketRoot, addErr := addInternal(2, nodes)
+			if addErr != nil {
+				return ArchiveIndexV2ITree{}, addErr
+			}
+			rootChildren = append(rootChildren, ArchiveIndexV2IChild{
+				FirstID: bucketRoot.FirstID, PageID: bucketRoot.PageID,
+			})
+		}
 		rootLevel = 3
 	}
 	rootNodes := make([]archiveIndexV2INode, 0, len(rootChildren))
