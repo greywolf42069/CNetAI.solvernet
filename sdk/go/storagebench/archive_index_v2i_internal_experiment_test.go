@@ -1820,8 +1820,13 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 	}
 	var globalInternalWrites, pathInternalWrites uint64
 	var globalInternalBytes, pathInternalBytes uint64
+	var globalPerGeneration, pathPerGeneration [5]uint64
+	t.Logf("base tree pages: global=%d (internal=%d leaves=%d), path-copy=%d (internal=%d leaves=%d)",
+		len(globalTree.Pages), globalTree.InternalPageCount, globalTree.LeafPageCount,
+		len(pathTree.Pages), pathTree.InternalPageCount, pathTree.LeafPageCount)
 
 	for generation := 1; generation <= 5; generation++ {
+		var globalThisGeneration, pathThisGeneration uint64
 		records = archiveIndexV2IInternalExperimentAppend(records, 0, 32, 5, generation)
 		nextGlobal, updateErr := UpdateArchiveIndexV2ITree(globalTree, records, 9)
 		if updateErr != nil {
@@ -1849,6 +1854,7 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 				globalSeen[id] = struct{}{}
 				if page.Level > 0 {
 					globalInternalWrites++
+					globalThisGeneration++
 					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
 					if encodeErr != nil {
 						t.Fatal(encodeErr)
@@ -1872,6 +1878,7 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 				pathSeen[id] = struct{}{}
 				if page.Level > 0 {
 					pathInternalWrites++
+					pathThisGeneration++
 					stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
 					if encodeErr != nil {
 						t.Fatal(encodeErr)
@@ -1888,12 +1895,16 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 				t.Fatalf("generation %d changed production leaf page %x", generation, id[:4])
 			}
 		}
+		globalPerGeneration[generation-1] = globalThisGeneration
+		pathPerGeneration[generation-1] = pathThisGeneration
 		globalTree, pathTree = nextGlobal, nextPath
 	}
+	t.Logf("new internal pages by generation: global=%v path-copy=%v",
+		globalPerGeneration, pathPerGeneration)
 
 	if pathInternalWrites >= globalInternalWrites {
-		t.Fatalf("path-copy did not reduce cumulative internal writes: path=%d global=%d",
-			pathInternalWrites, globalInternalWrites)
+		t.Fatalf("path-copy did not reduce cumulative internal writes: path=%d global=%d; per-generation path=%v global=%v",
+			pathInternalWrites, globalInternalWrites, pathPerGeneration, globalPerGeneration)
 	}
 	if pathInternalBytes >= globalInternalBytes {
 		t.Fatalf("path-copy did not reduce cumulative compressed internal bytes: path=%d global=%d",
