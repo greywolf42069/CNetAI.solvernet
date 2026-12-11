@@ -17,7 +17,7 @@ type archiveIndexV2ILeafPage struct {
 // or split locally; upper levels are rebuilt from the resulting leaf fences.
 // Small trees and non-bucketed legacy layouts fall back to the canonical builder.
 func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIndexV2ILeaf, packCount uint32) (ArchiveIndexV2ITree, error) {
-	if previous.Root == (ArchiveIndexV2IPageID{}) || previous.EntryCount < ArchiveIndexV2ILeafCapacity*4 {
+	if previous.Root == (ArchiveIndexV2IPageID{}) {
 		return BuildArchiveIndexV2ITree(records, packCount)
 	}
 	if err := ValidateArchiveIndexV2ITree(previous, packCount); err != nil {
@@ -47,10 +47,6 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 		page, decodedID, err := DecodeArchiveIndexV2IPage(raw)
 		if err != nil || decodedID != id { return ErrArchiveIndexV2ITree }
 		if page.Level == 0 {
-			bucket := page.Leaves[0].ID[0] >> 4
-			for _, leaf := range page.Leaves {
-				if leaf.ID[0]>>4 != bucket { return ErrArchiveIndexV2ITree }
-			}
 			leafPages = append(leafPages, archiveIndexV2ILeafPage{id:id, page:page, raw:raw})
 			return nil
 		}
@@ -61,14 +57,8 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 	}
 	if err := collect(previous.Root); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("collect previous incremental leaves: %w", err) }
 
-	oldByBucket := [16][]archiveIndexV2ILeafPage{}
-	for _, page := range leafPages {
-		bucket := page.page.Leaves[0].ID[0] >> 4
-		oldByBucket[bucket] = append(oldByBucket[bucket], page)
-	}
-
 	tree := ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}
-	nodes := make([]archiveIndexV2INode, 0, len(leafPages)+16)
+	nodes := make([]archiveIndexV2INode, 0, len(leafPages)+1)
 	addEncodedPage := func(page ArchiveIndexV2IPage) error {
 		encoded, id, err := EncodeArchiveIndexV2IPage(page)
 		if err != nil { return fmt.Errorf("encode updated leaf page: %w", err) }
@@ -94,62 +84,47 @@ func UpdateArchiveIndexV2ITree(previous ArchiveIndexV2ITree, records []ArchiveIn
 		return nil
 	}
 
-	recordStart := 0
-	for bucket := 0; bucket < 16; bucket++ {
-		recordEnd := recordStart
-		for recordEnd < len(ordered) && ordered[recordEnd].ID[0]>>4 == byte(bucket) {
-			recordEnd++
+	// Preserve any old leaf whose complete key range and records are unchanged.
+	// This works for both dense legacy small trees and bucketed large trees:
+	// insertions only invalidate the old leaf whose fence range they enter.
+	cursor := 0
+	for _, oldPage := range leafPages {
+		first := oldPage.page.Leaves[0].ID
+		last := oldPage.page.Leaves[len(oldPage.page.Leaves)-1].ID
+		gapStart := cursor
+		for cursor < len(ordered) && bytes.Compare(ordered[cursor].ID[:], first[:]) < 0 {
+			cursor++
 		}
-		bucketRecords := ordered[recordStart:recordEnd]
-		recordStart = recordEnd
-		oldPages := oldByBucket[bucket]
-		if len(oldPages) == 0 {
-			if err := addPageSegment(bucketRecords); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("add new bucket %d leaves: %w", bucket, err) }
-			continue
+		if err := addPageSegment(ordered[gapStart:cursor]); err != nil {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("add key-gap pages: %w", err)
 		}
 
-		cursor := 0
-		for _, oldPage := range oldPages {
-			first := oldPage.page.Leaves[0].ID
-			last := oldPage.page.Leaves[len(oldPage.page.Leaves)-1].ID
-			// New keys in the keyspace gap before this old page become their
-			// own immutable pages, leaving both neighboring pages untouched.
-			gapStart := cursor
-			for cursor < len(bucketRecords) && bytes.Compare(bucketRecords[cursor].ID[:], first[:]) < 0 {
-				cursor++
-			}
-			if err := addPageSegment(bucketRecords[gapStart:cursor]); err != nil {
-				return ArchiveIndexV2ITree{}, fmt.Errorf("add gap pages in bucket %d: %w", bucket, err)
-			}
-
-			pageStart := cursor
-			for cursor < len(bucketRecords) && bytes.Compare(bucketRecords[cursor].ID[:], last[:]) <= 0 {
-				cursor++
-			}
-			current := bucketRecords[pageStart:cursor]
-			if len(current) == len(oldPage.page.Leaves) {
-				same := true
-				for i := range current {
-					if current[i] != oldPage.page.Leaves[i] { same = false; break }
-				}
-				if same {
-					tree.Pages[oldPage.id] = oldPage.raw
-					tree.ReusedPageCount++
-					nodes = append(nodes, archiveIndexV2INode{
-						FirstID:oldPage.page.Leaves[0].ID, PageID:oldPage.id,
-					})
-					tree.LeafPageCount++
-					continue
-				}
-			}
-			if err := addPageSegment(current); err != nil { return ArchiveIndexV2ITree{}, fmt.Errorf("update old leaf page in bucket %d: %w", bucket, err) }
+		pageStart := cursor
+		for cursor < len(ordered) && bytes.Compare(ordered[cursor].ID[:], last[:]) <= 0 {
+			cursor++
 		}
-		if err := addPageSegment(bucketRecords[cursor:]); err != nil {
-			return ArchiveIndexV2ITree{}, fmt.Errorf("add trailing bucket %d pages: %w", bucket, err)
+		current := ordered[pageStart:cursor]
+		if len(current) == len(oldPage.page.Leaves) {
+			same := true
+			for i := range current {
+				if current[i] != oldPage.page.Leaves[i] { same = false; break }
+			}
+			if same {
+				tree.Pages[oldPage.id] = oldPage.raw
+				tree.ReusedPageCount++
+				nodes = append(nodes, archiveIndexV2INode{FirstID:first, PageID:oldPage.id})
+				tree.LeafPageCount++
+				continue
+			}
+		}
+		if err := addPageSegment(current); err != nil {
+			return ArchiveIndexV2ITree{}, fmt.Errorf("update old leaf range: %w", err)
 		}
 	}
+	if err := addPageSegment(ordered[cursor:]); err != nil {
+		return ArchiveIndexV2ITree{}, fmt.Errorf("add trailing key-gap pages: %w", err)
+	}
 
-	if recordStart != len(ordered) { return ArchiveIndexV2ITree{}, fmt.Errorf("incremental bucket scan left %d records: %w", len(ordered)-recordStart, ErrArchiveIndexV2ITree) }
 	if len(nodes) == 0 {
 		return ArchiveIndexV2ITree{Pages:make(map[ArchiveIndexV2IPageID][]byte)}, nil
 	}
