@@ -157,7 +157,7 @@ func archiveIndexV2IRunMutationDistribution(
 		if workload.insertPerBucket > 0 {
 			nextRecords = archiveIndexV2IInternalExperimentUpdates(
 				nextRecords, buckets, workload.insertPerBucket,
-				archiveIndexV2IMutationReplayPrefixBits, generation+100,
+				archiveIndexV2IMutationReplayPrefixBits,
 			)
 		}
 		var next ArchiveIndexV2ITree
