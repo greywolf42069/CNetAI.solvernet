@@ -1448,3 +1448,135 @@ func TestArchiveIndexV2IStableInternalAdaptivePersistsAndReopens(t *testing.T) {
 		t.Fatalf("persisted adaptive full audit: %v", err)
 	}
 }
+
+func archiveIndexV2IInternalExperimentRelocations(
+	base []ArchiveIndexV2ILeaf,
+	buckets []int,
+	perBucket int,
+	prefixBits uint8,
+	generation int,
+) ([]ArchiveIndexV2ILeaf, int) {
+	updated := append([]ArchiveIndexV2ILeaf(nil), base...)
+	targets := make(map[int]int, len(buckets))
+	for _, bucket := range buckets {
+		targets[bucket] = perBucket
+	}
+	changed := 0
+	for i := range updated {
+		bucket := int(updated[i].ID[0] >> (8 - prefixBits))
+		if remaining := targets[bucket]; remaining > 0 {
+			updated[i].PackIndex = 8
+			updated[i].Offset += uint64(generation) * (1 << 20)
+			targets[bucket] = remaining - 1
+			changed++
+		}
+	}
+	for bucket, remaining := range targets {
+		if remaining != 0 {
+			panic(fmt.Sprintf("prefix bucket %d has only %d requested relocation slots", bucket, perBucket-remaining))
+		}
+	}
+	return updated, changed
+}
+
+func BenchmarkArchiveIndexV2IStableInternalRelocationReuse100k(b *testing.B) {
+	baseRecords := archiveIndexV2IInternalExperimentFixture(100000)
+	for _, prefixBits := range []uint8{2, 3, 4} {
+		bucketCount := 1 << prefixBits
+		globalBase, err := BuildArchiveIndexV2ITree(baseRecords, 8)
+		if err != nil {
+			b.Fatal(err)
+		}
+		adaptiveBase, err := buildArchiveIndexV2IStableInternalAdaptiveExperiment(baseRecords, 8, nil, prefixBits)
+		if err != nil {
+			b.Fatal(err)
+		}
+		spreadCount := bucketCount
+		if spreadCount > 4 {
+			spreadCount = 4
+		}
+		spreadBuckets := make([]int, spreadCount)
+		for i := range spreadBuckets {
+			spreadBuckets[i] = i * (bucketCount - 1) / max(1, spreadCount-1)
+		}
+		allBuckets := make([]int, bucketCount)
+		for i := range allBuckets {
+			allBuckets[i] = i
+		}
+		type scenario struct {
+			name string
+			buckets []int
+			perBucket int
+		}
+		scenarios := []scenario{
+			{name: "one-prefix-first", buckets: []int{0}, perBucket: 32},
+			{name: "one-prefix-last", buckets: []int{bucketCount - 1}, perBucket: 32},
+			{name: "spread-four-prefixes", buckets: spreadBuckets, perBucket: 32 / spreadCount},
+		}
+		if bucketCount > 4 {
+			scenarios = append(scenarios, scenario{
+				name: "all-prefixes", buckets: allBuckets, perBucket: 32 / bucketCount,
+			})
+		}
+		for _, tc := range scenarios {
+			updatedRecords, changed := archiveIndexV2IInternalExperimentRelocations(
+				baseRecords, tc.buckets, tc.perBucket, prefixBits, 1,
+			)
+			for _, layout := range []string{"global", "adaptive"} {
+				b.Run(fmt.Sprintf("prefix-%d/%s/%s", prefixBits, tc.name, layout), func(b *testing.B) {
+					base := globalBase
+					if layout == "adaptive" {
+						base = adaptiveBase
+					}
+					b.ReportAllocs()
+					b.ResetTimer()
+					var newPages, newLeafPages, newInternalPages, reusedPages uint64
+					var newPageBytes uint64
+					for i := 0; i < b.N; i++ {
+						var next ArchiveIndexV2ITree
+						var updateErr error
+						if layout == "global" {
+							next, updateErr = UpdateArchiveIndexV2ITree(base, updatedRecords, 9)
+						} else {
+							next, updateErr = buildArchiveIndexV2IStableInternalAdaptiveExperiment(
+								updatedRecords, 9, &base, prefixBits,
+							)
+						}
+						if updateErr != nil {
+							b.Fatal(updateErr)
+						}
+						newPages, newLeafPages, newInternalPages, reusedPages, newPageBytes = 0, 0, 0, 0, 0
+						for id, raw := range next.Pages {
+							if _, existed := base.Pages[id]; existed {
+								reusedPages++
+								continue
+							}
+							page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+							if decodeErr != nil || decodedID != id {
+								b.Fatalf("invalid relocated page: %v", decodeErr)
+							}
+							newPages++
+							if page.Level == 0 {
+								newLeafPages++
+							} else {
+								newInternalPages++
+							}
+							stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+							if encodeErr != nil {
+								b.Fatal(encodeErr)
+							}
+							newPageBytes += uint64(len(stored))
+						}
+					}
+					b.ReportMetric(float64(changed), "changed-locations/op")
+					b.ReportMetric(float64(len(baseRecords)-changed), "unchanged-locations/op")
+					b.ReportMetric(float64(newPages), "new-pages/op")
+					b.ReportMetric(float64(newLeafPages), "new-leaf-pages/op")
+					b.ReportMetric(float64(newInternalPages), "new-internal-pages/op")
+					b.ReportMetric(float64(reusedPages), "reused-pages/op")
+					b.ReportMetric(float64(newPageBytes), "new-page-B/op")
+				})
+			}
+		}
+	}
+}
