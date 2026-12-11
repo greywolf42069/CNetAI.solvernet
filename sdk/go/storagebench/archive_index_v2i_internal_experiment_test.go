@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"testing"
@@ -1333,5 +1334,88 @@ func BenchmarkArchiveIndexV2IStableInternalAdaptive1m(b *testing.B) {
 				b.ReportMetric(float64(reused), "reused-pages/op")
 			})
 		}
+	}
+}
+
+func TestArchiveIndexV2IStableInternalAdaptivePersistsAndReopens(t *testing.T) {
+	const entryCount = 20000
+	base := t.TempDir()
+	chunks := make([]Chunk, entryCount)
+	expected := make(map[ChunkID][]byte, 3)
+	selected := []int{0, entryCount / 2, entryCount - 1}
+	for i := range chunks {
+		data := []byte(fmt.Sprintf("solvernet stable-prefix persisted roundtrip payload %08d", i))
+		id := chunkID(data)
+		chunks[i] = Chunk{ID: id, Data: data}
+		for _, selectedIndex := range selected {
+			if i == selectedIndex {
+				expected[id] = data
+			}
+		}
+	}
+	archive, err := BuildArchivePackV2(chunks, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archiveGeneration, err := PublishArchivePackV2GenerationLegacy(base, "", archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archiveSnapshot, err := LoadArchiveGenerationV2Snapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, dictionary, err := BuildArchiveIndexV2IRecords(
+		archiveSnapshot.Locations, ArchiveIndexV2IPackDictionary{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := buildArchiveIndexV2IStableInternalAdaptiveExperiment(
+		records, uint32(len(dictionary.PackIDs)), nil, 4,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archiveIDBytes, err := hex.DecodeString(archiveGeneration)
+	if err != nil || len(archiveIDBytes) != 32 {
+		t.Fatalf("invalid archive generation %q: %v", archiveGeneration, err)
+	}
+	var archiveID [32]byte
+	copy(archiveID[:], archiveIDBytes)
+	generation, err := PublishArchiveIndexV2IGeneration(
+		base, "", archiveID, tree, dictionary,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := OpenArchiveIndexV2ISnapshot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.Close()
+	if snapshot.Generation != generation || snapshot.manifest.Depth != tree.Depth ||
+		snapshot.manifest.PageCount != uint64(len(tree.Pages)) {
+		t.Fatalf("persisted adaptive tree metadata mismatch: generation=%s manifest=%+v tree=%+v",
+			snapshot.Generation, snapshot.manifest, tree)
+	}
+	ids := make([]ChunkID, 0, len(expected))
+	for id := range expected {
+		ids = append(ids, id)
+		if _, lookupErr := snapshot.Lookup(id); lookupErr != nil {
+			t.Fatalf("persisted adaptive lookup %x: %v", id[:4], lookupErr)
+		}
+	}
+	got, _, err := snapshot.ReadChunks(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range expected {
+		if !bytes.Equal(got[id], want) {
+			t.Fatalf("persisted adaptive read mismatch for %x", id[:4])
+		}
+	}
+	if err := snapshot.FullAudit(); err != nil {
+		t.Fatalf("persisted adaptive full audit: %v", err)
 	}
 }
