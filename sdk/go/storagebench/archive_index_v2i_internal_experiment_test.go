@@ -1097,6 +1097,7 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 	if err != nil {
 		return ArchiveIndexV2ITree{}, err
 	}
+
 	tree := ArchiveIndexV2ITree{Pages: make(map[ArchiveIndexV2IPageID][]byte)}
 	buckets := make([][]archiveIndexV2INode, 1<<prefixBits)
 	for id, raw := range leafSource.Pages {
@@ -1107,10 +1108,10 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 		if page.Level != 0 {
 			continue
 		}
+		// A production leaf may straddle an experimental prefix boundary.
+		// Assign the whole immutable leaf page by its first-key fence; never
+		// split or repack it, so the existing 77-record layout is preserved.
 		bucket := int(page.Leaves[0].ID[0] >> (8 - prefixBits))
-		if int(page.Leaves[len(page.Leaves)-1].ID[0]>>(8-prefixBits)) != bucket {
-			return ArchiveIndexV2ITree{}, fmt.Errorf("leaf crosses prefix bucket: %w", ErrArchiveIndexV2ITree)
-		}
 		if previous != nil {
 			if old, ok := previous.Pages[id]; ok {
 				if !bytes.Equal(old, raw) {
@@ -1131,8 +1132,8 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 
 	levelOneByBucket := make([][]archiveIndexV2INode, len(buckets))
 	totalLevelOne := 0
-	for bucket := range buckets {
-		nodes := buckets[bucket]
+	needsLevelTwo := false
+	for bucket, nodes := range buckets {
 		if len(nodes) == 0 {
 			continue
 		}
@@ -1146,9 +1147,6 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 			}
 			children := make([]ArchiveIndexV2IChild, 0, end-start)
 			for _, node := range nodes[start:end] {
-				if node.Level != 0 {
-					return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
-				}
 				children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
 			}
 			encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: 1, Children: children})
@@ -1170,9 +1168,12 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 			})
 			totalLevelOne++
 		}
+		if len(levelOneByBucket[bucket]) > 1 {
+			needsLevelTwo = true
+		}
 	}
 
-	rootChildren := make([]ArchiveIndexV2IChild, 0, len(levelOneByBucket))
+	rootChildren := make([]ArchiveIndexV2IChild, 0, len(buckets))
 	rootLevel := uint8(2)
 	if totalLevelOne <= ArchiveIndexV2IInternalCapacity {
 		for _, nodes := range levelOneByBucket {
@@ -1182,83 +1183,40 @@ func buildArchiveIndexV2IStableInternalAdaptiveExperiment(
 		}
 	} else {
 		bucketRoots := make([]archiveIndexV2INode, 0, len(levelOneByBucket))
-		var maxBucketRootLevel uint8
 		for bucket, nodes := range levelOneByBucket {
 			if len(nodes) == 0 {
 				continue
 			}
-			for len(nodes) > 1 {
-				level := nodes[0].Level + 1
-				next := make([]archiveIndexV2INode, 0, (len(nodes)+ArchiveIndexV2IInternalCapacity-1)/ArchiveIndexV2IInternalCapacity)
-				for start := 0; start < len(nodes); start += ArchiveIndexV2IInternalCapacity {
-					end := start + ArchiveIndexV2IInternalCapacity
-					if end > len(nodes) {
-						end = len(nodes)
-					}
-					children := make([]ArchiveIndexV2IChild, 0, end-start)
-					for _, node := range nodes[start:end] {
-						if node.Level+1 != level {
-							return ArchiveIndexV2ITree{}, ErrArchiveIndexV2ITree
-						}
-						children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
-					}
-					encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: level, Children: children})
-					if encodeErr != nil {
-						return ArchiveIndexV2ITree{}, encodeErr
-					}
-					if previous != nil {
-						if old, ok := previous.Pages[id]; ok {
-							if !bytes.Equal(old, encoded) {
-								return ArchiveIndexV2ITree{}, fmt.Errorf("prefix page ID collision: %w", ErrArchiveIndexV2ITree)
-							}
-							tree.ReusedPageCount++
-						}
-					}
-					tree.Pages[id] = encoded
-					tree.InternalPageCount++
-					next = append(next, archiveIndexV2INode{FirstID: children[0].FirstID, PageID: id, Level: level})
-				}
-				nodes = next
+			if !needsLevelTwo {
+				return ArchiveIndexV2ITree{}, fmt.Errorf("adaptive root overflow without second level: %w", ErrArchiveIndexV2ITree)
 			}
-			if len(nodes) != 1 {
-				return ArchiveIndexV2ITree{}, fmt.Errorf("prefix bucket %d did not collapse to one root: %w", bucket, ErrArchiveIndexV2ITree)
+			children := make([]ArchiveIndexV2IChild, 0, len(nodes))
+			for _, node := range nodes {
+				children = append(children, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
 			}
-			if nodes[0].Level > maxBucketRootLevel {
-				maxBucketRootLevel = nodes[0].Level
+			encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: 2, Children: children})
+			if encodeErr != nil {
+				return ArchiveIndexV2ITree{}, encodeErr
 			}
-			bucketRoots = append(bucketRoots, nodes[0])
-		}
-		for i := range bucketRoots {
-			for bucketRoots[i].Level < maxBucketRootLevel {
-				level := bucketRoots[i].Level + 1
-				child := ArchiveIndexV2IChild{
-					FirstID: bucketRoots[i].FirstID, PageID: bucketRoots[i].PageID,
-				}
-				encoded, id, encodeErr := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{
-					Level: level, Children: []ArchiveIndexV2IChild{child},
-				})
-				if encodeErr != nil {
-					return ArchiveIndexV2ITree{}, encodeErr
-				}
-				if previous != nil {
-					if old, ok := previous.Pages[id]; ok {
-						if !bytes.Equal(old, encoded) {
-							return ArchiveIndexV2ITree{}, fmt.Errorf("prefix promotion page ID collision: %w", ErrArchiveIndexV2ITree)
-						}
-						tree.ReusedPageCount++
+			if previous != nil {
+				if old, ok := previous.Pages[id]; ok {
+					if !bytes.Equal(old, encoded) {
+						return ArchiveIndexV2ITree{}, fmt.Errorf("prefix root page ID collision: %w", ErrArchiveIndexV2ITree)
 					}
-				}
-				tree.Pages[id] = encoded
-				tree.InternalPageCount++
-				bucketRoots[i] = archiveIndexV2INode{
-					FirstID: child.FirstID, PageID: id, Level: level,
+					tree.ReusedPageCount++
 				}
 			}
-			rootChildren = append(rootChildren, ArchiveIndexV2IChild{
-				FirstID: bucketRoots[i].FirstID, PageID: bucketRoots[i].PageID,
+			tree.Pages[id] = encoded
+			tree.InternalPageCount++
+			bucketRoots = append(bucketRoots, archiveIndexV2INode{
+				FirstID: children[0].FirstID, PageID: id, Level: 2,
 			})
+			_ = bucket
 		}
-		rootLevel = maxBucketRootLevel + 1
+		rootLevel = 3
+		for _, node := range bucketRoots {
+			rootChildren = append(rootChildren, ArchiveIndexV2IChild{FirstID: node.FirstID, PageID: node.PageID})
+		}
 	}
 	rootBytes, rootID, err := EncodeArchiveIndexV2IPage(ArchiveIndexV2IPage{Level: rootLevel, Children: rootChildren})
 	if err != nil {
