@@ -1901,3 +1901,78 @@ func TestArchiveIndexV2IPathCopiedInternalCumulativeWriteAmplification(t *testin
 	t.Logf("five-generation cumulative internal writes: global=%d pages/%d bytes; path-copy=%d pages/%d bytes",
 		globalInternalWrites, globalInternalBytes, pathInternalWrites, pathInternalBytes)
 }
+
+func BenchmarkArchiveIndexV2IPathCopyCumulative100k(b *testing.B) {
+	baseRecords := archiveIndexV2IInternalExperimentFixture(100000)
+	globalBase, err := BuildArchiveIndexV2ITree(baseRecords, 8)
+	if err != nil {
+		b.Fatal(err)
+	}
+	pathBase, err := buildArchiveIndexV2IPathCopiedInternalExperiment(baseRecords, 8, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	for _, layout := range []string{"global", "path-copy"} {
+		b.Run(layout, func(b *testing.B) {
+			base := globalBase
+			if layout == "path-copy" {
+				base = pathBase
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			var cumulativeInternalPages, cumulativeInternalBytes uint64
+			for iteration := 0; iteration < b.N; iteration++ {
+				records := append([]ArchiveIndexV2ILeaf(nil), baseRecords...)
+				tree := base
+				seen := make(map[ArchiveIndexV2IPageID]struct{}, len(base.Pages)*2)
+				for id := range base.Pages {
+					seen[id] = struct{}{}
+				}
+				var writes, writeBytes uint64
+				for generation := 1; generation <= 5; generation++ {
+					records = archiveIndexV2IInternalExperimentAppend(records, 0, 32, 5, generation)
+					var next ArchiveIndexV2ITree
+					var updateErr error
+					if layout == "global" {
+						next, updateErr = UpdateArchiveIndexV2ITree(tree, records, 9)
+					} else {
+						next, updateErr = buildArchiveIndexV2IPathCopiedInternalExperiment(records, 9, &tree)
+					}
+					if updateErr != nil {
+						b.Fatalf("generation %d: %v", generation, updateErr)
+					}
+					for id, raw := range next.Pages {
+						if _, exists := seen[id]; exists {
+							continue
+						}
+						seen[id] = struct{}{}
+						page, decodedID, decodeErr := DecodeArchiveIndexV2IPage(raw)
+						if decodeErr != nil || decodedID != id {
+							b.Fatalf("generation %d decode page: %v", generation, decodeErr)
+						}
+						if page.Level == 0 {
+							continue
+						}
+						writes++
+						stored, encodeErr := encodeArchiveIndexV2IPageStorage(raw)
+						if encodeErr != nil {
+							b.Fatal(encodeErr)
+						}
+						writeBytes += uint64(len(stored))
+					}
+					tree = next
+				}
+				cumulativeInternalPages += writes
+				cumulativeInternalBytes += writeBytes
+			}
+			b.ReportMetric(float64(cumulativeInternalPages)/float64(b.N), "cumulative-new-internal-pages/op")
+			b.ReportMetric(float64(cumulativeInternalBytes)/float64(b.N), "cumulative-new-internal-page-B/op")
+			b.ReportMetric(float64(base.InternalPageCount), "base-internal-pages")
+			b.ReportMetric(float64(base.LeafPageCount), "base-leaf-pages")
+			b.ReportMetric(float64(base.Depth), "tree-depth")
+			b.ReportMetric(160, "inserted-locations/op")
+			b.ReportMetric(100000, "unchanged-base-locations/op")
+		})
+	}
+}
