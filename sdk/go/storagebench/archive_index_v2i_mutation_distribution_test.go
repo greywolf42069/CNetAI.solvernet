@@ -458,6 +458,12 @@ func BenchmarkArchiveIndexV2IPathCopySensitivity1M(b *testing.B) {
 					result, err = archiveIndexV2IRunMutationDistribution(workload, layout, 1000000)
 					if err != nil { b.Fatal(err) }
 				}
+				b.ReportMetric(float64(result.baseLeafPages), "base-leaf-pages/op")
+				b.ReportMetric(float64(result.baseLeafBytes), "base-leaf-B/op")
+				b.ReportMetric(float64(result.newLeafPages), "five-gen-new-leaf-pages/op")
+				b.ReportMetric(float64(result.newLeafBytes), "five-gen-new-leaf-B/op")
+				b.ReportMetric(float64(result.basePayloadBytes), "base-payload-B/op")
+				b.ReportMetric(float64(result.newPayloadBytes), "five-gen-new-payload-B/op")
 				b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
 				b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
 				b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
