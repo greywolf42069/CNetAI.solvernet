@@ -327,3 +327,77 @@ func BenchmarkArchiveIndexV2IPathCopyMutationDistributions1M(b *testing.B) {
 		}
 	}
 }
+
+
+// archiveIndexV2ISensitivityWorkloads isolates prefix spread and mutation
+// intensity. Each workload mutates a fixed number of records per generation;
+// only the selected prefix set or total mutation count changes.
+func archiveIndexV2ISensitivityWorkloads() []archiveIndexV2IMutationDistribution {
+	spread := []struct{name string; count int}{
+		{"spread-1-of-32", 1}, {"spread-4-of-32", 4},
+		{"spread-16-of-32", 16}, {"spread-32-of-32", 32},
+	}
+	var out []archiveIndexV2IMutationDistribution
+	for _, item := range spread {
+		buckets := make([]int, item.count)
+		for i := range buckets { buckets[i] = i * 32 / item.count }
+		perBucket := 128 / item.count
+		out = append(out, archiveIndexV2IMutationDistribution{
+			name: item.name,
+			buckets: func(int) []int { return append([]int(nil), buckets...) },
+			deletePerBucket: perBucket, insertPerBucket: perBucket,
+		})
+	}
+	for _, total := range []int{32, 128, 512, 2048} {
+		perBucket := total / (2 * 4)
+		out = append(out, archiveIndexV2IMutationDistribution{
+			name: fmt.Sprintf("intensity-%d-record-changes-4-prefixes", total),
+			buckets: func(int) []int { return []int{0, 8, 16, 24} },
+			deletePerBucket: perBucket, insertPerBucket: perBucket,
+		})
+	}
+	return out
+}
+
+// TestArchiveIndexV2IPathCopySensitivity checks equivalence and accounting at
+// 100k while independently varying prefix spread and mutation intensity.
+func TestArchiveIndexV2IPathCopySensitivity(t *testing.T) {
+	for _, workload := range archiveIndexV2ISensitivityWorkloads() {
+		t.Run(workload.name, func(t *testing.T) {
+			global, err := archiveIndexV2IRunMutationDistribution(workload, "global", 100000)
+			if err != nil { t.Fatal(err) }
+			pathCopy, err := archiveIndexV2IRunMutationDistribution(workload, "path-copy", 100000)
+			if err != nil { t.Fatal(err) }
+			if !archiveIndexV2ISameLeafPages(global.finalTree, pathCopy.finalTree) {
+				t.Fatal("global and path-copy layouts produced different final leaf pages")
+			}
+			t.Logf("workload=%s global_lifetime_internal_bytes=%d path_copy_lifetime_internal_bytes=%d path_minus_global_bytes=%d",
+				workload.name, global.baseInternalBytes+global.newInternalBytes,
+				pathCopy.baseInternalBytes+pathCopy.newInternalBytes,
+				int64(pathCopy.baseInternalBytes+pathCopy.newInternalBytes)-int64(global.baseInternalBytes+global.newInternalBytes))
+		})
+	}
+}
+
+// BenchmarkArchiveIndexV2IPathCopySensitivity1M is a one-replay 1M-entry
+// synthetic sensitivity sweep; it is capacity/accounting evidence, not a
+// statistically meaningful latency comparison.
+func BenchmarkArchiveIndexV2IPathCopySensitivity1M(b *testing.B) {
+	for _, workload := range archiveIndexV2ISensitivityWorkloads() {
+		for _, layout := range []string{"global", "path-copy"} {
+			b.Run(fmt.Sprintf("%s/%s", workload.name, layout), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				var result archiveIndexV2IReplayAccounting
+				for i := 0; i < b.N; i++ {
+					var err error
+					result, err = archiveIndexV2IRunMutationDistribution(workload, layout, 1000000)
+					if err != nil { b.Fatal(err) }
+				}
+				b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
+				b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
+				b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
+			})
+		}
+	}
+}
