@@ -343,6 +343,12 @@ func BenchmarkArchiveIndexV2IPathCopyMutationDistributions(b *testing.B) {
 					p90 := durations[(len(durations)*9-1)/10]
 					b.ReportMetric(float64(median), "median-ns/sample")
 					b.ReportMetric(float64(p90), "p90-ns/sample")
+					b.ReportMetric(float64(result.baseLeafPages), "base-leaf-pages/op")
+					b.ReportMetric(float64(result.baseLeafBytes), "base-leaf-B/op")
+					b.ReportMetric(float64(result.newLeafPages), "five-gen-new-leaf-pages/op")
+					b.ReportMetric(float64(result.newLeafBytes), "five-gen-new-leaf-B/op")
+					b.ReportMetric(float64(result.basePayloadBytes), "base-payload-B/op")
+					b.ReportMetric(float64(result.newPayloadBytes), "five-gen-new-payload-B/op")
 					b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
 					b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
 					b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
@@ -370,6 +376,12 @@ func BenchmarkArchiveIndexV2IPathCopyMutationDistributions1M(b *testing.B) {
 					result, err = archiveIndexV2IRunMutationDistribution(workload, layout, 1000000)
 					if err != nil { b.Fatal(err) }
 				}
+				b.ReportMetric(float64(result.baseLeafPages), "base-leaf-pages/op")
+				b.ReportMetric(float64(result.baseLeafBytes), "base-leaf-B/op")
+				b.ReportMetric(float64(result.newLeafPages), "five-gen-new-leaf-pages/op")
+				b.ReportMetric(float64(result.newLeafBytes), "five-gen-new-leaf-B/op")
+				b.ReportMetric(float64(result.basePayloadBytes), "base-payload-B/op")
+				b.ReportMetric(float64(result.newPayloadBytes), "five-gen-new-payload-B/op")
 				b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
 				b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
 				b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
