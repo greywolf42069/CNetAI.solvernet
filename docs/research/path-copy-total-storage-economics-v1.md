@@ -91,3 +91,19 @@ Record filesystem, mount options, allocation unit, file count by class, director
 ## Decision
 
 The synthetic result suggests path-copy can reduce the internal-page component under localized mutations. With the modeled 96 MB payload floor, the total-footprint benefit falls to roughly 0–4.1% before unmeasured leaf, manifest, dictionary, and filesystem costs. Broadly distributed changes reduce it to roughly 0.1–0.3% in the shown scenarios. This does not justify a production choice. Promotion remains blocked on complete component accounting and a representative real mutation trace.
+
+
+## Measured replay component subtotal (1M-entry synthetic fixture)
+
+CI run #1123 on commit `4bfc9399a5f997a3efa53bd4c44256149b7ddef4` emitted the missing leaf and payload fields for the four baseline mutation distributions. The fixture assigns 96 stored bytes to each base entry; this is now an exact measured fixture total (96,000,000 B), but remains a synthetic payload assumption rather than production payload evidence. Encoded leaf-page bytes are measured using the actual V2I page storage encoder.
+
+| Workload | Base leaf B | Five-gen new leaf B | Base payload B | New payload B | Global internal lifetime B | Path-copy internal lifetime B | Global measured subtotal B | Path-copy measured subtotal B | Reduction |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Mixed-prefix | 40,520,390 | 601,100 | 96,000,000 | 11,904 | 4,718,101 | 1,639,612 | 141,851,495 | 138,773,006 | 2.170% |
+| Broad-prefix | 40,520,390 | 1,068,925 | 96,000,000 | 30,720 | 5,095,703 | 4,189,610 | 142,715,738 | 141,809,645 | 0.635% |
+| Localized deletion | 40,520,390 | 61,633 | 96,000,000 | 0 | 938,903 | 938,955 | 137,520,926 | 137,520,978 | -0.00004% |
+| Broad deletion | 40,520,390 | 983,501 | 96,000,000 | 0 | 2,153,784 | 2,123,779 | 139,657,675 | 139,627,670 | 0.021% |
+
+The subtotal is `base leaf + five-generation new leaf + base payload + five-generation new payload + lifetime internal pages`. It excludes manifests, dictionaries, HEAD, temporary publication files, filesystem allocation slack, and filesystem metadata. It is therefore a more complete measured replay subtotal than the earlier internal-only comparison, but is not total retained disk footprint. Global and path-copy leaf/payload values match in these four fixtures.
+
+CI run #1123 was a single smoke execution. The byte counts are deterministic for the fixture; timing and memory figures are not statistical estimates. The 1M sensitivity benchmark has also been updated to report leaf and payload metrics, but that follow-up commit still requires CI verification.
