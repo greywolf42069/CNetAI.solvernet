@@ -39,7 +39,7 @@ The current replay proves identical final leaf pages, but not identical historic
 
 ## Payload lower bound and sensitivity scenarios
 
-The fixture model assumes 96 stored bytes per base entry: 1,000,000 entries = 96,000,000 payload bytes. Add 96 bytes per inserted record retained in the five-generation replay. This is not a claim about real payload size or deletion reclamation.
+For this first sensitivity calculation, assume 96 stored bytes per base entry: 1,000,000 entries = 96,000,000 payload bytes. This is a modeling input, not a measured payload total from the mutation replay. Add 96 bytes per inserted record retained in the five-generation replay. This is not a claim about real payload size or deletion reclamation.
 
 The table adds 0, 32, or 160 MB of additional common cost to the modeled payload. These are sensitivity points, not measured leaf-page, manifest, dictionary, or filesystem values.
 
