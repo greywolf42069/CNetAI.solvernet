@@ -273,7 +273,14 @@ func archiveIndexV2ISameLeafPages(a, b ArchiveIndexV2ITree) bool {
 // It is synthetic workload coverage; it does not supply production mutation
 // weights or select a production layout.
 func TestArchiveIndexV2IPathCopyMutationDistributions(t *testing.T) {
-	for _, entries := range []int{20000, 100000, 1000000} {
+	entriesToTest := []int{20000, 100000, 1000000}
+	// The race detector magnifies the CPU cost of deterministic page
+	// compression. Keep race coverage at representative scales; the 1M
+	// accounting workload remains covered by the ordinary test and benchmark.
+	if archiveIndexV2IRaceEnabled() {
+		entriesToTest = []int{20000, 100000}
+	}
+	for _, entries := range entriesToTest {
 		for _, workload := range archiveIndexV2IMutationDistributions() {
 			t.Run(fmt.Sprintf("%d/%s", entries, workload.name), func(t *testing.T) {
 				global, err := archiveIndexV2IRunMutationDistribution(workload, "global", entries)
