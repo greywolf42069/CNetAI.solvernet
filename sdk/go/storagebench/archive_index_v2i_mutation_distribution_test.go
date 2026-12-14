@@ -231,7 +231,7 @@ func archiveIndexV2ISameLeafPages(a, b ArchiveIndexV2ITree) bool {
 // It is synthetic workload coverage; it does not supply production mutation
 // weights or select a production layout.
 func TestArchiveIndexV2IPathCopyMutationDistributions(t *testing.T) {
-	for _, entries := range []int{20000, 100000} {
+	for _, entries := range []int{20000, 100000, 1000000} {
 		for _, workload := range archiveIndexV2IMutationDistributions() {
 			t.Run(fmt.Sprintf("%d/%s", entries, workload.name), func(t *testing.T) {
 				global, err := archiveIndexV2IRunMutationDistribution(workload, "global", entries)
@@ -298,6 +298,32 @@ func BenchmarkArchiveIndexV2IPathCopyMutationDistributions(b *testing.B) {
 					b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
 				})
 			}
+		}
+	}
+}
+
+
+// BenchmarkArchiveIndexV2IPathCopyMutationDistributions1M is a one-replay
+// synthetic scale validation. Byte accounting is deterministic; the single
+// timing sample is a capacity smoke measurement, not a latency claim.
+func BenchmarkArchiveIndexV2IPathCopyMutationDistributions1M(b *testing.B) {
+	for _, workload := range archiveIndexV2IMutationDistributions() {
+		for _, layout := range []string{"global", "path-copy"} {
+			b.Run(fmt.Sprintf("%s/%s", workload.name, layout), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				var result archiveIndexV2IReplayAccounting
+				for i := 0; i < b.N; i++ {
+					var err error
+					result, err = archiveIndexV2IRunMutationDistribution(workload, layout, 1000000)
+					if err != nil { b.Fatal(err) }
+				}
+				b.ReportMetric(float64(result.baseInternalPages), "base-internal-pages/op")
+				b.ReportMetric(float64(result.baseInternalBytes), "base-internal-B/op")
+				b.ReportMetric(float64(result.newInternalPages), "five-gen-new-internal-pages/op")
+				b.ReportMetric(float64(result.newInternalBytes), "five-gen-new-internal-B/op")
+				b.ReportMetric(float64(result.baseInternalBytes+result.newInternalBytes), "lifetime-internal-B/op")
+			})
 		}
 	}
 }
