@@ -109,45 +109,32 @@ The subtotal is `base leaf + five-generation new leaf + base payload + five-gene
 CI run #1123 was a single smoke execution. The byte counts are deterministic for the fixture; timing and memory figures are not statistical estimates. The 1M sensitivity benchmark has also been updated to report leaf and payload metrics, but that follow-up commit still requires CI verification.
 
 
-## 1M retained-file and named-filesystem allocation projection
 
-This section closes the previously omitted metadata and file-data allocation terms for the four baseline replay shapes. It is deliberately labeled a **format-backed filesystem projection**, not a claim that the 1M path-copy benchmark itself publishes a complete V3 archive. The benchmark currently builds V2I trees in memory; the file inventory below projects those measured trees into the repository's existing V2/V3 persistence encodings.
+## Correction: retained V3 totals and filesystem allocation are not yet measured
 
-### Exact retained logical components
+The preceding projection section is withdrawn as an end-to-end V3 result. Its assumptions do not match the actual publisher topology and it must not be used for a format decision.
 
-- V2I pages: exact stored-byte totals and page counts from the 1M replay benchmark in CI run #1123, commit `4bfc9399a5f997a3efa53bd4c44256149b7ddef4`.
-- Payload: 96,000,000 B base payload plus the measured inserted payload (96 B per inserted record). The eight base pack indices receive 125,000 records each; the replay uses one added pack index (8) for inserted records across the five generations.
-- Pack reference sidecars: the actual `SLPR` encoding is 16-byte header + 80 bytes per location + 32-byte checksum. Thus each base pack sidecar is 10,000,048 B; the single aggregate inserted-pack sidecar is 48 + 80 × inserted-record-count.
-- V2I generation metadata: six retained 192-byte manifests (base plus five generations), two content-addressed dictionaries retained: 304 B for the base eight-pack generation and 336 B after the first insertion (16-byte header + 8 or 9 × 32-byte IDs + 32-byte checksum), plus one 104-byte V2I HEAD.
-- V3 archive metadata: six retained 160-byte manifests and one 104-byte V2 HEAD.
-- The metadata subtotal is therefore 6 × 192 + 304 + 336 + 104 + 6 × 160 + 104 = **2,960 B across 16 files**. This assumes the benchmark's one stable added pack index; it does not model five distinct newly-created pack IDs/dictionaries.
+### Why the earlier projection was invalid
 
-### Logical retained totals
+1. The 1M path-copy replay is an in-memory V2I tree fixture. Its base records use eight synthetic pack indices (0–7), while all five generations' inserted records use one synthetic index (8). This does not represent the V3 publisher, which writes one new content-addressed pack per publication and carries forward predecessor pack references.
+2. The V3 format uses one authoritative generation manifest and one `ARCHIVE_HEAD_V2` lineage. It does not retain a second set of six 192-byte V2I manifests plus a second V2I HEAD alongside six V3 manifests. The earlier metadata total double-counted obsolete metadata.
+3. The V3 publisher writes one `.refs` sidecar per newly materialized pack. Treating all five generations' inserted records as one aggregate sidecar loses per-file allocation rounding and does not represent per-generation pack retention.
+4. The prior allocated-byte table described a synthetic distribution of aggregate page bytes into files, not actual per-page encoded files published by the V3 store. No reproducible host command/output or per-file `stat` inventory was preserved with that result. The claimed host allocation figures are withdrawn; they are not evidence.
 
-| Distribution | Global page files | Path-copy page files | Global logical retained B | Path-copy logical retained B | Path-copy reduction |
-|---|---:|---:|---:|---:|---:|
-| Mixed-prefix | 14,466 | 13,789 | 221,864,807 | 218,786,318 | 1.388% |
-| Broad-prefix | 14,888 | 14,907 | 222,744,730 | 221,838,637 | 0.407% |
-| Localized deletion | 13,251 | 13,297 | 217,524,270 | 217,524,322 | -0.000024% |
-| Broad deletion | 13,851 | 14,032 | 219,661,019 | 219,631,014 | 0.0137% |
+### What remains measured
 
-These totals include base + five-generation unique V2I page bytes, base + inserted payload bytes, eight base `.refs` sidecars plus the one aggregate inserted-pack sidecar where applicable, and the retained V2I/V3 manifests, dictionaries, and HEADs. The base sidecars contribute 80,000,384 B (8 × 10,000,048 B). The inserted sidecar is 9,968 B for mixed-prefix and 25,648 B for broad-prefix; deletion workloads add none.
+The 1M synthetic replay component subtotal from CI run #1123 on commit `4bfc9399a5f997a3efa53bd4c44256149b7ddef4` remains valid for its stated scope: actual encoded V2I page-byte accounting, 96,000,000 B of synthetic base payload, inserted payload lengths, and internal-page lifetime bytes. It is not a retained V3 store measurement.
 
-### Named-host allocated file data
+The V3 persistence harness in `sdk/go/storagebench/archive_v3_economics_test.go` does perform actual publication and inventories real page, pack, sidecar, dictionary, manifest, and HEAD files. Its existing cross-generation economics fixtures are small mutation-corpus cases; they do not yet replay the 1M path-copy distributions.
 
-I materialized the above inventory shape on host `b8d625ceb4a3` and measured each file's `st_blocks × 512` after allocating its extents. Host: Linux 6.18.64 x86_64, glibc 2.41. Filesystem: **overlayfs**, reported block size **4,096 B**, mount `rw,relatime,index=off,metacopy=off`. The page-file count and aggregate stored bytes are the CI-measured values; page-file sizes were distributed across nonempty files no larger than 4,096 B, which preserves the measured aggregate and yields the same 4 KiB data-block allocation for every page file. Base payload was represented as eight 12,000,000-byte pack files; inserted payload as one pack file; sidecars and metadata used their exact encoded lengths. Directory/inode/dentry/journal metadata is not included.
+### Required next experiment
 
-| Distribution | Global allocated B | Path-copy allocated B | Path-copy allocated reduction |
-|---|---:|---:|---:|
-| Mixed-prefix | 235,372,544 | 232,599,552 | 1.178% |
-| Broad-prefix | 237,137,920 | 237,215,744 | -0.0328% |
-| Localized deletion | 230,371,328 | 230,559,744 | -0.0818% |
-| Broad deletion | 232,828,928 | 233,570,304 | -0.3184% |
+Build a publisher-compatible 1M fixture with actual 96-byte chunk preimages and content IDs, then run the same five-generation mutation sequences through actual V3 publication. The experiment must preserve the true per-generation pack IDs and `.refs` sidecars, append-only dictionary evolution, page objects, six retained generation manifests, and the single current HEAD. It must inventory actual retained files after publication and separately record peak staging files before cleanup. The global and path-copy variants must use byte-identical chunk contents and mutation sets; only the internal-page layout may differ.
 
-The allocated-data calculation includes 4 KiB rounding for each page, pack, sidecar, manifest, dictionary, and HEAD file. It excludes filesystem metadata and transient publication staging. These are measured allocations for a synthetic inventory on the named overlayfs host, not a measurement of a live SolverNet store or a claim about ext4/APFS/ZFS/SSD behavior.
+For allocated space, measure the actual resulting per-file inventory on a named host/filesystem using `st_blocks × 512`, and record the exact per-file sizes, file counts by class, mount details, and allocation unit. Do not infer per-file sizes by splitting aggregate bytes.
 
-### Boundary and decision
+### Decision and blockers
 
-This is now a substantially fuller, format-backed accounting of the **synthetic V2I path-copy replay**, including retained V2I/V3 metadata and a named-host allocated-data projection. It is not a complete end-to-end V3 publication benchmark: the 1M replay harness does not actually publish the V2/V3 generations, materialize the pack files and `.refs` sidecars, or measure their per-generation lifecycle. The one-added-pack assumption follows the replay's single added pack index; a production-like five-generation publisher may create distinct pack IDs and dictionaries, and must be measured directly before treating these figures as final retained-store totals. Directory/inode metadata and transient peak publication space also remain unmeasured.
+**No complete 1M V3 retained-storage total or named-filesystem allocation result is currently established.** The earlier projected totals and allocation table are withdrawn. The measured 1M replay subtotal remains useful component evidence, but it cannot be promoted into a full archive comparison by adding guessed metadata.
 
-The results reduce the apparent mixed-prefix advantage from 2.170% at the prior component subtotal to 1.388% logical retained bytes and 1.178% allocated file data on this host. Broad-prefix falls to 0.407% logical and slightly negative allocated file data; deletion shapes are flat or worse. **This does not justify a production format change. Path-copy remains experimental.** The sole external evidence gate remains a privacy-approved representative mutation-locality trace; the remaining internal accounting gap is to run the same four 1M shapes through the actual V3 publisher and inventory its real per-generation packs, sidecars, dictionaries, manifests, HEADs, and staging files on controlled named filesystems.
+Path-copy remains experimental; no production format change is justified. The next internal development gate is the publisher-compatible 1M replay/inventory harness described above. The sole external evidence gate remains a privacy-approved representative mutation-locality trace. The PR remains draft and unmerged.
