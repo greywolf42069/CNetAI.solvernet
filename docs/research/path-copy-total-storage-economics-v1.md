@@ -118,18 +118,18 @@ This section closes the previously omitted metadata and file-data allocation ter
 - V2I pages: exact stored-byte totals and page counts from the 1M replay benchmark in CI run #1123, commit `4bfc9399a5f997a3efa53bd4c44256149b7ddef4`.
 - Payload: 96,000,000 B base payload plus the measured inserted payload (96 B per inserted record). The eight base pack indices receive 125,000 records each; the replay uses one added pack index (8) for inserted records across the five generations.
 - Pack reference sidecars: the actual `SLPR` encoding is 16-byte header + 80 bytes per location + 32-byte checksum. Thus each base pack sidecar is 10,000,048 B; the single aggregate inserted-pack sidecar is 48 + 80 × inserted-record-count.
-- V2I generation metadata: six retained 192-byte manifests (base plus five generations), one content-addressed 336-byte dictionary (nine pack IDs; 16-byte header + 9 × 32-byte IDs + 32-byte checksum), and one 104-byte V2I HEAD.
+- V2I generation metadata: six retained 192-byte manifests (base plus five generations), two content-addressed dictionaries retained: 304 B for the base eight-pack generation and 336 B after the first insertion (16-byte header + 8 or 9 × 32-byte IDs + 32-byte checksum), plus one 104-byte V2I HEAD.
 - V3 archive metadata: six retained 160-byte manifests and one 104-byte V2 HEAD.
-- The metadata subtotal is therefore 6 × 192 + 336 + 104 + 6 × 160 + 104 = **2,656 B across 15 files**. This assumes the benchmark's one stable added pack index; it does not model five distinct newly-created pack IDs/dictionaries.
+- The metadata subtotal is therefore 6 × 192 + 304 + 336 + 104 + 6 × 160 + 104 = **2,960 B across 16 files**. This assumes the benchmark's one stable added pack index; it does not model five distinct newly-created pack IDs/dictionaries.
 
 ### Logical retained totals
 
 | Distribution | Global page files | Path-copy page files | Global logical retained B | Path-copy logical retained B | Path-copy reduction |
 |---|---:|---:|---:|---:|---:|
-| Mixed-prefix | 14,466 | 13,789 | 221,864,503 | 218,786,014 | 1.388% |
-| Broad-prefix | 14,888 | 14,907 | 222,744,426 | 221,838,333 | 0.407% |
-| Localized deletion | 13,251 | 13,297 | 217,523,966 | 217,524,018 | -0.000024% |
-| Broad deletion | 13,851 | 14,032 | 219,660,715 | 219,630,710 | 0.0137% |
+| Mixed-prefix | 14,466 | 13,789 | 221,864,807 | 218,786,318 | 1.388% |
+| Broad-prefix | 14,888 | 14,907 | 222,744,730 | 221,838,637 | 0.407% |
+| Localized deletion | 13,251 | 13,297 | 217,524,270 | 217,524,322 | -0.000024% |
+| Broad deletion | 13,851 | 14,032 | 219,661,019 | 219,631,014 | 0.0137% |
 
 These totals include base + five-generation unique V2I page bytes, base + inserted payload bytes, eight base `.refs` sidecars plus the one aggregate inserted-pack sidecar where applicable, and the retained V2I/V3 manifests, dictionaries, and HEADs. The base sidecars contribute 80,000,384 B (8 × 10,000,048 B). The inserted sidecar is 9,968 B for mixed-prefix and 25,648 B for broad-prefix; deletion workloads add none.
 
@@ -139,10 +139,10 @@ I materialized the above inventory shape on host `b8d625ceb4a3` and measured eac
 
 | Distribution | Global allocated B | Path-copy allocated B | Path-copy allocated reduction |
 |---|---:|---:|---:|
-| Mixed-prefix | 235,368,448 | 232,595,456 | 1.178% |
-| Broad-prefix | 237,133,824 | 237,211,648 | -0.0328% |
-| Localized deletion | 230,367,232 | 230,555,648 | -0.0818% |
-| Broad deletion | 232,824,832 | 233,566,208 | -0.3184% |
+| Mixed-prefix | 235,372,544 | 232,599,552 | 1.178% |
+| Broad-prefix | 237,137,920 | 237,215,744 | -0.0328% |
+| Localized deletion | 230,371,328 | 230,559,744 | -0.0818% |
+| Broad deletion | 232,828,928 | 233,570,304 | -0.3184% |
 
 The allocated-data calculation includes 4 KiB rounding for each page, pack, sidecar, manifest, dictionary, and HEAD file. It excludes filesystem metadata and transient publication staging. These are measured allocations for a synthetic inventory on the named overlayfs host, not a measurement of a live SolverNet store or a claim about ext4/APFS/ZFS/SSD behavior.
 
